@@ -45,7 +45,9 @@ _EVIDENCE = {
         "additionalProperties": False,
     },
 }
-_NSTR = {"type": ["string", "null"]}
+# Nullable values as anyOf: the form Claude's structured outputs document (not a list of types).
+_NSTR = {"anyOf": [{"type": "string"}, {"type": "null"}]}
+_NBOOL = {"anyOf": [{"type": "boolean"}, {"type": "null"}]}
 
 
 def fmt_time(t: float) -> str:
@@ -264,9 +266,9 @@ def verify_schema() -> dict:
                         "verdict": {"type": "string", "enum": ["supported", "partial", "unsupported", "contradicted"]},
                         "classification_correct": {"type": "boolean"},
                         "suggested_type": {"anyOf": [{"type": "string", "enum": ITEM_TYPES}, {"type": "null"}]},
-                        "speaker_correct": {"type": ["boolean", "null"]},
-                        "owner_supported": {"type": ["boolean", "null"]},
-                        "due_supported": {"type": ["boolean", "null"]},
+                        "speaker_correct": _NBOOL,
+                        "owner_supported": _NBOOL,
+                        "due_supported": _NBOOL,
                         "missing_qualifications": {"type": "array", "items": {"type": "string"}},
                         "rationale_ar": {"type": "string"},
                     },

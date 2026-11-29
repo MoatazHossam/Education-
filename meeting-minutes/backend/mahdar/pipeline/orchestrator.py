@@ -759,6 +759,7 @@ def run_job(job: dict, on_retry: Callable[[], None] | None = None) -> None:
 def _llm_message(exc: LlmError) -> str:
     return {
         "auth": "رفض مزوّد النموذج اللغوي بيانات الاعتماد (المفتاح غير صالح أو بلا صلاحية).",
+        "billing": "رصيد حساب Anthropic غير كافٍ. أضف رصيداً من Claude Console (Plans & Billing)، ثم اضغط «استئناف المعالجة».",
         "refusal": "امتنع النموذج اللغوي عن معالجة هذا الطلب.",
         "truncated": "تجاوز رد النموذج اللغوي الحد الأقصى للطول.",
         "rate_limited": "تجاوز حد الطلبات لدى مزوّد النموذج اللغوي؛ ستُعاد المحاولة.",

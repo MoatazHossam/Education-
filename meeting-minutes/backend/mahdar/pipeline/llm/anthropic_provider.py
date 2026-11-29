@@ -69,6 +69,11 @@ class AnthropicClient:
         except anthropic.PermissionDeniedError as exc:
             raise LlmError("Anthropic API denied the request (403)", retryable=False, kind="auth") from exc
         except anthropic.BadRequestError as exc:
+            if "credit balance" in (exc.message or "").lower():
+                # Observed on a new account: the key is valid, the account has no credit.
+                raise LlmError(
+                    f"Anthropic account has no credit (400): {exc.message[:300]}", retryable=False, kind="billing"
+                ) from exc
             raise LlmError(
                 f"Anthropic API rejected the request (400): {exc.message[:300]}", retryable=False, kind="bad_request"
             ) from exc

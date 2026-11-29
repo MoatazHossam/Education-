@@ -92,6 +92,18 @@ def test_state_changes_need_the_csrf_header(app, orgs):
     )
 
 
+def test_glossary_term_imported_without_variants_lists_an_empty_list(app, orgs):
+    # Observed: terms imported from a JSON file had no variants; the Settings page crashed on them.
+    from mahdar.db import repo
+    from mahdar.db.core import org_tx
+
+    with org_tx(orgs["a"]) as c:
+        repo.upsert_glossary(c, orgs["a"], {"term": "سارة", "category": "person"})
+    c = login(app, "admin-a@example.com")
+    terms = {t["term"]: t for t in c.get("/api/glossary").json()}
+    assert terms["سارة"]["variants"] == [] and terms["سارة"]["note"] is None
+
+
 def test_viewer_cannot_upload_or_edit(app, orgs, tone):
     c = login(app, "viewer-a@example.com")
     with open(tone, "rb") as f:

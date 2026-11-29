@@ -54,7 +54,7 @@ function Glossary() {
       <table className="data">
         <thead><tr><th>المصطلح</th><th>الأشكال الأخرى</th><th>الفئة</th><th>ملاحظة</th><th /></tr></thead>
         <tbody>{terms.map((t) => (
-          <tr key={t.id}><td><strong>{t.term}</strong></td><td>{t.variants.join('، ')}</td><td>{CATEGORIES[t.category] ?? t.category}</td><td>{t.note}</td>
+          <tr key={t.id}><td><strong>{t.term}</strong></td><td>{(t.variants ?? []).join('، ')}</td><td>{CATEGORIES[t.category] ?? t.category}</td><td>{t.note}</td>
             <td>{can('editor') && <button className="btn small danger" onClick={() => remove(t.id)}>حذف</button>}</td></tr>
         ))}</tbody>
       </table>

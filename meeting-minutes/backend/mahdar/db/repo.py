@@ -538,6 +538,9 @@ def list_glossary(conn: Connection) -> list[dict]:
     out = []
     for r in rows:
         d = _open(r["data_enc"], f"glossary:{r['id']}") or {}
+        # Terms imported from a file may omit variants or the note: always the same shape.
+        d["variants"] = [v for v in (d.get("variants") or []) if isinstance(v, str)]
+        d.setdefault("note", None)
         out.append({"id": str(r["id"]), **d, "updated_at": r["updated_at"]})
     return out
 

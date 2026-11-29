@@ -14,11 +14,25 @@ words. Voices are never matched to real names: names come only from people (spea
 from __future__ import annotations
 
 import os
+import shutil
+import tarfile
+import tempfile
+import threading
+import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 from mahdar.config import get_settings
+
+# The default sherpa-onnx models (about 35 MB in all), from the sherpa-onnx releases. Like the speech
+# model, they are downloaded on first use when missing; `mahdar.cli models download` does it ahead.
+SHERPA_MODELS = {
+    "sherpa-onnx-pyannote-segmentation-3-0": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",
+    "wespeaker_en_voxceleb_resnet34_LM.onnx": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",
+}
+_download_lock = threading.Lock()
 
 
 @dataclass
@@ -35,8 +49,37 @@ class DiarizationError(Exception):
         self.retryable = retryable
 
 
+def ensure_sherpa_models(base: Path, opener: Callable = urllib.request.urlopen) -> list[str]:
+    """Downloads the default models missing from ``base``; returns the names downloaded. Each one is
+    written under a temporary name first, so an interrupted download is never taken for a model."""
+    base.mkdir(parents=True, exist_ok=True)
+    downloaded = []
+    with _download_lock:
+        for name, url in SHERPA_MODELS.items():
+            dst = base / name
+            if dst.exists():
+                continue
+            with tempfile.TemporaryDirectory(dir=base, prefix=".download-") as tmpdir:
+                tmp = Path(tmpdir) / "file"
+                with opener(url, timeout=300) as r, open(tmp, "wb") as f:  # fixed https URLs
+                    shutil.copyfileobj(r, f)
+                if url.endswith(".tar.bz2"):
+                    out = Path(tmpdir) / "extracted"
+                    with tarfile.open(tmp, "r:bz2") as t:
+                        t.extractall(out, filter="data")
+                    (out / name).rename(dst)
+                else:
+                    tmp.rename(dst)
+            downloaded.append(name)
+    return downloaded
+
+
+def _sherpa_base() -> Path:
+    return get_settings().resolved_models_dir / "sherpa"
+
+
 def _sherpa_paths() -> tuple[Path, Path]:
-    base = get_settings().resolved_models_dir / "sherpa"
+    base = _sherpa_base()
     seg = Path(
         os.environ.get("MAHDAR_SEGMENTATION_MODEL", base / "sherpa-onnx-pyannote-segmentation-3-0" / "model.onnx")
     )
@@ -72,10 +115,18 @@ def diarize_sherpa(audio_path: Path, expected_speakers: int | None) -> list[Turn
     from mahdar.pipeline.audio import load_samples
 
     seg, emb = _sherpa_paths()
+    custom = "MAHDAR_SEGMENTATION_MODEL" in os.environ or "MAHDAR_EMBEDDING_MODEL" in os.environ
+    if (not seg.exists() or not emb.exists()) and not custom:
+        try:
+            ensure_sherpa_models(_sherpa_base())
+        except (OSError, tarfile.TarError) as exc:  # network errors (URLError) are OSErrors
+            raise DiarizationError(
+                f"could not download the speaker-separation models (about 35 MB from github.com): {exc}. "
+                "Check the internet connection; the job is retried. Or run: python -m mahdar.cli models download",
+                retryable=True,
+            ) from exc
     if not seg.exists() or not emb.exists():
-        raise DiarizationError(
-            "sherpa-onnx diarization models are not downloaded (python -m mahdar.cli models download)"
-        )
+        raise DiarizationError(f"sherpa-onnx diarization models not found: {seg}, {emb}")
     sd = _sherpa(str(seg), str(emb), expected_speakers or -1, get_settings().diarization_threshold)
     samples = load_samples(audio_path)
     result = sd.process(samples).sort_by_start_time()

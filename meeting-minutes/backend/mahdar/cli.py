@@ -25,9 +25,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tarfile
-import tempfile
-import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -219,34 +216,16 @@ def cmd_worker_health(_a) -> int:
     return 0 if ok else 1
 
 
-SHERPA = {
-    "sherpa-onnx-pyannote-segmentation-3-0": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",
-    "wespeaker_en_voxceleb_resnet34_LM.onnx": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",
-}
-
-
 def cmd_models(a) -> int:
     from mahdar.config import get_settings
+    from mahdar.pipeline.diarization import SHERPA_MODELS, ensure_sherpa_models
 
     s = get_settings()
     base = s.resolved_models_dir
     os.environ.setdefault("HF_HOME", str(base / "huggingface"))
-    sherpa = base / "sherpa"
-    sherpa.mkdir(parents=True, exist_ok=True)
-    for name, url in SHERPA.items():
-        dst = sherpa / name
-        if dst.exists():
-            print(f"present: {name}")
-            continue
-        print(f"downloading {name}")
-        with tempfile.NamedTemporaryFile(delete=False) as tmp, urllib.request.urlopen(url, timeout=300) as r:  # noqa: S310 (fixed https URLs)
-            shutil.copyfileobj(r, tmp)
-        if url.endswith(".tar.bz2"):
-            with tarfile.open(tmp.name, "r:bz2") as t:
-                t.extractall(sherpa, filter="data")
-        else:
-            shutil.move(tmp.name, dst)
-        Path(tmp.name).unlink(missing_ok=True)
+    got = ensure_sherpa_models(base / "sherpa")
+    for name in SHERPA_MODELS:
+        print(f"{'downloaded' if name in got else 'present'}: {name}")
     from faster_whisper.utils import download_model
 
     for m in a.whisper or [s.whisper_model]:

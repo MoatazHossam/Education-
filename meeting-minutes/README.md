@@ -68,8 +68,8 @@ docker compose --env-file .env.docker up --build -d
 docker compose --env-file .env.docker exec api python3 -m mahdar.cli create-admin --org "اسم الجهة" --email admin@example.com
 ```
 
-Open http://localhost:8080. The first transcription downloads the speech models (about 3 GB for
-large-v3) into the `models` volume; `docker compose exec worker python3 -m mahdar.cli models download`
+Open http://localhost:8080. The first recording downloads the speech models (about 3 GB for
+large-v3, and about 35 MB for speaker separation) into the `models` volume; `docker compose exec worker python3 -m mahdar.cli models download`
 does it in advance.
 
 ## Development

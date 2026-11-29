@@ -12,6 +12,7 @@ these hold, and every use is written to the processing register:
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 
 from sqlalchemy import Connection
@@ -54,6 +55,15 @@ def authorize(conn: Connection, org_id: str, meeting: dict, provider: str, data_
         return Decision(provider, data_kind, external=False)
     settings = get_settings()
     if provider not in settings.allowed_external:
+        if provider == "anthropic" and not os.environ.get("ANTHROPIC_API_KEY", "").strip():
+            # The usual first run: no key yet. Say what is ready and how to go on, not a setting's name.
+            raise NotAuthorized(
+                provider,
+                data_kind,
+                "لم يُضَف مفتاح Claude بعد، لذلك لم يُكتب المحضر. التفريغ وتمييز المتحدثين جاهزان للمراجعة. "
+                "لإضافة المفتاح: شغّل start.bat (أو اضبط ANTHROPIC_API_KEY وMAHDAR_ALLOWED_EXTERNAL_PROVIDERS)، "
+                "ثم اسمح بـ anthropic للنص المفرغ في الإعدادات، ثم اضغط «استئناف المعالجة».",
+            )
         raise NotAuthorized(
             provider,
             data_kind,
@@ -65,7 +75,8 @@ def authorize(conn: Connection, org_id: str, meeting: dict, provider: str, data_
         raise NotAuthorized(
             provider,
             data_kind,
-            f"لم تأذن سياسة الخصوصية في المؤسسة بإرسال {DATA_KIND_AR.get(data_kind, data_kind)} إلى «{provider}».",
+            f"لم تأذن سياسة الخصوصية في المؤسسة بإرسال {DATA_KIND_AR.get(data_kind, data_kind)} إلى «{provider}». "
+            "يسمح به مدير النظام في الإعدادات (الخصوصية والمعالجة الخارجية)، ثم «استئناف المعالجة».",
         )
     limit = policy.get("max_classification_external", "internal")
     level = meeting.get("classification", "internal")

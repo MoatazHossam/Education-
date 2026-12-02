@@ -1,0 +1,14 @@
+# OPTIONAL. Usage: put the ZIP into ./input, then `docker compose up` and open http://127.0.0.1:8000
+# In the dashboard select /input/<archive>.zip (read-only mount).
+services:
+  cia:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"   # localhost only
+    volumes:
+      - ./input:/input:ro
+      - cia-data:/cia/data
+      - ./reports:/cia/reports
+      - ./logs:/cia/logs
+volumes:
+  cia-data:

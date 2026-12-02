@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="h4 mb-2">Microsoft Dynamics 365 Finance &amp; Operations</h1>
+<p class="small text-body-secondary">Static findings, Microsoft compiler / Best Practice diagnostics (only when Microsoft tooling was configured and run), runtime findings and AI interpretations are labelled separately.</p>
+<div id="d365-empty" class="alert alert-secondary d-none" role="status"></div>
+<div id="d365-content" class="d-none">
+  <div id="d365-summary" class="mb-3"></div>
+  <div class="row g-3 mb-3" id="d365-kpis"></div>
+  <div id="d365-tables"></div>
+  <section class="card shadow-sm mt-3" aria-labelledby="d365-lim"><div class="card-body"><h2 class="h6" id="d365-lim">Limitations</h2><ul class="small mb-0" id="d365-limitations"></ul></div></section>
+</div>
+{% endblock %}

@@ -1,0 +1,51 @@
+# Changelog
+
+## 1.0.0 - 2026-12-02
+
+First release of the Codebase Intelligence Auditor.
+
+### Added
+- **Archive engine**: ZIP/ZIP64 validation from the central directory, streaming extraction with SHA-256 while
+  writing, nested ZIP expansion (configurable depth/size), Zip Slip / absolute / drive / UNC path blocking,
+  symlink blocking, zip-bomb protection (per-entry and total ratio, total size, overlapping entries, declared vs.
+  actual size), encrypted-entry and unsupported-compression detection, duplicate-name and case-collision handling,
+  Windows name sanitisation and long paths, free-space check, time limit, cancellation and resume.
+- **Inventory**: every file with ID, project, path, type, language, size, SHA-256, timestamp, Git status (parsed
+  from the index, no `git` execution), binary/text, encoding, line counts, eligibility, analysis status, reason.
+  Directory input supported.
+- **Project discovery**: 30+ marker types incl. .NET solutions, Maven/Gradle multi-module builds, monorepo
+  workspaces, nested Git repositories, Odoo/abapGit, Dynamics 365 F&O packages/models; project hierarchy with
+  relationship notes; unmarked source groups (low confidence); manifest names/versions; quoted stated purpose.
+- **Static analysis**: Python (AST), JavaScript/TypeScript, C#, Java/Kotlin/Scala/Groovy, PHP, C/C++, SQL,
+  configuration formats (JSON/YAML/XML/TOML/INI/MSBuild/Dockerfile/Compose/Terraform/CI), HTML/CSS/templates,
+  shell/PowerShell/batch, X++, generic analysis for other languages; bounded spawn-based process pool,
+  content-addressed result cache, crash/hang isolation.
+- **Security**: secret detection with masking and keyed fingerprints, injection/deserialisation/crypto/TLS/debug/
+  container rules, filename rules, embedded advisory list, optional Gitleaks/Semgrep/Trivy/Syft integration.
+- **Dependencies**: ~25 manifest/lockfile formats, transitive dependencies from lockfiles, licences when present,
+  hygiene findings, CycloneDX 1.5 SBOMs.
+- **Quality**: complexity, size, nesting, parameters, TODO density, error handling, naming, tests and
+  documentation indicators, duplication, dead-code and unused-dependency candidates, optional Ruff/ESLint/pylint/radon.
+- **Architecture**: import resolution, module graph, layering and dependency-direction checks, technology stack,
+  API/database/integration/messaging/caching/auth/background/deployment facts, entry points, Mermaid diagrams
+  (context, component, module, API, ER) distinguishing observed from inferred relationships.
+- **Cross-project intelligence**: exact and near-duplicate files, project similarity matrix, version/fork
+  candidates, shared components, repeated schemas/APIs/configuration, common dependencies, technology map,
+  activity/completeness evidence, reuse and consolidation recommendations.
+- **Dynamics 365 F&O module**: model/package descriptors, metadata engine for tables, forms, data entities,
+  queries, views, enums, EDTs, menus, security objects, SSRS, workflows, services, labels; X++ analyzer; extension
+  and upgrade audit; best-practice and performance risk indicators; role-duty-privilege graph; integration catalog;
+  business-process map; optional Microsoft compiler integration (explicit authorisation); 12 D365 deliverables.
+- **AI layer** (optional, off by default): provider abstraction (none / Anthropic SDK), local evidence packets,
+  CLAUDE_ANALYSIS_GUIDE.md, explicit confirmed transmission with disclosure and audit log.
+- **Coverage and trust**: separate inventory/content/project-discovery coverage, seven completeness conditions,
+  INCOMPLETE/COMPLETE banner on every report, basis labels and evidence references throughout.
+- **Reports**: executive PDF, technical DOCX, 13-sheet XLSX (+ CSV), offline interactive HTML dashboard, JSON
+  export, SBOMs, run comparison.
+- **Dashboard**: local FastAPI + Bootstrap UI (home, run progress with resources and defensible ETA, projects,
+  findings, evidence viewer, portfolio, reports, compare, D365), localhost-only with token-protected actions.
+- **CLI**: `init, analyze, resume, cancel, runs, status, validate, report, compare, tools, delete, serve, stop,
+  db backup|check|restore, ai packets|run, make-sample, doctor`.
+- **Windows scripts**: `install.bat`, `run_cia.bat`, `stop_cia.bat`, `test_cia.bat`, `analyze_zip.bat`
+  (drag-and-drop). Optional Dockerfile / docker-compose.
+- **Samples**: synthetic sample portfolio and edge-case archives with generated reports.

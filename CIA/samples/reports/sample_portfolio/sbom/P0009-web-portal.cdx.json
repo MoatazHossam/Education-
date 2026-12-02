@@ -1,0 +1,217 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:0725922c-e7f8-5069-99e7-25e0969969ed",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-02T18:01:31Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "Codebase Intelligence Auditor (CIA)",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "web-portal",
+      "bom-ref": "cia-project:P0009",
+      "version": "1.4.0"
+    },
+    "properties": [
+      {
+        "name": "cia:run_id",
+        "value": "RUN-20261202-180127-74064d"
+      },
+      {
+        "name": "cia:archive_sha256",
+        "value": "d84b78e436e043fdc393b18479866afcc75108cdb099a8c85d0046d3f8d9599c"
+      },
+      {
+        "name": "cia:note",
+        "value": "Generated from declared manifests and lockfiles; not verified against installed artefacts. Components without a version were declared with a range and no lockfile resolution."
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/axios@0.21.0",
+      "name": "axios",
+      "version": "0.21.0",
+      "purl": "pkg:npm/axios@0.21.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "0.21.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/web-portal/package.json"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/express@4.17.1",
+      "name": "express",
+      "version": "4.17.1",
+      "purl": "pkg:npm/express@4.17.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "^4.17.1"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/web-portal/package.json"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/jest@29.0.0",
+      "name": "jest",
+      "version": "29.0.0",
+      "purl": "pkg:npm/jest@29.0.0",
+      "scope": "excluded",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "^29.0.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/web-portal/package.json"
+        },
+        {
+          "name": "cia:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/jsonwebtoken@9.0.0",
+      "name": "jsonwebtoken",
+      "version": "9.0.0",
+      "purl": "pkg:npm/jsonwebtoken@9.0.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "^9.0.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/web-portal/package.json"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/lodash@4.17.15",
+      "name": "lodash",
+      "version": "4.17.15",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "4.17.15"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/web-portal/package.json"
+        },
+        {
+          "name": "cia:license_source",
+          "value": "portfolio/web-portal/node_modules/lodash/package.json (installed package manifest)"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "cia-project:P0009",
+      "dependsOn": [
+        "pkg:npm/axios@0.21.0",
+        "pkg:npm/express@4.17.1",
+        "pkg:npm/jest@29.0.0",
+        "pkg:npm/jsonwebtoken@9.0.0",
+        "pkg:npm/lodash@4.17.15"
+      ]
+    }
+  ]
+}

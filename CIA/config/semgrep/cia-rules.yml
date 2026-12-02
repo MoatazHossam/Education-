@@ -1,0 +1,84 @@
+# CIA local Semgrep rules. Used ONLY when semgrep is installed and tools.semgrep is enabled.
+# CIA runs semgrep with this file only (--metrics=off, no registry rules), so no network access is needed.
+rules:
+  - id: cia-python-subprocess-shell-true
+    languages: [python]
+    severity: WARNING
+    message: subprocess called with shell=True and a non-literal command (command-injection candidate)
+    patterns:
+      - pattern-either:
+          - pattern: subprocess.$F($CMD, ..., shell=True, ...)
+      - pattern-not: subprocess.$F("...", ..., shell=True, ...)
+    metadata: {category: command_injection, cwe: "CWE-78", confidence: medium, cia_severity: high,
+               remediation: "Pass arguments as a list without shell=True and validate input."}
+  - id: cia-python-yaml-unsafe-load
+    languages: [python]
+    severity: ERROR
+    message: yaml.load without a safe Loader can construct arbitrary objects
+    patterns:
+      - pattern: yaml.load(...)
+      - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+      - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader, ...)
+    metadata: {category: deserialization, cwe: "CWE-502", confidence: high, cia_severity: high, remediation: "Use yaml.safe_load."}
+  - id: cia-python-pickle-load
+    languages: [python]
+    severity: WARNING
+    message: pickle deserialisation of possibly untrusted data
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+    metadata: {category: deserialization, cwe: "CWE-502", confidence: medium, cia_severity: high, remediation: "Use a data-only format such as JSON."}
+  - id: cia-python-requests-verify-false
+    languages: [python]
+    severity: ERROR
+    message: TLS certificate verification disabled
+    pattern: requests.$M(..., verify=False, ...)
+    metadata: {category: insecure_transport, cwe: "CWE-295", confidence: high, cia_severity: high, remediation: "Keep verify=True."}
+  - id: cia-python-eval-nonliteral
+    languages: [python]
+    severity: WARNING
+    message: eval/exec of a non-literal expression
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: exec($X)
+      - pattern-not: eval("...")
+      - pattern-not: exec("...")
+    metadata: {category: code_injection, cwe: "CWE-95", confidence: low, cia_severity: medium, remediation: "Avoid eval/exec; use ast.literal_eval or dispatch tables."}
+  - id: cia-js-eval-nonliteral
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: eval of a non-literal expression
+    patterns:
+      - pattern: eval($X)
+      - pattern-not: eval("...")
+    metadata: {category: code_injection, cwe: "CWE-95", confidence: low, cia_severity: medium, remediation: "Remove eval; use JSON.parse or explicit logic."}
+  - id: cia-js-child-process-exec-template
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: child_process exec with an interpolated command string
+    pattern-either:
+      - pattern: $CP.exec(`...${$X}...`, ...)
+      - pattern: $CP.execSync(`...${$X}...`, ...)
+    metadata: {category: command_injection, cwe: "CWE-78", confidence: medium, cia_severity: high, remediation: "Use execFile/spawn with an argument array."}
+  - id: cia-java-runtime-exec-concat
+    languages: [java]
+    severity: ERROR
+    message: Runtime.exec with a concatenated command
+    pattern: Runtime.getRuntime().exec($A + $B)
+    metadata: {category: command_injection, cwe: "CWE-78", confidence: medium, cia_severity: high, remediation: "Use ProcessBuilder with separate arguments and validation."}
+  - id: cia-csharp-binaryformatter
+    languages: [csharp]
+    severity: ERROR
+    message: BinaryFormatter is unsafe for untrusted data
+    pattern: new BinaryFormatter()
+    metadata: {category: deserialization, cwe: "CWE-502", confidence: high, cia_severity: high, remediation: "Use System.Text.Json or a type-safe serializer."}
+  - id: cia-php-eval-request
+    languages: [php]
+    severity: ERROR
+    message: eval of request data
+    pattern-either:
+      - pattern: eval($_GET[...])
+      - pattern: eval($_POST[...])
+      - pattern: eval($_REQUEST[...])
+    metadata: {category: code_injection, cwe: "CWE-95", confidence: high, cia_severity: critical, remediation: "Never evaluate request input."}

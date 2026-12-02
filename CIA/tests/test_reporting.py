@@ -1,0 +1,398 @@
+"""Reporting layer tests (synthetic data only).
+
+The run is built by executing the real archive phases (validation -> discovery) on a small synthetic ZIP and
+then inserting representative analysis rows directly, so these tests do not depend on analyzers that may
+not be installed.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import zipfile
+import zlib
+from pathlib import Path
+
+import pytest
+from docx import Document
+from openpyxl import load_workbook
+from sqlalchemy import select, update
+
+from cia.core.constants import AnalysisStatus, Basis, Eligibility, PhaseState, Verification
+from cia.core.coverage import COMPLETE_BANNER, INCOMPLETE_BANNER, compute_coverage
+from cia.database.models import (
+    AIAnalysis,
+    Component,
+    Dependency,
+    DuplicateCandidate,
+    FileRecord,
+    Insight,
+    PhaseStatus,
+    Project,
+    ProjectSimilarity,
+    QualityFinding,
+    Recommendation,
+    Report,
+    SecurityFinding,
+    Symbol,
+    ToolRun,
+)
+from cia.database.session import session_scope
+from cia.services.pipeline import run_pipeline
+from cia.services.runs import create_run
+
+# Built at runtime so the repository never contains a secret-looking literal.
+PLANTED_SECRET = "Pl4nted" + "Zx" + "Secret" + "Value" + "9137"
+XSS_NAME = "<script>alert(1)</script>"
+
+D365_SECTION = {
+    "title": "Microsoft Dynamics 365 Finance & Operations",
+    "summary": ["Synthetic D365 summary paragraph."],
+    "kpis": [{"label": "Models", "value": 2}, {"label": "Elements", "value": 17}],
+    "tables": [
+        {"title": "Models", "columns": ["Package", "Model", "Publisher"], "rows": [["ContosoPkg", "ContosoModel", "Contoso"]], "note": None},
+        {"title": "Security: role to duty", "columns": ["Role", "Duty"], "rows": [["ContosoRole", "ContosoDuty"]], "note": "synthetic"},
+    ],
+    "limitations": ["Microsoft compiler not available in tests."],
+}
+
+
+def _zip_files() -> dict[str, str]:
+    return {
+        "portfolio/webapp/package.json": json.dumps({"name": "webapp", "version": "1.2.0", "description": "Synthetic web application"}),
+        "portfolio/webapp/src/index.js": "const express = require('express');\nconst app = express();\napp.get('/api/items', (q, r) => r.send([]));\n",
+        "portfolio/webapp/src/db.js": "module.exports = { query: () => 1 };\n",
+        "portfolio/service/pyproject.toml": '[project]\nname = "service"\nversion = "0.3.0"\n',
+        "portfolio/service/README.md": "# Service\n\nA synthetic service used for CIA reporting tests.\n",
+        "portfolio/service/service/app.py": "def handler(x):\n    if x:\n        return 1\n    return 0\n",
+        "portfolio/service/service/settings.py": f'PASSWORD = "{PLANTED_SECRET}"\n',
+        "portfolio/service/service/util.py": "def helper():\n    return 42\n",
+        "portfolio/service2/pyproject.toml": '[project]\nname = "service2"\nversion = "0.4.0"\n',
+        "portfolio/service2/service/util.py": "def helper():\n    return 42\n",
+        "portfolio/assets/logo.png": "\x89PNG\r\n\x1a\nbinary",
+    }
+
+
+def build_populated_run(settings, tmp_path: Path, complete: bool = False, name: str = "portfolio.zip", variant: int = 0) -> str:
+    files = _zip_files()
+    if variant:
+        files["portfolio/webapp/src/extra.js"] = "module.exports = 2;\n"
+    if not complete:
+        files["portfolio/../escape.txt"] = "x"  # blocked entry -> INCOMPLETE
+    zpath = tmp_path / "inputs" / name
+    zpath.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as zf:
+        for n, d in files.items():
+            zf.writestr(n, d)
+    run_id = create_run(settings, zpath)
+    run_pipeline(settings, run_id, only_phases=["validation", "extraction", "inventory", "discovery"])
+    with session_scope(settings.database_path) as s:
+        projects = {p.name: p for p in s.execute(select(Project).where(Project.run_id == run_id)).scalars()}
+        files_by_path = {f.rel_path: f for f in s.execute(select(FileRecord).where(FileRecord.run_id == run_id)).scalars()}
+        web, svc, svc2 = projects["webapp"], projects["service"], projects["service2"]
+        svc.name = svc.name  # unchanged
+        web.name = "webapp " + XSS_NAME
+        web.frameworks_json = json.dumps(["Express"])
+        web.architecture_json = json.dumps({
+            "style": "layered (hypothesis)",
+            "diagrams": {"component_diagram": {"mermaid": "graph TD\n  A[index.js] --> B[db.js]\n  A -.-> C[(Database)]",
+                                               "legend": "solid = observed, dashed = inferred"}},
+        })
+        svc.quality_json = json.dumps({"quality_index": 71.5, "basis": "heuristic", "tests": {"test_files": 0}})
+        svc.risk_json = json.dumps({"security_risk_index": 42.0, "basis": "heuristic"})
+        settings_file = files_by_path["portfolio/service/service/settings.py"]
+        app_file = files_by_path["portfolio/service/service/app.py"]
+        js_file = files_by_path["portfolio/webapp/src/index.js"]
+        # Analysis statuses
+        for f in files_by_path.values():
+            if f.analysis_eligibility == Eligibility.ELIGIBLE:
+                f.analysis_status = AnalysisStatus.ANALYZED
+                f.analysis_method = "parser" if f.language == "Python" else "pattern"
+                f.code_lines = f.line_count
+        if not complete:
+            files_by_path["portfolio/webapp/src/db.js"].analysis_status = AnalysisStatus.PARTIAL
+            files_by_path["portfolio/webapp/src/db.js"].error = "fallback analyzer used"
+        s.add(Symbol(run_id=run_id, project_id=svc.id, file_id=app_file.id, kind="function", name="handler", qualified_name="service.app.handler",
+                     line_start=1, line_end=4, language="Python", complexity=2, length=4, nesting=1, params=1, method="parser"))
+        s.add(Component(run_id=run_id, project_id=web.id, file_id=js_file.id, kind="endpoint", name="GET /api/items", detail="express", line=3,
+                        language="JavaScript", method="pattern", confidence="high"))
+        s.add(Component(run_id=run_id, project_id=web.id, file_id=js_file.id, kind="db_access", name="sql", line=2, method="pattern"))
+        s.add(SecurityFinding(
+            run_id=run_id, project_id=svc.id, file_id=settings_file.id, path=settings_file.rel_path, line=1, rule_id="CIA-SECRET-PASSWORD",
+            category="hardcoded_secret", finding_class="secret", severity="critical", confidence="high", verification_status=Verification.POTENTIAL,
+            title="Hard-coded password", description="A password literal is assigned in source code.",
+            evidence='PASSWORD = "[REDACTED value, 22 chars]"', remediation="Move the secret to a secret store and rotate it.",
+            scanner="cia", fingerprint="fp-secret-1", secret_fingerprint="abc123def456",
+            metadata_json=json.dumps({"raw_for_test_only": PLANTED_SECRET}),
+        ))
+        s.add(SecurityFinding(
+            run_id=run_id, project_id=web.id, file_id=js_file.id, path=js_file.rel_path, line=3, rule_id="CIA-HTTP-NOAUTH",
+            category="authorization", finding_class="weakness", severity="low", confidence="low", verification_status=Verification.HEURISTIC,
+            title="Endpoint without visible authorization </script><b>x</b>", evidence="app.get('/api/items', ...)", scanner="cia", fingerprint="fp-low-1",
+        ))
+        s.add(QualityFinding(run_id=run_id, project_id=svc.id, file_id=app_file.id, path=app_file.rel_path, line=1, rule_id="CIA-Q-COMPLEXITY",
+                             category="complexity", severity="low", message="=cmd|' /C calc'!A0 complexity note", symbol="handler", metric_name="complexity",
+                             metric_value=2, threshold=15, basis="measured", tool="cia", fingerprint="q-1"))
+        s.add(Dependency(run_id=run_id, project_id=web.id, ecosystem="npm", name="express", version_spec="^4.18.0", resolved_version=None,
+                         is_direct=True, is_pinned=False, manifest_path="portfolio/webapp/package.json", line=1, purl="pkg:npm/express"))
+        s.add(Dependency(run_id=run_id, project_id=svc.id, ecosystem="pypi", name="requests", version_spec="==2.31.0", resolved_version="2.31.0",
+                         is_direct=True, is_pinned=True, manifest_path="portfolio/service/pyproject.toml", line=3, license="Apache-2.0", license_source="test"))
+        s.add(Insight(run_id=run_id, project_id=svc.id, category="architecture_style", statement="Single-module service.", basis=Basis.STATIC,
+                      confidence="medium", evidence_json=json.dumps([{"path": app_file.rel_path, "line": 1}])))
+        s.add(Insight(run_id=run_id, project_id=None, category="portfolio", statement="Two Python services share an identical util module.",
+                      basis=Basis.HYPOTHESIS, confidence="low", evidence_json=json.dumps([{"path": "portfolio/service/service/util.py", "line": 1}])))
+        s.add(Recommendation(run_id=run_id, project_id=svc.id, priority=1, category="security", title="Rotate the hard-coded password",
+                             rationale="A critical secret finding exists.", evidence_json=json.dumps([{"path": settings_file.rel_path, "line": 1}])))
+        s.add(Recommendation(run_id=run_id, project_id=None, priority=2, category="consolidation", title="Consolidate service and service2",
+                             rationale="High content overlap."))
+        s.add(ProjectSimilarity(run_id=run_id, project_a_id=svc.id, project_b_id=svc2.id, content_jaccard=0.5, containment_a_in_b=0.3,
+                                containment_b_in_a=1.0, structure_jaccard=0.4, dependency_jaccard=0.0, combined=0.45,
+                                classification="shared_code", confidence="medium", evidence_json=json.dumps({"shared_files": 1})))
+        s.add(DuplicateCandidate(run_id=run_id, kind="shared_component", left_ref="portfolio/service/service", right_ref="portfolio/service2/service",
+                                 left_project_id=svc.id, right_project_id=svc2.id, similarity=0.5, method="tree-hash", classification="shared folder"))
+        s.add(ToolRun(run_id=run_id, tool="ruff", version="ruff 0.9.0", status="ok", duration_seconds=1.2, findings_count=0))
+        s.add(ToolRun(run_id=run_id, tool="gitleaks", status="missing", error="not installed"))
+        s.add(AIAnalysis(run_id=run_id, project_id=svc.id, provider="none", status="packet_ready", packet_path="x.json"))
+        if complete:
+            s.execute(update(PhaseStatus).where(PhaseStatus.run_id == run_id).values(status=PhaseState.COMPLETED))
+    return run_id
+
+
+def _pdf_text(path: Path) -> bytes:
+    data = path.read_bytes()
+    out = [data]
+    for m in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", data, re.S):
+        try:
+            out.append(zlib.decompress(m.group(1)))
+        except zlib.error:
+            pass
+    return b"\n".join(out)
+
+
+def _all_output_text(paths: list[Path]) -> str:
+    chunks = []
+    for p in paths:
+        if p.suffix == ".docx":
+            d = Document(str(p))
+            chunks.append("\n".join(par.text for par in d.paragraphs))
+            for t in d.tables:
+                for row in t.rows:
+                    chunks.append(" ".join(c.text for c in row.cells))
+        elif p.suffix == ".xlsx":
+            wb = load_workbook(str(p), read_only=True)
+            for ws in wb.worksheets:
+                for row in ws.iter_rows(values_only=True):
+                    chunks.append(" ".join("" if v is None else str(v) for v in row))
+        elif p.suffix == ".pdf":
+            chunks.append(_pdf_text(p).decode("latin-1", "replace"))
+        else:
+            chunks.append(p.read_text(encoding="utf-8", errors="replace"))
+    return "\n".join(chunks)
+
+
+@pytest.fixture
+def d365_section(monkeypatch):
+    import cia.reporting.context as ctxmod
+
+    monkeypatch.setattr(ctxmod, "load_d365_section", lambda session, run_id: json.loads(json.dumps(D365_SECTION)))
+    return D365_SECTION
+
+
+def test_generate_all_formats_incomplete(cia_home, tmp_path, d365_section):
+    from cia.reporting.generate import generate_reports
+
+    run_id = build_populated_run(cia_home, tmp_path, complete=False)
+    outputs = generate_reports(cia_home, run_id, formats=["pdf", "docx", "xlsx", "html", "json"])
+    kinds = {k for k, _ in outputs}
+    assert {"pdf", "docx", "xlsx", "html", "json"} <= kinds
+    paths = {k: p for k, p in outputs}
+    for p in paths.values():
+        assert p.exists() and p.stat().st_size > 0
+    with session_scope(cia_home.database_path) as s:
+        cov = compute_coverage(s, run_id)
+        reps = s.execute(select(Report).where(Report.run_id == run_id)).scalars().all()
+        assert {r.kind for r in reps if r.status == "ok"} >= {"pdf", "docx", "xlsx", "html", "json"}
+        assert all(r.sha256 and r.size_bytes for r in reps if r.status == "ok")
+        assert not any(r.coverage_complete for r in reps)
+    assert cov["complete"] is False and cov["banner"] == INCOMPLETE_BANNER
+
+    # PDF: valid file, metadata + text carry the run id and banner
+    pdf = paths["pdf"].read_bytes()
+    assert pdf.startswith(b"%PDF")
+    assert run_id.encode() in pdf  # document info dictionary (uncompressed)
+    from cia.reporting.context import build_context
+    from cia.reporting.pdf import write_executive_pdf
+
+    with session_scope(cia_home.database_path) as s:
+        ctx = build_context(s, run_id, cia_home)
+    plain = write_executive_pdf(ctx, tmp_path / "plain.pdf", font_mode="standard", compress=False)
+    txt = _pdf_text(plain)
+    assert run_id.encode() in txt
+    assert b"INCOMPLETE" in txt
+    assert b"FULL COVERAGE NOT ACHIEVED" in txt
+    assert b"Executive summary" in txt and b"Recommended priorities" in txt
+    assert b"Microsoft Dynamics 365" in txt  # D365 summary section rendered
+
+    # DOCX: headings for the 16 per-project sections, banner, evidence path:line
+    doc = Document(str(paths["docx"]))
+    heads = [p.text for p in doc.paragraphs if p.style.name.startswith("Heading")]
+    from cia.reporting.docx_report import PROJECT_SECTIONS
+
+    for sec in PROJECT_SECTIONS:
+        assert sec in heads, sec
+    body = _all_output_text([paths["docx"]])
+    assert INCOMPLETE_BANNER in body
+    assert run_id in body
+    assert "portfolio/service/service/settings.py:1" in body
+    assert "Evidence insufficient" in body  # project without description
+    assert "A synthetic service used for CIA reporting tests." in body  # quoted README, with its source
+    assert "portfolio/service/README.md:3-3" in body
+    assert "[Hypothesis (inferred)" in body and "[Recommendation" in body
+    assert "graph TD" in body  # Mermaid diagram source
+    assert "Microsoft Dynamics 365 Finance & Operations" in body
+
+    # XLSX: all required sheets, frozen header, auto-filter, formula injection neutralised
+    wb = load_workbook(str(paths["xlsx"]))
+    required = ["Executive Summary", "Projects", "Files", "Languages", "Dependencies", "Security Findings", "Quality Findings",
+                "Duplicate Files", "Similar Projects", "Architecture Components", "Excluded Files", "Failed Analysis", "Coverage Statistics"]
+    for name in required:
+        assert name in wb.sheetnames, name
+        ws = wb[name]
+        assert ws.freeze_panes == "A2"
+        assert ws.auto_filter.ref and ws.auto_filter.ref.startswith("A1:")
+    assert wb.sheetnames[0] == "Executive Summary"
+    assert any(n.startswith("D365 ") for n in wb.sheetnames)
+    q = wb["Quality Findings"]
+    msgs = [r[7] for r in q.iter_rows(min_row=2, values_only=True)]
+    assert any(isinstance(m, str) and m.startswith("'=cmd") for m in msgs)
+    sec_rows = list(wb["Security Findings"].iter_rows(min_row=2, values_only=True))
+    assert any(r[4] == "portfolio/service/service/settings.py:1" for r in sec_rows)
+    files_rows = list(wb["Files"].iter_rows(min_row=2, values_only=True))
+    assert len(files_rows) == cov["files_discovered"]
+    cov_ws = {r[0]: r[1] for r in wb["Coverage Statistics"].iter_rows(min_row=2, values_only=True)}
+    assert cov_ws["Files inventoried"] == cov["files_inventoried"]
+    assert cov_ws["Eligible files"] == cov["eligible_files"]
+    excluded = list(wb["Excluded Files"].iter_rows(min_row=2, values_only=True))
+    assert any("escape.txt" in (r[2] or "") for r in excluded)  # blocked entry visible with reason
+    failed = list(wb["Failed Analysis"].iter_rows(min_row=2, values_only=True))
+    assert any("db.js" in (r[2] or "") for r in failed)
+
+    # HTML: self-contained, banner, run id, escaped data
+    html = paths["html"].read_text(encoding="utf-8")
+    assert run_id in html and INCOMPLETE_BANNER in html
+    assert XSS_NAME not in html
+    assert "</script><b>x</b>" not in html
+    assert "http://" not in html.split("<script type=\"application/json\"")[0].replace("http://www.w3.org", "")
+    assert "cdn" not in html.lower()
+    m = re.search(r'<script type="application/json" id="cia-data">(.*?)</script>', html, re.S)
+    data = json.loads(m.group(1))
+    assert data["coverage"]["files_discovered"] == cov["files_discovered"]
+    assert any(p["name"] == "webapp " + XSS_NAME for p in data["projects"])  # data intact, just escaped
+    assert data["d365"]["title"].startswith("Microsoft Dynamics 365")
+
+    # JSON export: parses; separate inventory and content coverage metrics
+    exp = json.loads(paths["json"].read_text(encoding="utf-8"))
+    assert exp["analysis_id"] == run_id
+    assert exp["coverage"]["inventory_coverage_pct"] == cov["inventory_coverage_pct"]
+    assert exp["coverage"]["content_analysis_coverage_pct"] == cov["content_analysis_coverage_pct"]
+    assert exp["coverage"]["inventory_coverage_pct"] != exp["coverage"]["content_analysis_coverage_pct"]
+    assert exp["coverage_status"]["complete"] is False
+    assert len(exp["files"]) == cov["files_discovered"]
+    assert any(f["evidence_ref"] == "portfolio/service/service/settings.py:1" for f in exp["security_findings"])
+    assert exp["limitations"] and exp["tool_versions"]
+    assert exp["d365"]["kpis"][0]["label"] == "Models"
+
+    # The raw secret (present in the source file and in a non-evidence DB column) never reaches a report.
+    text = _all_output_text(list(paths.values()) + [plain])
+    assert PLANTED_SECRET not in text
+
+
+def test_complete_banner_when_conditions_met(cia_home, tmp_path):
+    from cia.reporting.generate import generate_reports
+
+    run_id = build_populated_run(cia_home, tmp_path, complete=True)
+    with session_scope(cia_home.database_path) as s:
+        cov = compute_coverage(s, run_id)
+    assert cov["complete"] is True, [c for c in cov["conditions"] if not c["satisfied"]]
+    outputs = dict((k, p) for k, p in generate_reports(cia_home, run_id, formats=["html", "json", "docx"]))
+    assert COMPLETE_BANNER in outputs["html"].read_text(encoding="utf-8")
+    assert INCOMPLETE_BANNER not in outputs["html"].read_text(encoding="utf-8")
+    assert json.loads(outputs["json"].read_text(encoding="utf-8"))["coverage_status"]["complete"] is True
+    assert COMPLETE_BANNER in _all_output_text([outputs["docx"]])
+    with session_scope(cia_home.database_path) as s:
+        assert all(r.coverage_complete for r in s.execute(select(Report).where(Report.run_id == run_id)).scalars())
+
+
+def test_reports_for_sparse_run(cia_home, make_zip):
+    """A run that stopped after discovery (no findings at all) still produces valid reports."""
+    from cia.reporting.generate import generate_reports
+
+    z = make_zip({"a/package.json": "{\"name\": \"a\"}", "a/x.js": "var a = 1;\n"})
+    run_id = create_run(cia_home, z)
+    run_pipeline(cia_home, run_id, only_phases=["validation", "extraction", "inventory", "discovery"])
+    outputs = generate_reports(cia_home, run_id, formats=["pdf", "docx", "xlsx", "html", "json"])
+    assert len({k for k, _ in outputs}) == 5
+    text = _all_output_text([p for _, p in outputs if p.suffix != ".pdf"])
+    assert INCOMPLETE_BANNER in text
+
+
+def test_one_format_failure_does_not_stop_others(cia_home, tmp_path, monkeypatch):
+    import cia.reporting.pdf as pdfmod
+    from cia.reporting.generate import generate_reports
+
+    run_id = build_populated_run(cia_home, tmp_path)
+
+    def boom(*a, **k):
+        raise RuntimeError("synthetic failure")
+
+    monkeypatch.setattr(pdfmod, "write_executive_pdf", boom)
+    outputs = generate_reports(cia_home, run_id, formats=["pdf", "json"])
+    assert [k for k, _ in outputs] == ["json"]
+    with session_scope(cia_home.database_path) as s:
+        failed = s.execute(select(Report).where(Report.run_id == run_id, Report.status == "failed")).scalars().all()
+        assert [r.kind for r in failed] == ["pdf"] and "synthetic failure" in failed[0].error
+        from cia.database.models import RunEvent
+
+        assert s.execute(select(RunEvent).where(RunEvent.run_id == run_id, RunEvent.code == "report_failed")).scalars().first() is not None
+
+
+def test_xlsx_cap_writes_full_csv(cia_home, tmp_path):
+    from cia.reporting.context import build_context
+    from cia.reporting.xlsx import write_findings_xlsx
+
+    run_id = build_populated_run(cia_home, tmp_path)
+    with session_scope(cia_home.database_path) as s:
+        ctx = build_context(s, run_id, cia_home)
+        xpath, csv_path = write_findings_xlsx(ctx, s, tmp_path / "out" / "w.xlsx", max_rows=3)
+    assert csv_path is not None and csv_path.exists()
+    lines = csv_path.read_text(encoding="utf-8-sig").strip().splitlines()
+    assert len(lines) - 1 == ctx.coverage["files_discovered"]
+    wb = load_workbook(str(xpath))
+    assert len(list(wb["Files"].iter_rows(min_row=2, max_row=4, values_only=True))) == 3
+    summary = " ".join(str(r[1]) for r in wb["Executive Summary"].iter_rows(min_row=2, values_only=True))
+    assert "capped" in summary and csv_path.name in summary
+
+
+def test_limitations_include_run_specific(cia_home, tmp_path):
+    from cia.reporting.limitations import collect_limitations
+
+    run_id = build_populated_run(cia_home, tmp_path)
+    with session_scope(cia_home.database_path) as s:
+        lims = collect_limitations(s, run_id)
+    joined = " ".join(lims)
+    assert "gitleaks" in joined  # missing tool
+    assert "AI-assisted interpretation was not used" in joined
+    assert "partially analysed" in joined
+    assert "not measurable" in joined
+    assert "static analysis only" in joined
+
+
+def test_reporting_phase_runs_in_pipeline(cia_home, tmp_path):
+    run_id = build_populated_run(cia_home, tmp_path)
+    cia_home.reports.formats = ["json", "html"]
+    run_pipeline(cia_home, run_id, only_phases=["reporting"])
+    with session_scope(cia_home.database_path) as s:
+        st = s.execute(select(PhaseStatus.status).where(PhaseStatus.run_id == run_id, PhaseStatus.phase == "reporting")).scalar_one()
+        kinds = {r.kind for r in s.execute(select(Report).where(Report.run_id == run_id, Report.status == "ok")).scalars()}
+    assert st == PhaseState.COMPLETED
+    assert {"json", "html"} <= kinds

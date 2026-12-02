@@ -1,0 +1,7 @@
+*.bat text eol=crlf
+*.zip binary
+*.pdf binary
+*.docx binary
+*.xlsx binary
+*.png binary
+*.min.js -diff

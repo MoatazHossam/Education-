@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-12 col-xl-7">
+    <section class="card shadow-sm" aria-labelledby="new-analysis-title">
+      <div class="card-body">
+        <h1 class="h4 card-title" id="new-analysis-title">Start a new analysis</h1>
+        <p class="text-body-secondary small mb-3">Select the ZIP archive of the software portfolio (or an already-extracted folder). The archive is validated before anything is extracted; nothing in it is executed.</p>
+        <form id="start-form" novalidate>
+          <div class="mb-3">
+            <label for="source-path" class="form-label fw-semibold">ZIP archive or folder on this computer</label>
+            <div class="input-group">
+              <input type="text" class="form-control" id="source-path" name="source_path" placeholder="D:\Archives\software_portfolio.zip" autocomplete="off" aria-describedby="source-help">
+              <button class="btn btn-outline-secondary" type="button" id="btn-dialog">Browse…</button>
+              <button class="btn btn-outline-secondary" type="button" id="btn-browser" data-bs-toggle="collapse" data-bs-target="#browser-panel" aria-expanded="false" aria-controls="browser-panel">Folders</button>
+            </div>
+            <div id="source-help" class="form-text">"Browse…" opens the Windows file picker on this computer. "Folders" lists folders and .zip files here.</div>
+          </div>
+          <div class="collapse mb-3" id="browser-panel">
+            <div class="card card-body p-2">
+              <div class="d-flex gap-2 align-items-center mb-2 flex-wrap">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="browser-up">Up</button>
+                <label class="visually-hidden" for="browser-drives">Drive</label>
+                <select class="form-select form-select-sm w-auto" id="browser-drives"></select>
+                <code class="small text-break" id="browser-path"></code>
+              </div>
+              <ul class="list-group list-group-flush browser-list" id="browser-list" aria-label="Folder contents"></ul>
+            </div>
+          </div>
+          <div id="dropzone" class="dropzone mb-3" tabindex="0" role="button" aria-describedby="drop-help">
+            <div class="fw-semibold">Drag and drop a .zip archive here</div>
+            <div id="drop-help" class="small text-body-secondary">or press Enter to choose a file to upload. Uploading copies the archive into CIA's uploads folder (needs free disk space).</div>
+            <input type="file" id="file-input" accept=".zip,application/zip" class="visually-hidden" aria-label="Choose a ZIP archive to upload">
+            <div class="progress mt-2 d-none" id="upload-progress" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100">
+              <div class="progress-bar" style="width:0%"></div>
+            </div>
+            <div class="small mt-1" id="upload-status" aria-live="polite"></div>
+          </div>
+          <div class="row g-3">
+            <div class="col-md-7">
+              <label for="workspace" class="form-label fw-semibold">Workspace (extraction folder)</label>
+              <input type="text" class="form-control" id="workspace" name="workspace" placeholder="{{ workspace_default }}" autocomplete="off" aria-describedby="ws-help">
+              <div id="ws-help" class="form-text">Leave empty to use the default. Needs roughly the uncompressed size of the archive in free space.</div>
+            </div>
+            <div class="col-md-5">
+              <label for="label" class="form-label fw-semibold">Label (optional)</label>
+              <input type="text" class="form-control" id="label" name="label" maxlength="200" autocomplete="off">
+            </div>
+          </div>
+          <input type="hidden" id="upload-id" value="">
+          <div class="mt-4 d-flex gap-2 align-items-center">
+            <button type="submit" class="btn btn-primary" id="btn-start">Start analysis</button>
+            <span class="small text-body-secondary" id="start-status" aria-live="polite"></span>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+  <div class="col-12 col-xl-5">
+    <section class="card shadow-sm h-100" aria-labelledby="previous-title">
+      <div class="card-body">
+        <h2 class="h5 card-title" id="previous-title">Previous analyses</h2>
+        {% if runs %}
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead><tr><th scope="col">Run</th><th scope="col">Status</th><th scope="col">Coverage</th><th scope="col">Source</th></tr></thead>
+            <tbody>
+            {% for r in runs %}
+              <tr>
+                <td><a href="/runs/{{ r.id }}" class="font-monospace small">{{ r.id }}</a>{% if r.label %}<div class="small text-body-secondary">{{ r.label }}</div>{% endif %}</td>
+                <td><span class="badge status-badge status-{{ r.status }}">{{ r.status }}</span></td>
+                <td class="small">{% if r.complete %}<span class="text-success">complete</span>{% elif r.complete == false %}<span class="text-warning-emphasis">incomplete</span>{% else %}–{% endif %}</td>
+                <td class="small text-break">{{ r.source_filename or r.source }}<div class="text-body-secondary">{{ (r.created_at or '')[:16] }}</div></td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="text-body-secondary mb-0">No analyses yet. Start one on the left, or from PowerShell: <code>cia analyze "D:\Archives\portfolio.zip"</code></p>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

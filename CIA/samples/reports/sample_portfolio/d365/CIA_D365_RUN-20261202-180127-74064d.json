@@ -1,0 +1,3124 @@
+{
+  "header": {
+    "Analysis ID": "RUN-20261202-180127-74064d",
+    "Archive": "sample_portfolio.zip",
+    "Archive SHA-256": "d84b78e436e043fdc393b18479866afcc75108cdb099a8c85d0046d3f8d9599c",
+    "Analysis started": "2026-12-02 18:01:27.646808",
+    "Report generated": "2026-12-02T18:01:32Z",
+    "D365 module version": "1.0.0",
+    "Tool versions": "cia 1.0.0, eslint v10.1.0, radon 6.0.1, ruff ruff 0.16.9"
+  },
+  "module_version": "1.0.0",
+  "source_labels": {
+    "ms_compiler": "Microsoft compiler diagnostic",
+    "ms_best_practice": "Microsoft Best Practice diagnostic",
+    "cia_static": "CIA static-analysis finding",
+    "ai": "AI-assisted observation"
+  },
+  "classification_labels": {
+    "confirmed_metadata_issue": "Confirmed metadata issue",
+    "static_risk_indicator": "Static risk indicator",
+    "runtime_verification_required": "Runtime verification required",
+    "observation": "Observation"
+  },
+  "limitations": [
+    "X++ is analysed by a CIA tokenizer and declaration-level parser with statement pattern detection; this is not the X++ compiler and does not provide full semantic understanding (no type checking, no macro expansion, limited name resolution).",
+    "Performance findings are static risk indicators or runtime-verification requirements; no runtime evidence (Trace Parser, telemetry, data volumes) was available, so no runtime performance problem is asserted.",
+    "Segregation-of-duties results are name-based candidates; a complete SoD assessment requires business SoD rules and user-role assignment data, which a source archive does not contain.",
+    "Overlayering is reported only with metadata evidence (customer model in a standard package, or a configured standard metadata folder containing an element of the same type and name).",
+    "Elements of standard Microsoft packages are generally not in a customisation archive; references to them cannot be validated.",
+    "Business processes are mapped only when an element is extended, handled, related to or accessed structurally; names in strings or comments are not evidence."
+  ],
+  "package_comparison": [
+    {
+      "Package": "CIAXCore",
+      "Model": "CIAXCore",
+      "Publisher": "CIAX Synthetic Ltd",
+      "Version": "1.2.0.3",
+      "Elements": 47,
+      "Extensions": 7,
+      "X++ code lines": 220,
+      "Methods": 23,
+      "High+ findings": 7,
+      "Medium findings": 21,
+      "All CIA findings": 42,
+      "Integrations": 7
+    },
+    {
+      "Package": "CIAXIntegration",
+      "Model": "CIAXIntegration",
+      "Publisher": "CIAX Synthetic Ltd",
+      "Version": "1.2.0.3",
+      "Elements": 1,
+      "Extensions": 0,
+      "X++ code lines": 12,
+      "Methods": 1,
+      "High+ findings": 0,
+      "Medium findings": 1,
+      "All CIA findings": 1,
+      "Integrations": 1
+    },
+    {
+      "Package": "CIAXReporting",
+      "Model": "CIAXReporting",
+      "Publisher": "CIAX Synthetic Ltd",
+      "Version": "1.2.0.3",
+      "Elements": 4,
+      "Extensions": 0,
+      "X++ code lines": 18,
+      "Methods": 2,
+      "High+ findings": 2,
+      "Medium findings": 0,
+      "All CIA findings": 3,
+      "Integrations": 0
+    }
+  ],
+  "models": [
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "display_name": "CIAXCore (synthetic)",
+      "publisher": "CIAX Synthetic Ltd",
+      "layer": "usr",
+      "version": "1.2.0.3",
+      "descriptor_path": "portfolio/d365-finance-ext/Metadata/CIAXCore/Descriptor/CIAXCore.xml",
+      "element_count": 47,
+      "module_references": [
+        "ApplicationPlatform",
+        "ApplicationFoundation",
+        "ApplicationSuite",
+        "CIAXIntegration",
+        "CIAXMissingLib"
+      ]
+    },
+    {
+      "package_name": "CIAXIntegration",
+      "model_name": "CIAXIntegration",
+      "display_name": "CIAXIntegration (synthetic)",
+      "publisher": "CIAX Synthetic Ltd",
+      "layer": "usr",
+      "version": "1.2.0.3",
+      "descriptor_path": "portfolio/d365-finance-ext/Metadata/CIAXIntegration/Descriptor/CIAXIntegration.xml",
+      "element_count": 1,
+      "module_references": [
+        "ApplicationPlatform",
+        "ApplicationSuite",
+        "CIAXCore"
+      ]
+    },
+    {
+      "package_name": "CIAXReporting",
+      "model_name": "CIAXReporting",
+      "display_name": "CIAXReporting (synthetic)",
+      "publisher": "CIAX Synthetic Ltd",
+      "layer": "usr",
+      "version": "1.2.0.3",
+      "descriptor_path": "portfolio/d365-finance-ext/Metadata/CIAXReporting/Descriptor/CIAXReporting.xml",
+      "element_count": 4,
+      "module_references": [
+        "ApplicationPlatform",
+        "ApplicationSuite"
+      ]
+    }
+  ],
+  "elements": [
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxSecurityRoleExtension",
+      "name": "AccountsReceivableClerk.CIAXCore",
+      "is_extension": true,
+      "extends_target": "AccountsReceivableClerk",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityRoleExtension/AccountsReceivableClerk.CIAXCore.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxClass",
+      "name": "CIAXCustTable_Extension",
+      "is_extension": true,
+      "extends_target": "CustTable",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXCustTable_Extension.xml",
+      "line": 3,
+      "code_lines": 13,
+      "method_count": 1,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxForm",
+      "name": "CIAXCustomerRating",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxForm/CIAXCustomerRating.xml",
+      "line": 3,
+      "code_lines": 13,
+      "method_count": 2,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxMenuItemDisplay",
+      "name": "CIAXCustomerRating",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxMenuItemDisplay/CIAXCustomerRating.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxTable",
+      "name": "CIAXCustomerRating",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXCustomerRating.xml",
+      "line": 3,
+      "code_lines": 10,
+      "method_count": 1,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxDataEntityView",
+      "name": "CIAXCustomerRatingEntity",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXCustomerRatingEntity.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxSecurityPrivilege",
+      "name": "CIAXCustomerRatingMaintain",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityPrivilege/CIAXCustomerRatingMaintain.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxSecurityPrivilege",
+      "name": "CIAXCustomerRatingView",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityPrivilege/CIAXCustomerRatingView.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxClass",
+      "name": "CIAXEventHandlers",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXEventHandlers.xml",
+      "line": 3,
+      "code_lines": 20,
+      "method_count": 3,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXIntegration",
+      "model_name": "CIAXIntegration",
+      "element_type": "AxClass",
+      "name": "CIAXIntegrationRunner",
+      "is_extension": false,
+      "extends_target": "RunBaseBatch",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXIntegration/CIAXIntegration/AxClass/CIAXIntegrationRunner.xml",
+      "line": 3,
+      "code_lines": 12,
+      "method_count": 1,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxLabelFile",
+      "name": "CIAXLabels_en-US",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxLabelFile/CIAXLabels_en-US.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxEdt",
+      "name": "CIAXLoyaltyId",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxEdt/CIAXLoyaltyId.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxTable",
+      "name": "CIAXLoyaltyTable",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXLoyaltyTable.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxReport",
+      "name": "CIAXOrphanReport",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxReport/CIAXOrphanReport.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxWorkflowTemplate",
+      "name": "CIAXRatingApproval",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxWorkflowTemplate/CIAXRatingApproval.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxSecurityDuty",
+      "name": "CIAXRatingApproveDuty",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityDuty/CIAXRatingApproveDuty.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxClass",
+      "name": "CIAXRatingCalculator",
+      "is_extension": false,
+      "extends_target": "RunBaseBatch",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 3,
+      "code_lines": 60,
+      "method_count": 5,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxWorkflowCategory",
+      "name": "CIAXRatingCategory",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxWorkflowCategory/CIAXRatingCategory.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxClass",
+      "name": "CIAXRatingChangedBusinessEvent",
+      "is_extension": false,
+      "extends_target": "BusinessEventsBase",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingChangedBusinessEvent.xml",
+      "line": 3,
+      "code_lines": 9,
+      "method_count": 1,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxClass",
+      "name": "CIAXRatingContract",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingContract.xml",
+      "line": 3,
+      "code_lines": 11,
+      "method_count": 1,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxClass",
+      "name": "CIAXRatingDP",
+      "is_extension": false,
+      "extends_target": "SrsReportDataProviderBase",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingDP.xml",
+      "line": 3,
+      "code_lines": 21,
+      "method_count": 2,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxClass",
+      "name": "CIAXRatingExportService",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingExportService.xml",
+      "line": 3,
+      "code_lines": 19,
+      "method_count": 1,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxEnum",
+      "name": "CIAXRatingLevel",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxEnum/CIAXRatingLevel.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXReporting",
+      "model_name": "CIAXReporting",
+      "element_type": "AxEnum",
+      "name": "CIAXRatingLevel",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXReporting/CIAXReporting/AxEnum/CIAXRatingLevel.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxTable",
+      "name": "CIAXRatingLine",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXRatingLine.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxDataEntityView",
+      "name": "CIAXRatingLineEntity",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXRatingLineEntity.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxSecurityDuty",
+      "name": "CIAXRatingMaintainDuty",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityDuty/CIAXRatingMaintainDuty.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxSecurityRole",
+      "name": "CIAXRatingManager",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityRole/CIAXRatingManager.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxSecurityPrivilege",
+      "name": "CIAXRatingPost",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityPrivilege/CIAXRatingPost.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxQuery",
+      "name": "CIAXRatingQuery",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxQuery/CIAXRatingQuery.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxMenuItemOutput",
+      "name": "CIAXRatingReport",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxMenuItemOutput/CIAXRatingReport.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxReport",
+      "name": "CIAXRatingReport",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxReport/CIAXRatingReport.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxClass",
+      "name": "CIAXRatingReportController",
+      "is_extension": false,
+      "extends_target": "SrsReportRunController",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingReportController.xml",
+      "line": 3,
+      "code_lines": 10,
+      "method_count": 1,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxEdt",
+      "name": "CIAXRatingScore",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxEdt/CIAXRatingScore.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxService",
+      "name": "CIAXRatingService",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxService/CIAXRatingService.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxClass",
+      "name": "CIAXRatingServiceClass",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingServiceClass.xml",
+      "line": 3,
+      "code_lines": 9,
+      "method_count": 1,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxServiceGroup",
+      "name": "CIAXRatingServices",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxServiceGroup/CIAXRatingServices.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxTable",
+      "name": "CIAXRatingStaging",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXRatingStaging.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXReporting",
+      "model_name": "CIAXReporting",
+      "element_type": "AxClass",
+      "name": "CIAXRatingSummary",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXReporting/CIAXReporting/AxClass/CIAXRatingSummary.xml",
+      "line": 3,
+      "code_lines": 9,
+      "method_count": 1,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxTable",
+      "name": "CIAXRatingTmp",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXRatingTmp.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxClass",
+      "name": "CIAXRatingWorkflowDocument",
+      "is_extension": false,
+      "extends_target": "WorkflowDocument",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingWorkflowDocument.xml",
+      "line": 3,
+      "code_lines": 7,
+      "method_count": 1,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxMenu",
+      "name": "CIAXRatings",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxMenu/CIAXRatings.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxMenuItemAction",
+      "name": "CIAXRecalcRating",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxMenuItemAction/CIAXRecalcRating.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXReporting",
+      "model_name": "CIAXReporting",
+      "element_type": "AxClass",
+      "name": "CIAXReportingBase",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXReporting/CIAXReporting/AxClass/CIAXReportingBase.xml",
+      "line": 3,
+      "code_lines": 3,
+      "method_count": 0,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxClass",
+      "name": "CIAXSalesFormLetter_Extension",
+      "is_extension": true,
+      "extends_target": "SalesFormLetter",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXSalesFormLetter_Extension.xml",
+      "line": 3,
+      "code_lines": 18,
+      "method_count": 3,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxMenuItemDisplay",
+      "name": "CIAXUnsecuredRating",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxMenuItemDisplay/CIAXUnsecuredRating.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxSecurityPrivilege",
+      "name": "CIAXUnusedPrivilege",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityPrivilege/CIAXUnusedPrivilege.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxEdtExtension",
+      "name": "CustAccount.CIAXCore",
+      "is_extension": true,
+      "extends_target": "CustAccount",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxEdtExtension/CustAccount.CIAXCore.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxFormExtension",
+      "name": "CustTable.CIAXCore",
+      "is_extension": true,
+      "extends_target": "CustTable",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxFormExtension/CustTable.CIAXCore.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxTableExtension",
+      "name": "CustTable.CIAXCore",
+      "is_extension": true,
+      "extends_target": "CustTable",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTableExtension/CustTable.CIAXCore.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXReporting",
+      "model_name": "CIAXReporting",
+      "element_type": "AxClass",
+      "name": "RatingHelperNoPrefix",
+      "is_extension": false,
+      "extends_target": null,
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXReporting/CIAXReporting/AxClass/RatingHelperNoPrefix.xml",
+      "line": 3,
+      "code_lines": 6,
+      "method_count": 1,
+      "parse_status": "parsed"
+    },
+    {
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "element_type": "AxEnumExtension",
+      "name": "SalesStatus.CIAXCore",
+      "is_extension": true,
+      "extends_target": "SalesStatus",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxEnumExtension/SalesStatus.CIAXCore.xml",
+      "line": 3,
+      "code_lines": null,
+      "method_count": null,
+      "parse_status": "parsed"
+    }
+  ],
+  "references": [
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingCalculator",
+      "kind": "class_extends",
+      "target_type": "AxClass",
+      "target_name": "RunBaseBatch",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 7
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingChangedBusinessEvent",
+      "kind": "class_extends",
+      "target_type": "AxClass",
+      "target_name": "BusinessEventsBase",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingChangedBusinessEvent.xml",
+      "line": 6
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingDP",
+      "kind": "class_extends",
+      "target_type": "AxClass",
+      "target_name": "SrsReportDataProviderBase",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingDP.xml",
+      "line": 6
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingReportController",
+      "kind": "class_extends",
+      "target_type": "AxClass",
+      "target_name": "SrsReportRunController",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingReportController.xml",
+      "line": 6
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingWorkflowDocument",
+      "kind": "class_extends",
+      "target_type": "AxClass",
+      "target_name": "WorkflowDocument",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingWorkflowDocument.xml",
+      "line": 6
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXCustomerRating",
+      "kind": "class_extends",
+      "target_type": "AxClass",
+      "target_name": "FormRun",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxForm/CIAXCustomerRating.xml",
+      "line": 9
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXCustomerRating",
+      "kind": "class_extends",
+      "target_type": "AxClass",
+      "target_name": "common",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXCustomerRating.xml",
+      "line": 6
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXIntegrationRunner",
+      "kind": "class_extends",
+      "target_type": "AxClass",
+      "target_name": "RunBaseBatch",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXIntegration/CIAXIntegration/AxClass/CIAXIntegrationRunner.xml",
+      "line": 6
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXCustTable_Extension",
+      "kind": "coc_extension",
+      "target_type": "AxTable",
+      "target_name": "CustTable",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXCustTable_Extension.xml",
+      "line": 6
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXSalesFormLetter_Extension",
+      "kind": "coc_extension",
+      "target_type": "AxClass",
+      "target_name": "SalesFormLetter",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXSalesFormLetter_Extension.xml",
+      "line": 6
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXEventHandlers.CustTable_onInserted",
+      "kind": "code_reference",
+      "target_type": "StandardElement",
+      "target_name": "CustTable",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXEventHandlers.xml",
+      "line": 17
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXEventHandlers.CustTable_onInserted",
+      "kind": "code_reference",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXEventHandlers.xml",
+      "line": 18
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXEventHandlers.LedgerJournalCheckPost_Post_run",
+      "kind": "code_reference",
+      "target_type": "AxClass",
+      "target_name": "CIAXRatingCalculator",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXEventHandlers.xml",
+      "line": 41
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingCalculator.run",
+      "kind": "code_reference",
+      "target_type": "StandardElement",
+      "target_name": "CustTable",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 19
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingCalculator.run",
+      "kind": "code_reference",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 20
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingCalculator.run",
+      "kind": "code_reference",
+      "target_type": "StandardElement",
+      "target_name": "CustTrans",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 21
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingCalculator.run",
+      "kind": "code_reference",
+      "target_type": "AxEnum",
+      "target_name": "CIAXRatingLevel",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 31
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingDP.processReport",
+      "kind": "code_reference",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingDP.xml",
+      "line": 30
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingExportService.sendRatings",
+      "kind": "code_reference",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingExportService.xml",
+      "line": 19
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingReportController.main",
+      "kind": "code_reference",
+      "target_type": "AxReport",
+      "target_name": "CIAXRatingReport",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingReportController.xml",
+      "line": 17
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingServiceClass.getRating",
+      "kind": "code_reference",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingServiceClass.xml",
+      "line": 16
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingWorkflowDocument.getQueryName",
+      "kind": "code_reference",
+      "target_type": "AxQuery",
+      "target_name": "CIAXRatingQuery",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingWorkflowDocument.xml",
+      "line": 16
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXIntegrationRunner.run",
+      "kind": "code_reference",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXIntegration/CIAXIntegration/AxClass/CIAXIntegrationRunner.xml",
+      "line": 16
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingSummary.summarize",
+      "kind": "code_reference",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXReporting/CIAXReporting/AxClass/CIAXRatingSummary.xml",
+      "line": 16
+    },
+    {
+      "source_type": "AxTable",
+      "source_name": "CIAXCustomerRating",
+      "kind": "delete_action",
+      "target_type": "AxTable",
+      "target_name": "CIAXRatingLine",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXCustomerRating.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxSecurityDuty",
+      "source_name": "CIAXRatingApproveDuty",
+      "kind": "duty_privilege",
+      "target_type": "AxSecurityPrivilege",
+      "target_name": "CIAXRatingPost",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityDuty/CIAXRatingApproveDuty.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxSecurityDuty",
+      "source_name": "CIAXRatingMaintainDuty",
+      "kind": "duty_privilege",
+      "target_type": "AxSecurityPrivilege",
+      "target_name": "CIAXCustomerRatingMaintain",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityDuty/CIAXRatingMaintainDuty.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxEdt",
+      "source_name": "CIAXLoyaltyId",
+      "kind": "edt_extends",
+      "target_type": "AxEdt",
+      "target_name": "Num",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxEdt/CIAXLoyaltyId.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxEdt",
+      "source_name": "CIAXRatingScore",
+      "kind": "edt_extends",
+      "target_type": "AxEdt",
+      "target_name": "AmountMST",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxEdt/CIAXRatingScore.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxDataEntityView",
+      "source_name": "CIAXCustomerRatingEntity",
+      "kind": "entity_datasource",
+      "target_type": "AxTable",
+      "target_name": "CIAXCustomerRating",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXCustomerRatingEntity.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxDataEntityView",
+      "source_name": "CIAXCustomerRatingEntity",
+      "kind": "entity_datasource",
+      "target_type": "AxTable",
+      "target_name": "CustTable",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXCustomerRatingEntity.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxDataEntityView",
+      "source_name": "CIAXRatingLineEntity",
+      "kind": "entity_datasource",
+      "target_type": "AxTable",
+      "target_name": "CIAXCustomerRating",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXRatingLineEntity.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxDataEntityView",
+      "source_name": "CIAXRatingLineEntity",
+      "kind": "entity_datasource",
+      "target_type": "AxTable",
+      "target_name": "CustTable",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXRatingLineEntity.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxDataEntityView",
+      "source_name": "CIAXCustomerRatingEntity",
+      "kind": "entity_staging",
+      "target_type": "AxTable",
+      "target_name": "CIAXRatingStaging",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXCustomerRatingEntity.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXEventHandlers.CustTable_onInserted",
+      "kind": "event_handler",
+      "target_type": "AxTable",
+      "target_name": "CustTable",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXEventHandlers.xml",
+      "line": 14
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXEventHandlers.CustTable_onInitialized",
+      "kind": "event_handler",
+      "target_type": "AxForm",
+      "target_name": "CustTable",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXEventHandlers.xml",
+      "line": 28
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXEventHandlers.LedgerJournalCheckPost_Post_run",
+      "kind": "event_handler",
+      "target_type": "AxClass",
+      "target_name": "LedgerJournalCheckPost",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXEventHandlers.xml",
+      "line": 38
+    },
+    {
+      "source_type": "AxEdtExtension",
+      "source_name": "CustAccount.CIAXCore",
+      "kind": "extension_of",
+      "target_type": "AxEdt",
+      "target_name": "CustAccount",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxEdtExtension/CustAccount.CIAXCore.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxEnumExtension",
+      "source_name": "SalesStatus.CIAXCore",
+      "kind": "extension_of",
+      "target_type": "AxEnum",
+      "target_name": "SalesStatus",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxEnumExtension/SalesStatus.CIAXCore.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxFormExtension",
+      "source_name": "CustTable.CIAXCore",
+      "kind": "extension_of",
+      "target_type": "AxForm",
+      "target_name": "CustTable",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxFormExtension/CustTable.CIAXCore.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxSecurityRole",
+      "source_name": "AccountsReceivableClerk",
+      "kind": "extension_of",
+      "target_type": "AxSecurityRole",
+      "target_name": "AccountsReceivableClerk",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityRoleExtension/AccountsReceivableClerk.CIAXCore.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxTableExtension",
+      "source_name": "CustTable.CIAXCore",
+      "kind": "extension_of",
+      "target_type": "AxTable",
+      "target_name": "CustTable",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTableExtension/CustTable.CIAXCore.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxTable",
+      "source_name": "CIAXCustomerRating",
+      "kind": "field_edt",
+      "target_type": "AxEdt",
+      "target_name": "CustAccount",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXCustomerRating.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxTable",
+      "source_name": "CIAXCustomerRating",
+      "kind": "field_edt",
+      "target_type": "AxEdt",
+      "target_name": "CIAXLoyaltyId",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXCustomerRating.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxTable",
+      "source_name": "CIAXCustomerRating",
+      "kind": "field_edt",
+      "target_type": "AxEdt",
+      "target_name": "TransDate",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXCustomerRating.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxTable",
+      "source_name": "CIAXLoyaltyTable",
+      "kind": "field_edt",
+      "target_type": "AxEdt",
+      "target_name": "CIAXLoyaltyId",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXLoyaltyTable.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxTable",
+      "source_name": "CIAXRatingLine",
+      "kind": "field_edt",
+      "target_type": "AxEdt",
+      "target_name": "CustAccount",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXRatingLine.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxTable",
+      "source_name": "CIAXRatingLine",
+      "kind": "field_edt",
+      "target_type": "AxEdt",
+      "target_name": "LineNum",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXRatingLine.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxTable",
+      "source_name": "CIAXRatingStaging",
+      "kind": "field_edt",
+      "target_type": "AxEdt",
+      "target_name": "CustAccount",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXRatingStaging.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxTable",
+      "source_name": "CIAXRatingTmp",
+      "kind": "field_edt",
+      "target_type": "AxEdt",
+      "target_name": "CustAccount",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXRatingTmp.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxTableExtension",
+      "source_name": "CustTable.CIAXCore",
+      "kind": "field_edt",
+      "target_type": "AxEdt",
+      "target_name": "CIAXLoyaltyId",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTableExtension/CustTable.CIAXCore.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxTable",
+      "source_name": "CIAXCustomerRating",
+      "kind": "field_enum",
+      "target_type": "AxEnum",
+      "target_name": "CIAXRatingLevel",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXCustomerRating.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxTable",
+      "source_name": "CIAXRatingTmp",
+      "kind": "field_enum",
+      "target_type": "AxEnum",
+      "target_name": "CIAXRatingLevel",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXRatingTmp.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxForm",
+      "source_name": "CIAXCustomerRating",
+      "kind": "form_datasource",
+      "target_type": "AxTable",
+      "target_name": "CIAXCustomerRating",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxForm/CIAXCustomerRating.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxForm",
+      "source_name": "CIAXCustomerRating",
+      "kind": "form_menuitem",
+      "target_type": "AxMenuItemAction",
+      "target_name": "CIAXRecalcRating",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxForm/CIAXCustomerRating.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxMenu",
+      "source_name": "CIAXRatings",
+      "kind": "menu_menuitem",
+      "target_type": "AxMenuItemDisplay",
+      "target_name": "CIAXCustomerRating",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxMenu/CIAXRatings.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxMenuItemAction",
+      "source_name": "CIAXRecalcRating",
+      "kind": "menuitem_object",
+      "target_type": "AxClass",
+      "target_name": "CIAXRatingCalculator",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxMenuItemAction/CIAXRecalcRating.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxMenuItemDisplay",
+      "source_name": "CIAXCustomerRating",
+      "kind": "menuitem_object",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxMenuItemDisplay/CIAXCustomerRating.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxMenuItemDisplay",
+      "source_name": "CIAXUnsecuredRating",
+      "kind": "menuitem_object",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxMenuItemDisplay/CIAXUnsecuredRating.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxMenuItemOutput",
+      "source_name": "CIAXRatingReport",
+      "kind": "menuitem_object",
+      "target_type": "AxClass",
+      "target_name": "CIAXRatingReportController",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxMenuItemOutput/CIAXRatingReport.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxSecurityPrivilege",
+      "source_name": "CIAXCustomerRatingMaintain",
+      "kind": "privilege_data_entity",
+      "target_type": "AxDataEntityView",
+      "target_name": "CIAXCustomerRatingEntity",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityPrivilege/CIAXCustomerRatingMaintain.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxSecurityPrivilege",
+      "source_name": "CIAXCustomerRatingMaintain",
+      "kind": "privilege_entrypoint",
+      "target_type": "AxMenuItemDisplay",
+      "target_name": "CIAXCustomerRating",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityPrivilege/CIAXCustomerRatingMaintain.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxSecurityPrivilege",
+      "source_name": "CIAXCustomerRatingView",
+      "kind": "privilege_entrypoint",
+      "target_type": "AxMenuItemDisplay",
+      "target_name": "CIAXCustomerRating",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityPrivilege/CIAXCustomerRatingView.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxSecurityPrivilege",
+      "source_name": "CIAXRatingPost",
+      "kind": "privilege_entrypoint",
+      "target_type": "AxMenuItemAction",
+      "target_name": "CIAXRecalcRating",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityPrivilege/CIAXRatingPost.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxSecurityPrivilege",
+      "source_name": "CIAXRatingPost",
+      "kind": "privilege_entrypoint",
+      "target_type": "AxMenuItemOutput",
+      "target_name": "CIAXRatingReport",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityPrivilege/CIAXRatingPost.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxSecurityPrivilege",
+      "source_name": "CIAXUnusedPrivilege",
+      "kind": "privilege_entrypoint",
+      "target_type": "AxMenuItemDisplay",
+      "target_name": "CIAXCustomerRating",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityPrivilege/CIAXUnusedPrivilege.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxQuery",
+      "source_name": "CIAXRatingQuery",
+      "kind": "query_datasource",
+      "target_type": "AxTable",
+      "target_name": "CIAXCustomerRating",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxQuery/CIAXRatingQuery.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxQuery",
+      "source_name": "CIAXRatingQuery",
+      "kind": "query_datasource",
+      "target_type": "AxTable",
+      "target_name": "CustTable",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxQuery/CIAXRatingQuery.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxReport",
+      "source_name": "CIAXOrphanReport",
+      "kind": "report_dp",
+      "target_type": "AxClass",
+      "target_name": "CIAXRatingDP",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxReport/CIAXOrphanReport.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxReport",
+      "source_name": "CIAXRatingReport",
+      "kind": "report_dp",
+      "target_type": "AxClass",
+      "target_name": "CIAXRatingDP",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxReport/CIAXRatingReport.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxReport",
+      "source_name": "CIAXOrphanReport",
+      "kind": "report_temp_table",
+      "target_type": "AxTable",
+      "target_name": "CIAXRatingTmp",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxReport/CIAXOrphanReport.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxReport",
+      "source_name": "CIAXRatingReport",
+      "kind": "report_temp_table",
+      "target_type": "AxTable",
+      "target_name": "CIAXRatingTmp",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxReport/CIAXRatingReport.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxSecurityRole",
+      "source_name": "CIAXRatingManager",
+      "kind": "role_duty",
+      "target_type": "AxSecurityDuty",
+      "target_name": "CIAXRatingMaintainDuty",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityRole/CIAXRatingManager.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxSecurityRole",
+      "source_name": "CIAXRatingManager",
+      "kind": "role_duty",
+      "target_type": "AxSecurityDuty",
+      "target_name": "CIAXRatingApproveDuty",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityRole/CIAXRatingManager.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxSecurityRole",
+      "source_name": "AccountsReceivableClerk",
+      "kind": "role_duty",
+      "target_type": "AxSecurityDuty",
+      "target_name": "CIAXRatingMaintainDuty",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityRoleExtension/AccountsReceivableClerk.CIAXCore.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxSecurityRole",
+      "source_name": "CIAXRatingManager",
+      "kind": "role_privilege",
+      "target_type": "AxSecurityPrivilege",
+      "target_name": "CIAXCustomerRatingView",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityRole/CIAXRatingManager.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingCalculator.run",
+      "kind": "select_table",
+      "target_type": "AxTable",
+      "target_name": "CustTable",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 25
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingCalculator.run",
+      "kind": "select_table",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 27
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingCalculator.run",
+      "kind": "select_table",
+      "target_type": "AxTable",
+      "target_name": "CustTrans",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 34
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingDP.getCIAXRatingTmp",
+      "kind": "select_table",
+      "target_type": "AxTable",
+      "target_name": "CIAXRatingTmp",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingDP.xml",
+      "line": 19
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingDP.processReport",
+      "kind": "select_table",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingDP.xml",
+      "line": 31
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingExportService.sendRatings",
+      "kind": "select_table",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingExportService.xml",
+      "line": 22
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingServiceClass.getRating",
+      "kind": "select_table",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingServiceClass.xml",
+      "line": 17
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXIntegrationRunner.run",
+      "kind": "select_table",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXIntegration/CIAXIntegration/AxClass/CIAXIntegrationRunner.xml",
+      "line": 18
+    },
+    {
+      "source_type": "AxClass",
+      "source_name": "CIAXRatingSummary.summarize",
+      "kind": "select_table",
+      "target_type": "AxForm",
+      "target_name": "CIAXCustomerRating",
+      "basis": "static_analysis",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXReporting/CIAXReporting/AxClass/CIAXRatingSummary.xml",
+      "line": 17
+    },
+    {
+      "source_type": "AxService",
+      "source_name": "CIAXRatingService",
+      "kind": "service_class",
+      "target_type": "AxClass",
+      "target_name": "CIAXRatingServiceClass",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxService/CIAXRatingService.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxServiceGroup",
+      "source_name": "CIAXRatingServices",
+      "kind": "servicegroup_service",
+      "target_type": "AxService",
+      "target_name": "CIAXRatingService",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxServiceGroup/CIAXRatingServices.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxTable",
+      "source_name": "CIAXCustomerRating",
+      "kind": "table_relation",
+      "target_type": "AxTable",
+      "target_name": "CustTable",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXCustomerRating.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxTable",
+      "source_name": "CIAXCustomerRating",
+      "kind": "table_relation",
+      "target_type": "AxTable",
+      "target_name": "CIAXLoyaltyTable",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXCustomerRating.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxWorkflowTemplate",
+      "source_name": "CIAXRatingApproval",
+      "kind": "workflow_category",
+      "target_type": "AxWorkflowCategory",
+      "target_name": "CIAXRatingCategory",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxWorkflowTemplate/CIAXRatingApproval.xml",
+      "line": 3
+    },
+    {
+      "source_type": "AxWorkflowTemplate",
+      "source_name": "CIAXRatingApproval",
+      "kind": "workflow_document",
+      "target_type": "AxClass",
+      "target_name": "CIAXRatingWorkflowDocument",
+      "basis": "observed",
+      "confidence": "high",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxWorkflowTemplate/CIAXRatingApproval.xml",
+      "line": 3
+    }
+  ],
+  "diagnostics": [
+    {
+      "uid": "D365-000021",
+      "rule_id": "MD-ENT-001",
+      "category": "integration",
+      "severity": "high",
+      "source": "cia_static",
+      "classification": "confirmed_metadata_issue",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxDataEntityView",
+      "artifact_name": "CIAXRatingLineEntity",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXRatingLineEntity.xml",
+      "line": 3,
+      "message": "Public data entity without entity key: entity CIAXRatingLineEntity",
+      "evidence": null,
+      "remediation": "Define an entity key; OData requires a key for public entities."
+    },
+    {
+      "uid": "D365-000027",
+      "rule_id": "MD-TBL-001",
+      "category": "database_design",
+      "severity": "high",
+      "source": "cia_static",
+      "classification": "confirmed_metadata_issue",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxTable",
+      "artifact_name": "CIAXRatingLine",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXRatingLine.xml",
+      "line": 3,
+      "message": "Table without primary index: table CIAXRatingLine",
+      "evidence": "PrimaryIndex property absent",
+      "remediation": "Define a unique primary index (normally the alternate key)."
+    },
+    {
+      "uid": "D365-000042",
+      "rule_id": "PKG-002",
+      "category": "dependencies",
+      "severity": "high",
+      "source": "cia_static",
+      "classification": "confirmed_metadata_issue",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "Package",
+      "artifact_name": "CIAXCore",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/Descriptor/CIAXCore.xml",
+      "line": null,
+      "message": "Circular package reference (descriptor ModuleReferences): CIAXCore -> CIAXIntegration -> CIAXCore",
+      "evidence": "descriptor ModuleReferences cycle",
+      "remediation": "Break the cycle by moving shared elements into a lower-level package."
+    },
+    {
+      "uid": "D365-000043",
+      "rule_id": "PKG-003",
+      "category": "dependencies",
+      "severity": "high",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXReporting",
+      "model_name": "CIAXReporting",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingSummary",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXReporting/CIAXReporting/AxClass/CIAXRatingSummary.xml",
+      "line": 16,
+      "message": "Element references an element from a package that is not referenced: AxClass CIAXRatingSummary (CIAXReporting) -> CIAXCustomerRating (defined in CIAXCore) via code_reference",
+      "evidence": null,
+      "remediation": "Add the package to the model's ModuleReferences or remove the dependency."
+    },
+    {
+      "uid": "D365-000044",
+      "rule_id": "PKG-004",
+      "category": "deployment",
+      "severity": "high",
+      "source": "cia_static",
+      "classification": "confirmed_metadata_issue",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxEnum",
+      "artifact_name": "CIAXRatingLevel",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxEnum/CIAXRatingLevel.xml",
+      "line": 3,
+      "message": "Element defined in more than one package/model: AxEnum CIAXRatingLevel also defined in CIAXReporting/CIAXReporting",
+      "evidence": null,
+      "remediation": "Keep a single definition; duplicates conflict at build/deployment."
+    },
+    {
+      "uid": "D365-000045",
+      "rule_id": "PKG-004",
+      "category": "deployment",
+      "severity": "high",
+      "source": "cia_static",
+      "classification": "confirmed_metadata_issue",
+      "package_name": "CIAXReporting",
+      "model_name": "CIAXReporting",
+      "artifact_type": "AxEnum",
+      "artifact_name": "CIAXRatingLevel",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXReporting/CIAXReporting/AxEnum/CIAXRatingLevel.xml",
+      "line": 3,
+      "message": "Element defined in more than one package/model: AxEnum CIAXRatingLevel also defined in CIAXCore/CIAXCore",
+      "evidence": null,
+      "remediation": "Keep a single definition; duplicates conflict at build/deployment."
+    },
+    {
+      "uid": "D365-000030",
+      "rule_id": "XPP-COC-001",
+      "category": "extension",
+      "severity": "high",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXSalesFormLetter_Extension",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXSalesFormLetter_Extension.xml",
+      "line": 26,
+      "message": "Chain of Command wrapper does not call next(): CIAXSalesFormLetter_Extension.validate wraps SalesFormLetter.validate without next()",
+      "evidence": "[ExtensionOf(SalesFormLetter)] CIAXSalesFormLetter_Extension.validate: no 'next validate(...)' call",
+      "remediation": "Call next exactly once (unless the base method is [Replaceable]); otherwise standard logic is skipped."
+    },
+    {
+      "uid": "D365-000016",
+      "rule_id": "XPP-SEC-001",
+      "category": "security",
+      "severity": "high",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingExportService",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingExportService.xml",
+      "line": 21,
+      "message": "Hardcoded credential in X++ (value masked): CIAXRatingExportService.sendRatings: apiKey = [REDACTED credential, 28 chars]",
+      "evidence": "apiKey = [REDACTED credential, 28 chars]",
+      "remediation": "Remove the value from source, rotate it, and read secrets from Azure Key Vault-backed parameters."
+    },
+    {
+      "uid": "D365-000008",
+      "rule_id": "XPP-TTS-001",
+      "category": "transactions",
+      "severity": "high",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingCalculator",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 17,
+      "message": "Unbalanced ttsbegin/ttscommit in method: CIAXRatingCalculator.run: ttsbegin=1 ttscommit=0",
+      "evidence": "ttsbegin x1, ttscommit x0",
+      "remediation": "Every ttsbegin needs a matching ttscommit (or ttsabort) on all paths; keep a transaction inside one method."
+    },
+    {
+      "uid": "D365-000022",
+      "rule_id": "MD-ENT-002",
+      "category": "integration",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "confirmed_metadata_issue",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxDataEntityView",
+      "artifact_name": "CIAXRatingLineEntity",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXRatingLineEntity.xml",
+      "line": 3,
+      "message": "DMF-enabled data entity without staging table: entity CIAXRatingLineEntity",
+      "evidence": null,
+      "remediation": "Generate and reference the staging table (DataManagementStagingTable)."
+    },
+    {
+      "uid": "D365-000028",
+      "rule_id": "MD-TBL-002",
+      "category": "database_design",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "confirmed_metadata_issue",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxTable",
+      "artifact_name": "CIAXRatingLine",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXRatingLine.xml",
+      "line": 3,
+      "message": "Table without clustered index: table CIAXRatingLine",
+      "evidence": "ClusteredIndex property absent",
+      "remediation": "Define a clustered index that matches the main access pattern."
+    },
+    {
+      "uid": "D365-000025",
+      "rule_id": "MD-TBL-004",
+      "category": "performance",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxTable",
+      "artifact_name": "CIAXCustomerRating",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXCustomerRating.xml",
+      "line": 3,
+      "message": "Relation field not covered by an index (missing index candidate): table CIAXCustomerRating: relation CIAXLoyalty field LoyaltyId -> CIAXLoyaltyTable",
+      "evidence": null,
+      "remediation": "Add an index led by the relation field if joins/lookups use it; verify with query plans at runtime."
+    },
+    {
+      "uid": "D365-000041",
+      "rule_id": "PKG-001",
+      "category": "dependencies",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "ModelDescriptor",
+      "artifact_name": "CIAXCore",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/Descriptor/CIAXCore.xml",
+      "line": null,
+      "message": "Referenced package not in the archive and not a known standard package: CIAXCore/CIAXCore references CIAXMissingLib",
+      "evidence": "ModuleReferences contains 'CIAXMissingLib'",
+      "remediation": "Add the package to source control or remove the reference; the build fails if it is unavailable."
+    },
+    {
+      "uid": "D365-000039",
+      "rule_id": "RPT-002",
+      "category": "reporting",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingDP",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingDP.xml",
+      "line": 28,
+      "message": "Report data provider fills its temporary table row by row: CIAXRatingDP.processReport",
+      "evidence": null,
+      "remediation": "Use insert_recordset or RecordInsertList in processReport()."
+    },
+    {
+      "uid": "D365-000031",
+      "rule_id": "SEC-D365-001",
+      "category": "security",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxMenuItemDisplay",
+      "artifact_name": "CIAXUnsecuredRating",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxMenuItemDisplay/CIAXUnsecuredRating.xml",
+      "line": 3,
+      "message": "Menu item not referenced by any privilege (unprotected entry point candidate): AxMenuItemDisplay CIAXUnsecuredRating is not an entry point of any privilege in the archive",
+      "evidence": null,
+      "remediation": "Add the entry point to a privilege and verify no other grant path exists."
+    },
+    {
+      "uid": "D365-000032",
+      "rule_id": "SEC-D365-002",
+      "category": "security",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxSecurityPrivilege",
+      "artifact_name": "CIAXCustomerRatingMaintain",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityPrivilege/CIAXCustomerRatingMaintain.xml",
+      "line": 3,
+      "message": "Privilege grants broad Delete/Correct access: privilege CIAXCustomerRatingMaintain grants Delete/Correct on 2 object(s)",
+      "evidence": null,
+      "remediation": "Apply least privilege; separate maintain and delete privileges."
+    },
+    {
+      "uid": "D365-000033",
+      "rule_id": "SEC-D365-003",
+      "category": "security",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxSecurityRole",
+      "artifact_name": "CIAXRatingManager",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityRole/CIAXRatingManager.xml",
+      "line": 3,
+      "message": "Segregation-of-duties candidate in role: role CIAXRatingManager combines ciaxratingmaintainduty with ciaxratingapproveduty",
+      "evidence": null,
+      "remediation": "Review against business SoD rules. A full SoD assessment requires business rules and user-role assignments."
+    },
+    {
+      "uid": "D365-000004",
+      "rule_id": "XPP-BP-001",
+      "category": "best_practice",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingCalculator",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 32,
+      "message": "doInsert/doUpdate/doDelete bypasses [REDACTED value, 5 chars] methods: CIAXRatingCalculator.run: rating.doupdate()",
+      "evidence": null,
+      "remediation": "Use insert()/update()/delete() so validation, events and overridden data methods run; document deliberate exceptions."
+    },
+    {
+      "uid": "D365-000020",
+      "rule_id": "XPP-BP-004",
+      "category": "best_practice",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingExportService",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingExportService.xml",
+      "line": 26,
+      "message": "Hardcoded company identifier (dataAreaId): CIAXRatingExportService.sendRatings: compares company with \"ciax\"",
+      "evidence": null,
+      "remediation": "Use parameters or configuration instead of fixed company identifiers."
+    },
+    {
+      "uid": "D365-000015",
+      "rule_id": "XPP-BP-005",
+      "category": "best_practice",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingExportService",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingExportService.xml",
+      "line": 17,
+      "message": "Hardcoded URL / endpoint in X++: CIAXRatingExportService.sendRatings: https://api.ciax-example.invalid/ratings",
+      "evidence": "https://api.ciax-example.invalid/ratings",
+      "remediation": "Store endpoints in parameters or configuration tables; keep environments configurable."
+    },
+    {
+      "uid": "D365-000011",
+      "rule_id": "XPP-BP-006",
+      "category": "error_handling",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingCalculator",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 59,
+      "message": "Empty catch block swallows exceptions: CIAXRatingCalculator.recalc: catch { }",
+      "evidence": null,
+      "remediation": "Log, handle or rethrow; never swallow exceptions silently."
+    },
+    {
+      "uid": "D365-000010",
+      "rule_id": "XPP-BP-007",
+      "category": "error_handling",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingCalculator",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 55,
+      "message": "UpdateConflict caught without retry: CIAXRatingCalculator.recalc: catch(Exception::UpdateConflict) without retry",
+      "evidence": null,
+      "remediation": "At ttsLevel 0 retry with a bounded counter; inside an outer transaction rethrow (standard UpdateConflict pattern)."
+    },
+    {
+      "uid": "D365-000019",
+      "rule_id": "XPP-BP-008",
+      "category": "performance",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "runtime_verification_required",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingExportService",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingExportService.xml",
+      "line": 22,
+      "message": "crossCompany select without company filter: CIAXRatingExportService.sendRatings: crossCompany select on CIAXCustomerRating",
+      "evidence": null,
+      "remediation": "Restrict the companies (crosscompany : conCompanies) and verify volumes at runtime."
+    },
+    {
+      "uid": "D365-000003",
+      "rule_id": "XPP-PERF-001",
+      "category": "performance",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingCalculator",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 27,
+      "message": "Select inside a loop (N+1 query candidate): CIAXRatingCalculator.run: select on CIAXCustomerRating inside a loop",
+      "evidence": "select CIAXCustomerRating (inside loop)",
+      "remediation": "Use a join / exists join or a set-based statement; confirm with Trace Parser at runtime."
+    },
+    {
+      "uid": "D365-000006",
+      "rule_id": "XPP-PERF-001",
+      "category": "performance",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingCalculator",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 34,
+      "message": "Select inside a loop (N+1 query candidate): CIAXRatingCalculator.run: select on CustTrans inside a loop",
+      "evidence": "select CustTrans (inside loop)",
+      "remediation": "Use a join / exists join or a set-based statement; confirm with Trace Parser at runtime."
+    },
+    {
+      "uid": "D365-000029",
+      "rule_id": "XPP-PERF-003",
+      "category": "performance",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXIntegration",
+      "model_name": "CIAXIntegration",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXIntegrationRunner",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXIntegration/CIAXIntegration/AxClass/CIAXIntegrationRunner.xml",
+      "line": 18,
+      "message": "Select without where clause: CIAXIntegrationRunner.run: select on CIAXCustomerRating (TableGroup main) has no where clause",
+      "evidence": "select CIAXCustomerRating (no where)",
+      "remediation": "Add a where clause or confirm the table is small; verify with runtime telemetry."
+    },
+    {
+      "uid": "D365-000012",
+      "rule_id": "XPP-PERF-003",
+      "category": "performance",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingDP",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingDP.xml",
+      "line": 31,
+      "message": "Select without where clause: CIAXRatingDP.processReport: select on CIAXCustomerRating (TableGroup main) has no where clause",
+      "evidence": "select CIAXCustomerRating (no where)",
+      "remediation": "Add a where clause or confirm the table is small; verify with runtime telemetry."
+    },
+    {
+      "uid": "D365-000017",
+      "rule_id": "XPP-PERF-003",
+      "category": "performance",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingExportService",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingExportService.xml",
+      "line": 22,
+      "message": "Select without where clause: CIAXRatingExportService.sendRatings: select on CIAXCustomerRating (TableGroup main) has no where clause",
+      "evidence": "select CIAXCustomerRating (no where)",
+      "remediation": "Add a where clause or confirm the table is small; verify with runtime telemetry."
+    },
+    {
+      "uid": "D365-000005",
+      "rule_id": "XPP-PERF-005",
+      "category": "performance",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingCalculator",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 32,
+      "message": "Row-by-row insert/update/delete inside a loop: CIAXRatingCalculator.run: rating.doupdate() inside a loop",
+      "evidence": null,
+      "remediation": "Use insert_recordset / update_recordset / delete_from or RecordInsertList."
+    },
+    {
+      "uid": "D365-000014",
+      "rule_id": "XPP-PERF-005",
+      "category": "performance",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingDP",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingDP.xml",
+      "line": 35,
+      "message": "Row-by-row insert/update/delete inside a loop: CIAXRatingDP.processReport: ratingTmp.insert() inside a loop",
+      "evidence": null,
+      "remediation": "Use insert_recordset / update_recordset / delete_from or RecordInsertList."
+    },
+    {
+      "uid": "D365-000009",
+      "rule_id": "XPP-PERF-006",
+      "category": "performance",
+      "severity": "medium",
+      "source": "cia_static",
+      "classification": "runtime_verification_required",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingCalculator",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 25,
+      "message": "Loop inside a transaction (long-running transaction candidate): CIAXRatingCalculator.run: loop inside ttsbegin/ttscommit",
+      "evidence": null,
+      "remediation": "Keep transactions short, commit in bounded batches, and verify lock duration at runtime."
+    },
+    {
+      "uid": "D365-000026",
+      "rule_id": "MD-LBL-001",
+      "category": "best_practice",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "observation",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxTable",
+      "artifact_name": "CIAXRatingLine",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXRatingLine.xml",
+      "line": 3,
+      "message": "Hardcoded text in a metadata Label property: AxTable CIAXRatingLine Label=\"Rating line\"",
+      "evidence": null,
+      "remediation": "Use label references (@LabelFile:Id)."
+    },
+    {
+      "uid": "D365-000023",
+      "rule_id": "MD-LBL-001",
+      "category": "best_practice",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "observation",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxMenuItemDisplay",
+      "artifact_name": "CIAXUnsecuredRating",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxMenuItemDisplay/CIAXUnsecuredRating.xml",
+      "line": 3,
+      "message": "Hardcoded text in a metadata Label property: AxMenuItemDisplay CIAXUnsecuredRating Label=\"Unsecured rating view\"",
+      "evidence": null,
+      "remediation": "Use label references (@LabelFile:Id)."
+    },
+    {
+      "uid": "D365-000024",
+      "rule_id": "MD-TBL-003",
+      "category": "performance",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxTable",
+      "artifact_name": "CIAXCustomerRating",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXCustomerRating.xml",
+      "line": 3,
+      "message": "CacheLookup None on a Main/Group/Parameter table: table CIAXCustomerRating (TableGroup Main, CacheLookup None)",
+      "evidence": null,
+      "remediation": "Consider Found / FoundAndEmpty / EntireTable caching for master and reference data (verify at runtime)."
+    },
+    {
+      "uid": "D365-000046",
+      "rule_id": "PKG-005",
+      "category": "naming",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "observation",
+      "package_name": "CIAXReporting",
+      "model_name": "CIAXReporting",
+      "artifact_type": "AxClass",
+      "artifact_name": "RatingHelperNoPrefix",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXReporting/CIAXReporting/AxClass/RatingHelperNoPrefix.xml",
+      "line": 3,
+      "message": "Element name does not use the model's prevailing prefix: AxClass RatingHelperNoPrefix (prevailing prefix in CIAXReporting/CIAXReporting: CIAX)",
+      "evidence": null,
+      "remediation": "Apply the naming prefix convention."
+    },
+    {
+      "uid": "D365-000036",
+      "rule_id": "RPT-001",
+      "category": "reporting",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "observation",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxReport",
+      "artifact_name": "CIAXOrphanReport",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxReport/CIAXOrphanReport.xml",
+      "line": 3,
+      "message": "Report without an output menu item (unused report candidate): report CIAXOrphanReport",
+      "evidence": null,
+      "remediation": "Confirm whether the report is still needed; remove obsolete reports."
+    },
+    {
+      "uid": "D365-000040",
+      "rule_id": "RPT-003",
+      "category": "reporting",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingContract",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingContract.xml",
+      "line": 3,
+      "message": "Report data contract without validate(): contract CIAXRatingContract (used by CIAXRatingDP) has no validate()",
+      "evidence": null,
+      "remediation": "Implement SysOperationValidatable.validate() to check parameters before the report runs."
+    },
+    {
+      "uid": "D365-000037",
+      "rule_id": "RPT-004",
+      "category": "reporting",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "observation",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxReport",
+      "artifact_name": "CIAXOrphanReport",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxReport/CIAXOrphanReport.xml",
+      "line": 3,
+      "message": "Duplicate report candidate (same data provider and dataset): report CIAXOrphanReport has the same datasets as CIAXRatingReport",
+      "evidence": null,
+      "remediation": "Consolidate duplicated reports."
+    },
+    {
+      "uid": "D365-000038",
+      "rule_id": "RPT-004",
+      "category": "reporting",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "observation",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxReport",
+      "artifact_name": "CIAXRatingReport",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxReport/CIAXRatingReport.xml",
+      "line": 3,
+      "message": "Duplicate report candidate (same data provider and dataset): report CIAXRatingReport has the same datasets as CIAXOrphanReport",
+      "evidence": null,
+      "remediation": "Consolidate duplicated reports."
+    },
+    {
+      "uid": "D365-000035",
+      "rule_id": "SEC-D365-004",
+      "category": "security",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "observation",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxSecurityPrivilege",
+      "artifact_name": "CIAXUnusedPrivilege",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityPrivilege/CIAXUnusedPrivilege.xml",
+      "line": 3,
+      "message": "Security object not used by any role/duty in the archive: privilege CIAXUnusedPrivilege is not used by any duty or role in the archive",
+      "evidence": null,
+      "remediation": "Remove it or assign it deliberately."
+    },
+    {
+      "uid": "D365-000034",
+      "rule_id": "SEC-D365-005",
+      "category": "security",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "observation",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxSecurityRole",
+      "artifact_name": "CIAXRatingManager",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxSecurityRole/CIAXRatingManager.xml",
+      "line": 3,
+      "message": "Privilege assigned directly to a role (bypassing [REDACTED value, 6 chars]): role CIAXRatingManager has direct privileges CIAXCustomerRatingView",
+      "evidence": null,
+      "remediation": "Assign privileges through duties."
+    },
+    {
+      "uid": "D365-000007",
+      "rule_id": "XPP-BP-003",
+      "category": "best_practice",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "observation",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingCalculator",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 38,
+      "message": "Hardcoded user-facing text instead of a label: CIAXRatingCalculator.run: info(\"Rating calculation finished\")",
+      "evidence": null,
+      "remediation": "Create a label (@LabelFile:Id) and use it so text is translatable and consistent."
+    },
+    {
+      "uid": "D365-000001",
+      "rule_id": "XPP-PERF-003",
+      "category": "performance",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "runtime_verification_required",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingCalculator",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 25,
+      "message": "Select without where clause: CIAXRatingCalculator.run: select on CustTable has no where clause (table size unknown)",
+      "evidence": "select CustTable (no where)",
+      "remediation": "Add a where clause or confirm the table is small; verify with runtime telemetry."
+    },
+    {
+      "uid": "D365-000002",
+      "rule_id": "XPP-PERF-004",
+      "category": "performance",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingCalculator",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+      "line": 25,
+      "message": "while select without field list: CIAXRatingCalculator.run: while select CustTable without field list",
+      "evidence": null,
+      "remediation": "Select only the fields that are used (field list)."
+    },
+    {
+      "uid": "D365-000013",
+      "rule_id": "XPP-PERF-004",
+      "category": "performance",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingDP",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingDP.xml",
+      "line": 31,
+      "message": "while select without field list: CIAXRatingDP.processReport: while select CIAXCustomerRating without field list",
+      "evidence": null,
+      "remediation": "Select only the fields that are used (field list)."
+    },
+    {
+      "uid": "D365-000018",
+      "rule_id": "XPP-PERF-004",
+      "category": "performance",
+      "severity": "low",
+      "source": "cia_static",
+      "classification": "static_risk_indicator",
+      "package_name": "CIAXCore",
+      "model_name": "CIAXCore",
+      "artifact_type": "AxClass",
+      "artifact_name": "CIAXRatingExportService",
+      "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingExportService.xml",
+      "line": 22,
+      "message": "while select without field list: CIAXRatingExportService.sendRatings: while select CIAXCustomerRating without field list",
+      "evidence": null,
+      "remediation": "Select only the fields that are used (field list)."
+    }
+  ],
+  "integrations": [
+    {
+      "name": "Business events framework in CIAXRatingChangedBusinessEvent",
+      "kind": "business_event",
+      "source_component": "AxClass CIAXRatingChangedBusinessEvent",
+      "destination": "business event endpoints (configured at runtime)",
+      "protocol": "Business events",
+      "authentication": "not discoverable from source",
+      "direction": "outbound",
+      "error_handling": "no exception handling found in this element",
+      "confidence": "medium",
+      "basis": "static_analysis",
+      "dependencies": [
+        "BusinessEventsBase"
+      ],
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingChangedBusinessEvent.xml",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "name": "System.Net.Http in CIAXRatingExportService",
+      "kind": "rest",
+      "source_component": "AxClass CIAXRatingExportService",
+      "destination": "api.ciax-example.invalid",
+      "protocol": "HTTP",
+      "authentication": "credential embedded in code (masked; see XPP-SEC-001)",
+      "direction": "outbound",
+      "error_handling": "no exception handling found in this element",
+      "confidence": "medium",
+      "basis": "static_analysis",
+      "dependencies": [
+        "System.Net.Http.HttpClient"
+      ],
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingExportService.xml",
+          "line": 16
+        }
+      ]
+    },
+    {
+      "name": "OData entity CustomerRatings",
+      "kind": "odata_entity",
+      "source_component": "AxDataEntityView CIAXCustomerRatingEntity",
+      "destination": "/data/CustomerRatings",
+      "protocol": "OData v4 (REST)",
+      "authentication": "platform-managed (not configured in source)",
+      "direction": "bidirectional",
+      "error_handling": "no entity-level validation methods found",
+      "confidence": "high",
+      "basis": "observed",
+      "dependencies": [
+        "CIAXCustomerRating",
+        "CustTable"
+      ],
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXCustomerRatingEntity.xml",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "name": "DMF entity CIAXCustomerRatingEntity",
+      "kind": "dmf",
+      "source_component": "AxDataEntityView CIAXCustomerRatingEntity",
+      "destination": "CIAXRatingStaging",
+      "protocol": "Data management framework (packages / recurring integrations)",
+      "authentication": "not discoverable from source",
+      "direction": "inbound/outbound",
+      "error_handling": "no entity-level validation methods found",
+      "confidence": "high",
+      "basis": "observed",
+      "dependencies": [
+        "CIAXCustomerRating",
+        "CIAXRatingStaging",
+        "CustTable"
+      ],
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXCustomerRatingEntity.xml",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "name": "OData entity RatingLines",
+      "kind": "odata_entity",
+      "source_component": "AxDataEntityView CIAXRatingLineEntity",
+      "destination": "/data/RatingLines",
+      "protocol": "OData v4 (REST)",
+      "authentication": "platform-managed (not configured in source)",
+      "direction": "bidirectional",
+      "error_handling": "no entity-level validation methods found",
+      "confidence": "high",
+      "basis": "observed",
+      "dependencies": [
+        "CIAXCustomerRating",
+        "CustTable"
+      ],
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXRatingLineEntity.xml",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "name": "DMF entity CIAXRatingLineEntity",
+      "kind": "dmf",
+      "source_component": "AxDataEntityView CIAXRatingLineEntity",
+      "destination": null,
+      "protocol": "Data management framework (packages / recurring integrations)",
+      "authentication": "not discoverable from source",
+      "direction": "inbound/outbound",
+      "error_handling": "no entity-level validation methods found",
+      "confidence": "high",
+      "basis": "observed",
+      "dependencies": [
+        "CIAXCustomerRating",
+        "CustTable"
+      ],
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXRatingLineEntity.xml",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "name": "Custom service CIAXRatingServices/CIAXRatingService",
+      "kind": "custom_service",
+      "source_component": "AxService CIAXRatingService",
+      "destination": "/api/services/CIAXRatingServices/CIAXRatingService",
+      "protocol": "SOAP / JSON custom service",
+      "authentication": "platform-managed (not configured in source)",
+      "direction": "inbound",
+      "error_handling": null,
+      "confidence": "high",
+      "basis": "observed",
+      "dependencies": [
+        "CIAXRatingServiceClass",
+        "getRating"
+      ],
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxService/CIAXRatingService.xml",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "name": "File-based I/O in CIAXIntegrationRunner",
+      "kind": "file",
+      "source_component": "AxClass CIAXIntegrationRunner",
+      "destination": null,
+      "protocol": "File",
+      "authentication": "not discoverable from source",
+      "direction": "unknown (file read/write)",
+      "error_handling": "no exception handling found in this element",
+      "confidence": "medium",
+      "basis": "static_analysis",
+      "dependencies": [
+        "CommaStreamIo"
+      ],
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXIntegration/CIAXIntegration/AxClass/CIAXIntegrationRunner.xml",
+          "line": 17
+        }
+      ]
+    }
+  ],
+  "business_processes": [
+    {
+      "process": "Accounts Receivable",
+      "component_type": "AxClass",
+      "component_name": "CIAXCustTable_Extension",
+      "role": "validation",
+      "confidence": "high",
+      "basis": "static_analysis",
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXCustTable_Extension.xml",
+          "line": 6,
+          "reference": "coc_extension",
+          "target": "CustTable"
+        }
+      ]
+    },
+    {
+      "process": "Accounts Receivable",
+      "component_type": "AxClass",
+      "component_name": "CIAXEventHandlers",
+      "role": "customization",
+      "confidence": "high",
+      "basis": "static_analysis",
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXEventHandlers.xml",
+          "line": 14,
+          "reference": "event_handler",
+          "target": "CustTable"
+        },
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXEventHandlers.xml",
+          "line": 17,
+          "reference": "code_reference",
+          "target": "CustTable"
+        },
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXEventHandlers.xml",
+          "line": 28,
+          "reference": "event_handler",
+          "target": "CustTable"
+        }
+      ]
+    },
+    {
+      "process": "General Ledger",
+      "component_type": "AxClass",
+      "component_name": "CIAXEventHandlers",
+      "role": "posting",
+      "confidence": "high",
+      "basis": "static_analysis",
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXEventHandlers.xml",
+          "line": 38,
+          "reference": "event_handler",
+          "target": "LedgerJournalCheckPost"
+        }
+      ]
+    },
+    {
+      "process": "Accounts Receivable",
+      "component_type": "AxClass",
+      "component_name": "CIAXRatingCalculator",
+      "role": "data_access",
+      "confidence": "medium",
+      "basis": "static_analysis",
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+          "line": 25,
+          "reference": "select_table",
+          "target": "CustTable"
+        },
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+          "line": 34,
+          "reference": "select_table",
+          "target": "CustTrans"
+        },
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+          "line": 19,
+          "reference": "code_reference",
+          "target": "CustTable"
+        },
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXRatingCalculator.xml",
+          "line": 21,
+          "reference": "code_reference",
+          "target": "CustTrans"
+        }
+      ]
+    },
+    {
+      "process": "Sales and Marketing (order to cash)",
+      "component_type": "AxClass",
+      "component_name": "CIAXSalesFormLetter_Extension",
+      "role": "posting",
+      "confidence": "high",
+      "basis": "static_analysis",
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxClass/CIAXSalesFormLetter_Extension.xml",
+          "line": 6,
+          "reference": "coc_extension",
+          "target": "SalesFormLetter"
+        }
+      ]
+    },
+    {
+      "process": "Accounts Receivable",
+      "component_type": "AxDataEntityView",
+      "component_name": "CIAXCustomerRatingEntity",
+      "role": "data_entity",
+      "confidence": "high",
+      "basis": "static_analysis",
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXCustomerRatingEntity.xml",
+          "line": 3,
+          "reference": "entity_datasource",
+          "target": "CustTable"
+        }
+      ]
+    },
+    {
+      "process": "Accounts Receivable",
+      "component_type": "AxDataEntityView",
+      "component_name": "CIAXRatingLineEntity",
+      "role": "data_entity",
+      "confidence": "high",
+      "basis": "static_analysis",
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxDataEntityView/CIAXRatingLineEntity.xml",
+          "line": 3,
+          "reference": "entity_datasource",
+          "target": "CustTable"
+        }
+      ]
+    },
+    {
+      "process": "Accounts Receivable",
+      "component_type": "AxFormExtension",
+      "component_name": "CustTable",
+      "role": "data_model",
+      "confidence": "high",
+      "basis": "static_analysis",
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxFormExtension/CustTable.CIAXCore.xml",
+          "line": 3,
+          "reference": "extension_of",
+          "target": "CustTable"
+        }
+      ]
+    },
+    {
+      "process": "Accounts Receivable",
+      "component_type": "AxQuery",
+      "component_name": "CIAXRatingQuery",
+      "role": "data_access",
+      "confidence": "high",
+      "basis": "static_analysis",
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxQuery/CIAXRatingQuery.xml",
+          "line": 3,
+          "reference": "query_datasource",
+          "target": "CustTable"
+        }
+      ]
+    },
+    {
+      "process": "Accounts Receivable",
+      "component_type": "AxTable",
+      "component_name": "CIAXCustomerRating",
+      "role": "data_model",
+      "confidence": "high",
+      "basis": "static_analysis",
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTable/CIAXCustomerRating.xml",
+          "line": 3,
+          "reference": "table_relation",
+          "target": "CustTable"
+        }
+      ]
+    },
+    {
+      "process": "Accounts Receivable",
+      "component_type": "AxTableExtension",
+      "component_name": "CustTable",
+      "role": "data_model",
+      "confidence": "high",
+      "basis": "static_analysis",
+      "evidence": [
+        {
+          "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxTableExtension/CustTable.CIAXCore.xml",
+          "line": 3,
+          "reference": "extension_of",
+          "target": "CustTable"
+        }
+      ]
+    }
+  ],
+  "access_analysis": [
+    {
+      "role": "AccountsReceivableClerk",
+      "entry_point": "AxDataEntityView:CIAXCustomerRatingEntity",
+      "granted": "Delete, Read"
+    },
+    {
+      "role": "AccountsReceivableClerk",
+      "entry_point": "AxMenuItemDisplay:CIAXCustomerRating",
+      "granted": "Correct, Create, Delete, Read, Update"
+    },
+    {
+      "role": "CIAXRatingManager",
+      "entry_point": "AxDataEntityView:CIAXCustomerRatingEntity",
+      "granted": "Delete, Read"
+    },
+    {
+      "role": "CIAXRatingManager",
+      "entry_point": "AxMenuItemAction:CIAXRecalcRating",
+      "granted": "Invoke"
+    },
+    {
+      "role": "CIAXRatingManager",
+      "entry_point": "AxMenuItemDisplay:CIAXCustomerRating",
+      "granted": "Correct, Create, Delete, Read, Update"
+    },
+    {
+      "role": "CIAXRatingManager",
+      "entry_point": "AxMenuItemOutput:CIAXRatingReport",
+      "granted": "Read"
+    }
+  ],
+  "summary": {
+    "module_version": "1.0.0",
+    "elements": 52,
+    "models": 3,
+    "diagnostics": 46,
+    "compiler_diagnostics": 0,
+    "references": 91,
+    "integrations": 8,
+    "business_process_links": 11,
+    "labels": [
+      {
+        "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxLabelFile/LabelResources/en-US/CIAXLabels.en-US.label.txt",
+        "package": "CIAXCore",
+        "model": "CIAXCore",
+        "language": "en-us",
+        "label_count": 7,
+        "project_id": 13,
+        "file_id": 98
+      }
+    ],
+    "vs_projects": [
+      {
+        "path": "portfolio/d365-finance-ext/Projects/CIAXCoreProject/CIAXCoreProject.rnrproj",
+        "file_id": 133,
+        "project_id": 16,
+        "project_references": [],
+        "model": "CIAXCore",
+        "name": "CIAXCoreProject",
+        "item_count": 5
+      }
+    ],
+    "dependency": {
+      "graph": {
+        "CIAXCore": [
+          "ApplicationFoundation",
+          "ApplicationPlatform",
+          "ApplicationSuite",
+          "CIAXIntegration",
+          "CIAXMissingLib"
+        ],
+        "CIAXIntegration": [
+          "ApplicationPlatform",
+          "ApplicationSuite",
+          "CIAXCore"
+        ],
+        "CIAXReporting": [
+          "ApplicationPlatform",
+          "ApplicationSuite"
+        ]
+      },
+      "missing": [
+        [
+          "CIAXCore",
+          "CIAXCore",
+          "CIAXMissingLib"
+        ]
+      ],
+      "cycles": [
+        [
+          "CIAXCore",
+          "CIAXIntegration"
+        ]
+      ],
+      "duplicates": [
+        {
+          "type": "AxEnum",
+          "name": "CIAXRatingLevel",
+          "locations": [
+            "CIAXCore/CIAXCore",
+            "CIAXReporting/CIAXReporting"
+          ]
+        }
+      ],
+      "prefixes": {
+        "CIAXCore/CIAXCore": "CIAX",
+        "CIAXIntegration/CIAXIntegration": "CIAX",
+        "CIAXReporting/CIAXReporting": "CIAX"
+      },
+      "incorrect_count": 1
+    },
+    "overlayering": {
+      "overlay_models": [],
+      "flagged": [],
+      "standard_metadata_available": false
+    },
+    "reports": [
+      {
+        "report": "CIAXOrphanReport",
+        "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxReport/CIAXOrphanReport.xml",
+        "datasets": 1,
+        "dp_classes": [
+          "CIAXRatingDP"
+        ],
+        "parameters": 1,
+        "designs": 1,
+        "used": false
+      },
+      {
+        "report": "CIAXRatingReport",
+        "path": "portfolio/d365-finance-ext/Metadata/CIAXCore/CIAXCore/AxReport/CIAXRatingReport.xml",
+        "datasets": 1,
+        "dp_classes": [
+          "CIAXRatingDP"
+        ],
+        "parameters": 1,
+        "designs": 1,
+        "used": true
+      }
+    ],
+    "tooling": {
+      "xppc": null,
+      "version": null,
+      "packages_dir": null,
+      "reference_packages_dir": null,
+      "build_tools_path": null,
+      "allowed": false,
+      "note": "Microsoft X++ compiler (xppc.exe) not found in configured or standard locations; set d365.xppc_path / d365.packages_dir on a D365 development machine to enable compiler diagnostics"
+    }
+  }
+}

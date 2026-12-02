@@ -1,0 +1,724 @@
+"""CIA static rule catalog for D365 F&O and the rule evaluation over parsed elements.
+
+Every diagnostic produced here has ``source = cia_static``. Classifications:
+  confirmed_metadata_issue       - a deterministic fact in the metadata (e.g. table without primary index)
+  static_risk_indicator          - a code/metadata pattern that often causes problems; needs review
+  runtime_verification_required  - only runtime evidence (trace parser, telemetry, volumes) can confirm it
+  observation                    - informational
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Any
+
+from cia.core.masking import mask_value, redact_line
+from cia.d365.metadata import FINANCIAL_HINTS, ElementInfo
+from cia.d365.xpp import CodeUnit, XClass, XMethod, extension_target, handler_targets
+
+# rule_id: (category, severity, classification, title, remediation)
+RULES: dict[str, tuple[str, str, str, str, str]] = {
+    "XPP-BP-001": ("best_practice", "medium", "static_risk_indicator", "doInsert/doUpdate/doDelete bypasses table methods",
+                   "Use insert()/update()/delete() so validation, events and overridden data methods run; document deliberate exceptions."),
+    "XPP-BP-002": ("best_practice", "medium", "static_risk_indicator", "skipDataMethods/skipDatabaseLog/skipEvents disables business logic",
+                   "Avoid skipping data methods, events or database log unless justified and documented."),
+    "XPP-BP-003": ("best_practice", "low", "observation", "Hardcoded user-facing text instead of a label",
+                   "Create a label (@LabelFile:Id) and use it so text is translatable and consistent."),
+    "XPP-BP-004": ("best_practice", "medium", "static_risk_indicator", "Hardcoded company identifier (dataAreaId)",
+                   "Use parameters or configuration instead of fixed company identifiers."),
+    "XPP-BP-005": ("best_practice", "medium", "static_risk_indicator", "Hardcoded URL / endpoint in X++",
+                   "Store endpoints in parameters or configuration tables; keep environments configurable."),
+    "XPP-SEC-001": ("security", "high", "static_risk_indicator", "Hardcoded credential in X++ (value masked)",
+                    "Remove the value from source, rotate it, and read secrets from Azure Key Vault-backed parameters."),
+    "XPP-BP-006": ("error_handling", "medium", "static_risk_indicator", "Empty catch block swallows exceptions",
+                   "Log, handle or rethrow; never swallow exceptions silently."),
+    "XPP-BP-007": ("error_handling", "medium", "static_risk_indicator", "UpdateConflict caught without retry",
+                   "At ttsLevel 0 retry with a bounded counter; inside an outer transaction rethrow (standard UpdateConflict pattern)."),
+    "XPP-BP-008": ("performance", "medium", "runtime_verification_required", "crossCompany select without company filter",
+                   "Restrict the companies (crosscompany : conCompanies) and verify volumes at runtime."),
+    "XPP-BP-009": ("best_practice", "medium", "static_risk_indicator", "setTmp() on a persistent table buffer",
+                   "Use a TempDB/InMemory table type instead of converting a regular table buffer."),
+    "XPP-TTS-001": ("transactions", "high", "static_risk_indicator", "Unbalanced ttsbegin/ttscommit in method",
+                    "Every ttsbegin needs a matching ttscommit (or ttsabort) on all paths; keep a transaction inside one method."),
+    "XPP-PERF-001": ("performance", "medium", "static_risk_indicator", "Select inside a loop (N+1 query candidate)",
+                     "Use a join / exists join or a set-based statement; confirm with Trace Parser at runtime."),
+    "XPP-PERF-003": ("performance", "medium", "runtime_verification_required", "Select without where clause",
+                     "Add a where clause or confirm the table is small; verify with runtime telemetry."),
+    "XPP-PERF-004": ("performance", "low", "static_risk_indicator", "while select without field list",
+                     "Select only the fields that are used (field list)."),
+    "XPP-PERF-005": ("performance", "medium", "static_risk_indicator", "Row-by-row insert/update/delete inside a loop",
+                     "Use insert_recordset / update_recordset / delete_from or RecordInsertList."),
+    "XPP-PERF-006": ("performance", "medium", "runtime_verification_required", "Loop inside a transaction (long-running transaction candidate)",
+                     "Keep transactions short, commit in bounded batches, and verify lock duration at runtime."),
+    "XPP-CPLX-001": ("code_quality", "medium", "static_risk_indicator", "High method complexity (keyword estimate)",
+                     "Split the method; extract validation and posting logic."),
+    "XPP-CPLX-002": ("code_quality", "low", "static_risk_indicator", "Long method", "Split into smaller, testable methods."),
+    "XPP-COC-001": ("extension", "high", "static_risk_indicator", "Chain of Command wrapper does not call next()",
+                    "Call next exactly once (unless the base method is [Replaceable]); otherwise standard logic is skipped."),
+    "XPP-COC-002": ("extension", "medium", "static_risk_indicator", "CoC wrapper on a non-public method",
+                    "Only wrap public/protected methods; private/internal members can change in platform updates."),
+    "XPP-COC-003": ("extension", "medium", "static_risk_indicator", "Extension class name does not end with _Extension",
+                    "The X++ compiler requires ExtensionOf classes to be named <Name>_Extension (not compiled by CIA)."),
+    "XPP-COC-004": ("extension", "medium", "static_risk_indicator", "Extension class is not final",
+                    "The X++ compiler requires ExtensionOf classes to be final (not compiled by CIA)."),
+    "XPP-UPG-001": ("upgrade", "medium", "observation", "Many event handlers / extensions target one element",
+                    "Consolidate handlers; heavy coupling to one element raises upgrade regression risk."),
+    "XPP-UPG-002": ("upgrade", "low", "observation", "Model is highly coupled to standard application elements",
+                    "Review the extension surface and prefer documented extension points."),
+    "XPP-OVL-001": ("upgrade", "high", "confirmed_metadata_issue", "Customer model placed in a standard package (overlayering configuration)",
+                    "Move customisations to an extension package; overlayering standard packages is not supported in D365 F&O."),
+    "XPP-OVL-002": ("upgrade", "high", "static_risk_indicator", "Element possibly overlayering a standard element",
+                    "Compare with standard metadata and convert the change to an extension."),
+    "MD-TBL-001": ("database_design", "high", "confirmed_metadata_issue", "Table without primary index",
+                   "Define a unique primary index (normally the alternate key)."),
+    "MD-TBL-002": ("database_design", "medium", "confirmed_metadata_issue", "Table without clustered index",
+                   "Define a clustered index that matches the main access pattern."),
+    "MD-TBL-003": ("performance", "low", "static_risk_indicator", "CacheLookup None on a Main/Group/Parameter table",
+                   "Consider Found / FoundAndEmpty / EntireTable caching for master and reference data (verify at runtime)."),
+    "MD-TBL-004": ("performance", "medium", "static_risk_indicator", "Relation field not covered by an index (missing index candidate)",
+                   "Add an index led by the relation field if joins/lookups use it; verify with query plans at runtime."),
+    "MD-TBL-005": ("database_design", "low", "observation", "Table has no alternate key", "Mark the unique business-key index as AlternateKey."),
+    "MD-ENT-001": ("integration", "high", "confirmed_metadata_issue", "Public data entity without entity key",
+                   "Define an entity key; OData requires a key for public entities."),
+    "MD-ENT-002": ("integration", "medium", "confirmed_metadata_issue", "DMF-enabled data entity without staging table",
+                   "Generate and reference the staging table (DataManagementStagingTable)."),
+    "MD-LBL-001": ("best_practice", "low", "observation", "Hardcoded text in a metadata Label property", "Use label references (@LabelFile:Id)."),
+    "MD-EXT-001": ("naming", "low", "observation", "Extension element name does not follow <Base>.<Suffix>",
+                   "Name extensions <BaseElement>.<ModelOrPrefix> to avoid collisions."),
+    "PKG-001": ("dependencies", "medium", "static_risk_indicator", "Referenced package not in the archive and not a known standard package",
+                "Add the package to source control or remove the reference; the build fails if it is unavailable."),
+    "PKG-002": ("dependencies", "high", "confirmed_metadata_issue", "Circular package reference (descriptor ModuleReferences)",
+                "Break the cycle by moving shared elements into a lower-level package."),
+    "PKG-003": ("dependencies", "high", "static_risk_indicator", "Element references an element from a package that is not referenced",
+                "Add the package to the model's ModuleReferences or remove the dependency."),
+    "PKG-004": ("deployment", "high", "confirmed_metadata_issue", "Element defined in more than one package/model",
+                "Keep a single definition; duplicates conflict at build/deployment."),
+    "PKG-005": ("naming", "low", "observation", "Element name does not use the model's prevailing prefix", "Apply the naming prefix convention."),
+    "PKG-006": ("deployment", "medium", "confirmed_metadata_issue", "Extension name collision across models",
+                "Rename one of the extensions (use a model-specific suffix)."),
+    "SEC-D365-001": ("security", "medium", "static_risk_indicator", "Menu item not referenced by any privilege (unprotected entry point candidate)",
+                     "Add the entry point to a privilege and verify no other grant path exists."),
+    "SEC-D365-002": ("security", "medium", "static_risk_indicator", "Privilege grants broad Delete/Correct access",
+                     "Apply least privilege; separate maintain and delete privileges."),
+    "SEC-D365-003": ("security", "medium", "static_risk_indicator", "Segregation-of-duties candidate in role",
+                     "Review against business SoD rules. A full SoD assessment requires business rules and user-role assignments."),
+    "SEC-D365-004": ("security", "low", "observation", "Security object not used by any role/duty in the archive", "Remove it or assign it deliberately."),
+    "SEC-D365-005": ("security", "low", "observation", "Privilege assigned directly to a role (bypassing duties)", "Assign privileges through duties."),
+    "RPT-001": ("reporting", "low", "observation", "Report without an output menu item (unused report candidate)",
+                "Confirm whether the report is still needed; remove obsolete reports."),
+    "RPT-002": ("reporting", "medium", "static_risk_indicator", "Report data provider fills its temporary table row by row",
+                "Use insert_recordset or RecordInsertList in processReport()."),
+    "RPT-003": ("reporting", "low", "static_risk_indicator", "Report data contract without validate()",
+                "Implement SysOperationValidatable.validate() to check parameters before the report runs."),
+    "RPT-004": ("reporting", "low", "observation", "Duplicate report candidate (same data provider and dataset)", "Consolidate duplicated reports."),
+    "RPT-005": ("reporting", "low", "static_risk_indicator", "Report data provider uses an InMemory temporary table",
+                "TempDB tables are generally preferred for SSRS data providers with large or joined data (verify volumes)."),
+}
+
+KNOWN_STANDARD_METHODS = {
+    "run", "validate", "validatewrite", "validatefield", "validatedelete", "insert", "update", "delete", "initvalue", "modifiedfield",
+    "init", "active", "write", "close", "canclose", "closeok", "executequery", "linkactive", "create", "postprocess",
+    "processreport", "prompt", "dialog", "getfromdialog", "pack", "unpack", "description", "caption", "modified", "clicked",
+    "lookup", "jumpref", "reread", "research", "refresh", "initfromcusttable", "initfromvendtable", "initfromsalestable",
+    "initfrompurchtable", "checkpost", "post", "posttransaction", "postjournal", "validatewritebase",
+}
+LARGE_TABLE_GROUPS = {"transaction", "worksheetline", "worksheetheader", "main", "transactionheader", "transactionline"}
+CACHE_TABLE_GROUPS = {"main", "group", "parameter", "reference", "framework"}
+FIN_TOKENS = ("ledger", "journal", "invoice", "payment", "vend", "cust", "bank", "asset", "budget", "tax", "post")
+SOD_MAINTAIN = ("maintain", "create", "enter", "edit", "setup", "manage")
+SOD_APPROVE = ("approve", "post", "release", "authorize", "authorise", "pay", "confirm")
+DP_BASES = {"srsreportdataproviderbase", "srsreportdataproviderpreprocess", "srsreportdataproviderpreprocesstempdb"}
+
+PROCESS_ELEMENTS: dict[str, set[str]] = {
+    "General Ledger": {"LedgerJournalCheckPost", "LedgerJournalTable", "LedgerJournalTrans", "GeneralJournalAccountEntry", "GeneralJournalEntry",
+                       "MainAccount", "LedgerJournalEngine", "LedgerVoucher", "LedgerJournalPost", "DimensionAttributeValueCombination"},
+    "Accounts Payable": {"VendTable", "VendTrans", "VendInvoiceInfoTable", "VendInvoiceInfoLine", "PurchFormLetter_Invoice", "VendInvoiceJour",
+                         "VendPaymModeTable", "VendSettlement", "VendInvoiceTrans"},
+    "Accounts Receivable": {"CustTable", "CustTrans", "CustInvoiceJour", "CustInvoiceTable", "SalesFormLetter_Invoice", "CustPaymModeTable",
+                            "CustCollectionLetterJour", "CustSettlement", "CustInvoiceTrans"},
+    "Sales and Marketing (order to cash)": {"SalesTable", "SalesLine", "SalesFormLetter", "SalesFormLetter_Confirm", "SalesFormLetter_PackingSlip",
+                                            "SalesQuotationTable", "CustConfirmJour", "CustPackingSlipJour"},
+    "Procurement and Sourcing": {"PurchTable", "PurchLine", "PurchFormLetter", "PurchReqTable", "PurchReqLine", "VendPurchOrderJour",
+                                 "PurchFormLetter_PurchOrder", "PurchFormLetter_PackingSlip"},
+    "Inventory Management": {"InventTable", "InventTrans", "InventMovement", "InventJournalTable", "InventJournalTrans", "InventDim", "InventSum",
+                             "InventUpd_Financial", "InventUpd_Physical", "InventTransOrigin"},
+    "Warehouse Management": {"WHSWorkTable", "WHSWorkLine", "WHSLoadTable", "WHSShipmentTable", "WHSWorkCreate", "WHSInventStatus", "WHSLoadLine"},
+    "Fixed Assets": {"AssetTable", "AssetBook", "AssetTrans", "AssetDepreciationProfile", "AssetPost", "AssetGroup"},
+    "Budgeting": {"BudgetTransactionLine", "BudgetTransactionHeader", "BudgetControlConfiguration", "BudgetModel", "BudgetSource"},
+    "Project Management and Accounting": {"ProjTable", "ProjInvoiceTable", "ProjJournalTable", "ProjEmplTrans", "ProjPost", "ProjCostTrans", "ProjInvoiceJour"},
+    "Human Resources": {"HcmWorker", "HcmEmployment", "HcmPosition", "HcmJob", "HcmPositionWorkerAssignment"},
+    "Payroll": {"PayrollPayStatement", "PayrollEarningCode", "PayrollPayCycle", "PayrollWorkerTaxRegion", "PayrollPayStatementLine"},
+    "Cash and Bank Management": {"BankAccountTable", "BankAccountTrans", "BankReconciliationHeader", "BankDeposit", "BankChequeTable", "LedgerJournalTransBankAccount"},
+    "Tax": {"TaxTrans", "TaxTable", "TaxGroup", "TaxCalculation", "TaxCalculationAdjustment", "TaxPost", "TaxGroupData", "TaxItemGroup"},
+    "Contract Management": {"AgreementHeader", "AgreementLine", "SalesAgreementHeader", "PurchAgreementHeader", "AgreementClassification"},
+    "Production Control": {"ProdTable", "ProdRoute", "ProdBOM", "ProdJournalTable", "ProdUpdStartUp", "ProdUpdReportFinished"},
+}
+PROCESS_INDEX = {name.lower(): proc for proc, names in PROCESS_ELEMENTS.items() for name in names}
+STRONG_REF_KINDS = {"coc_extension", "extension_of", "event_handler", "class_extends", "table_relation", "form_datasource",
+                    "entity_datasource", "query_datasource", "view_datasource", "delete_action", "table_inherits"}
+CODE_REF_KINDS = {"select_table", "code_reference", "declared_type"}
+_PREFIX_RE = re.compile(r"^([A-Z]{2,6})(?=[A-Z][a-z0-9])")
+
+
+@dataclass
+class Elem:
+    file_id: int | None
+    project_id: int | None
+    path: str
+    package: str | None
+    model: str | None
+    model_id: int | None
+    info: ElementInfo
+    units: list[CodeUnit] = field(default_factory=list)
+    custom: bool = True
+
+    @property
+    def name(self) -> str:
+        return self.info.name
+
+    @property
+    def etype(self) -> str:
+        return self.info.element_type
+
+    def classes(self) -> list[XClass]:
+        return [c for u in self.units for c in u.classes]
+
+    def methods(self) -> list[XMethod]:
+        return [m for u in self.units for m in u.all_methods()]
+
+
+def fingerprint(*parts: Any) -> str:
+    return hashlib.sha256("|".join(str(p) for p in parts).encode("utf-8", "replace")).hexdigest()[:32]
+
+
+class DiagSink:
+    def __init__(self, run_id: str) -> None:
+        self.run_id = run_id
+        self.rows: list[dict[str, Any]] = []
+        self._seen: set[str] = set()
+
+    def add(self, e: Elem | None, rule_id: str, message: str, line: int | None = None, evidence: str | None = None,
+            severity: str | None = None, classification: str | None = None, meta: dict[str, Any] | None = None,
+            artifact_type: str | None = None, artifact_name: str | None = None, package: str | None = None,
+            model: str | None = None, path: str | None = None, project_id: int | None = None) -> None:
+        cat, sev, cls, title, remediation = RULES[rule_id]
+        a_type = artifact_type or (e.etype if e else None)
+        a_name = artifact_name or (e.name if e else None)
+        p = path or (e.path if e else None)
+        fp = fingerprint(rule_id, a_type, a_name, p, line, message)
+        if fp in self._seen:
+            return
+        self._seen.add(fp)
+        self.rows.append({
+            "run_id": self.run_id,
+            "project_id": project_id if project_id is not None else (e.project_id if e else None),
+            "package_name": package or (e.package if e else None),
+            "model_name": model or (e.model if e else None),
+            "artifact_type": a_type,
+            "artifact_name": a_name,
+            "path": p,
+            "line": line,
+            "rule_id": rule_id,
+            "category": cat,
+            "severity": severity or sev,
+            "source": "cia_static",
+            "classification": classification or cls,
+            "message": f"{title}: {message}" if message else title,
+            "evidence": redact_line(evidence)[:600] if evidence else None,
+            "remediation": remediation,
+            "fingerprint": fp,
+            "metadata_json": None if not meta else __import__("json").dumps(meta, default=str)[:4000],
+        })
+
+
+# --------------------------------------------------------------------------- code rules
+
+
+def evaluate_code(e: Elem, sink: DiagSink, tables: dict[str, Elem], thresholds: dict[str, int]) -> None:
+    for c in e.classes():
+        ext = extension_target(c.attributes)
+        if ext:
+            if not c.name.endswith("_Extension"):
+                sink.add(e, "XPP-COC-003", f"class {c.name}", line=c.line_start, evidence=f"[ExtensionOf({ext[0]} {ext[1]})] class {c.name}")
+            if "final" not in c.modifiers:
+                sink.add(e, "XPP-COC-004", f"class {c.name}", line=c.line_start, evidence=f"class {c.name} (modifiers: {' '.join(c.modifiers) or 'none'})")
+    for m in e.methods():
+        if not m.has_body:
+            continue
+        where = f"{m.owner or e.name}.{m.name}"
+        if m.complexity > thresholds.get("very_high_complexity", 30):
+            sink.add(e, "XPP-CPLX-001", f"{where} complexity {m.complexity}", line=m.line_start, severity="high",
+                     meta={"complexity": m.complexity, "method": "keyword_estimate"})
+        elif m.complexity > thresholds.get("high_complexity", 15):
+            sink.add(e, "XPP-CPLX-001", f"{where} complexity {m.complexity}", line=m.line_start,
+                     meta={"complexity": m.complexity, "method": "keyword_estimate"})
+        if m.length > thresholds.get("long_function_lines", 80):
+            sink.add(e, "XPP-CPLX-002", f"{where} is {m.length} lines", line=m.line_start, meta={"lines": m.length})
+        for s in m.statements:
+            d = s.data
+            if s.kind == "select":
+                table = d.get("table") or d.get("buffer")
+                tinfo = tables.get((table or "").lower())
+                if d.get("in_loop"):
+                    sink.add(e, "XPP-PERF-001", f"{where}: select on {table} inside a loop", line=s.line,
+                             evidence=f"{'while select' if d.get('is_while') else 'select'} {table} (inside loop)")
+                if not d.get("any_where") and not d.get("firstonly") and not d.get("aggregate") and table:
+                    group = (tinfo.info.properties.get("TableGroup") or "").lower() if tinfo else ""
+                    is_tmp = bool(tinfo and tinfo.info.details.get("is_temporary"))
+                    if not is_tmp:
+                        if group in LARGE_TABLE_GROUPS:
+                            sink.add(e, "XPP-PERF-003", f"{where}: select on {table} (TableGroup {group}) has no where clause", line=s.line,
+                                     classification="static_risk_indicator", evidence=f"select {table} (no where)")
+                        else:
+                            sink.add(e, "XPP-PERF-003", f"{where}: select on {table} has no where clause (table size unknown)", line=s.line,
+                                     severity="low", evidence=f"select {table} (no where)")
+                if d.get("is_while") and not d.get("field_list") and not d.get("aggregate"):
+                    sink.add(e, "XPP-PERF-004", f"{where}: while select {table} without field list", line=s.line)
+                if d.get("crosscompany") and not d.get("crosscompany_filtered"):
+                    sink.add(e, "XPP-BP-008", f"{where}: crossCompany select on {table}", line=s.line)
+            elif s.kind == "row_op":
+                call = d.get("call")
+                if call in ("doinsert", "doupdate", "dodelete"):
+                    sink.add(e, "XPP-BP-001", f"{where}: {d.get('buffer')}.{call}()", line=s.line)
+                if call in ("skipdatamethods", "skipdatabaselog", "skipevents", "skipaosvalidation") and (d.get("arg") or "").lower() == "true":
+                    sink.add(e, "XPP-BP-002", f"{where}: {d.get('buffer')}.{call}(true)", line=s.line)
+                if call in ("insert", "update", "delete", "doinsert", "doupdate", "dodelete", "write") and d.get("in_loop"):
+                    sink.add(e, "XPP-PERF-005", f"{where}: {d.get('buffer')}.{call}() inside a loop", line=s.line)
+                if call in ("settmp",):
+                    t = tables.get((d.get("table") or "").lower())
+                    if t is None or not t.info.details.get("is_temporary"):
+                        sink.add(e, "XPP-BP-009", f"{where}: {d.get('buffer')}.setTmp()", line=s.line)
+            elif s.kind in ("update_recordset", "insert_recordset", "delete_from"):
+                if s.kind != "insert_recordset" and not d.get("where"):
+                    sink.add(e, "XPP-PERF-003", f"{where}: {s.kind} {d.get('table')} without where clause", line=s.line, severity="medium",
+                             classification="static_risk_indicator")
+            elif s.kind == "tts_summary":
+                if d["begin"] != d["commit"] and not d.get("abort"):
+                    sink.add(e, "XPP-TTS-001", f"{where}: ttsbegin={d['begin']} ttscommit={d['commit']}", line=m.line_start,
+                             evidence=f"ttsbegin x{d['begin']}, ttscommit x{d['commit']}")
+                for ln in d.get("loops_in_tts", []):
+                    sink.add(e, "XPP-PERF-006", f"{where}: loop inside ttsbegin/ttscommit", line=ln)
+            elif s.kind == "catch":
+                if d.get("empty"):
+                    sink.add(e, "XPP-BP-006", f"{where}: catch{('(' + d['type'] + ')') if d.get('type') else ''} {{ }}", line=s.line)
+                if (d.get("type") or "").lower().endswith("updateconflict") and not d.get("retry"):
+                    sink.add(e, "XPP-BP-007", f"{where}: catch(Exception::UpdateConflict) without retry", line=s.line)
+            elif s.kind == "message":
+                sink.add(e, "XPP-BP-003", f"{where}: {d['func']}(\"{d['text'][:60]}\")", line=s.line)
+            elif s.kind == "literal":
+                if d["kind"] == "url":
+                    sink.add(e, "XPP-BP-005", f"{where}: {redact_line(d['value'])[:120]}", line=s.line, evidence=redact_line(d["value"])[:200])
+                elif d["kind"] == "credential":
+                    masked = mask_value(d["value"], "credential")
+                    sink.add(e, "XPP-SEC-001", f"{where}: {d['name']} = {masked}", line=s.line, evidence=f"{d['name']} = {masked}",
+                             meta={"name": d["name"], "masked": masked})
+                elif d["kind"] == "company":
+                    sink.add(e, "XPP-BP-004", f"{where}: compares company with \"{d['value']}\"", line=s.line)
+            elif s.kind == "changecompany" and d.get("literal"):
+                sink.add(e, "XPP-BP-004", f"{where}: changecompany(\"{d['literal']}\")", line=s.line)
+
+
+def evaluate_metadata(e: Elem, sink: DiagSink) -> None:
+    info = e.info
+    label = info.properties.get("Label")
+    if label and not label.startswith("@") and e.custom:
+        sink.add(e, "MD-LBL-001", f"{e.etype} {e.name} Label=\"{label[:60]}\"", line=info.name_line)
+    if info.is_extension and "." not in info.name and info.element_type != "AxClass":
+        sink.add(e, "MD-EXT-001", f"{e.etype} {e.name}", line=info.name_line)
+    if e.etype == "AxTable" and not info.details.get("is_temporary"):
+        p = info.properties
+        if not p.get("PrimaryIndex"):
+            sink.add(e, "MD-TBL-001", f"table {e.name}", line=info.name_line, evidence="PrimaryIndex property absent")
+        if not p.get("ClusteredIndex"):
+            sink.add(e, "MD-TBL-002", f"table {e.name}", line=info.name_line, evidence="ClusteredIndex property absent")
+        group = (p.get("TableGroup") or "").lower()
+        if (p.get("CacheLookup") or "None").lower() == "none" and group in CACHE_TABLE_GROUPS:
+            sink.add(e, "MD-TBL-003", f"table {e.name} (TableGroup {p.get('TableGroup')}, CacheLookup {p.get('CacheLookup') or 'None (default)'})",
+                     line=info.name_line)
+        idx = info.details.get("indexes", [])
+        if idx and not any(i.get("alternate_key") for i in idx):
+            sink.add(e, "MD-TBL-005", f"table {e.name}", line=info.name_line)
+        leading = {(i.get("fields") or [None])[0] for i in idx if i.get("fields")}
+        for r in info.details.get("relations", []):
+            for c in r.get("constraints", []):
+                f = c.get("field")
+                if f and f not in leading and f.lower() not in ("dataareaid", "partition", "recid"):
+                    sink.add(e, "MD-TBL-004", f"table {e.name}: relation {r.get('name')} field {f} -> {r.get('related_table')}",
+                             line=info.name_line, meta={"relation": r.get("name"), "field": f})
+    if e.etype in ("AxDataEntityView", "AxCompositeDataEntityView"):
+        p = info.properties
+        if (p.get("IsPublic") or "").lower() == "yes" and not info.details.get("keys") and not p.get("PrimaryKey"):
+            sink.add(e, "MD-ENT-001", f"entity {e.name}", line=info.name_line)
+        if (p.get("DataManagementEnabled") or "").lower() == "yes" and not p.get("DataManagementStagingTable"):
+            sink.add(e, "MD-ENT-002", f"entity {e.name}", line=info.name_line)
+
+
+# ----------------------------------------------------------------------- extension audit
+
+
+def classify_extensions(elems: list[Elem]) -> list[dict[str, Any]]:
+    """One row per extension-type customisation: class extension/CoC, event handlers, metadata extensions."""
+    out: list[dict[str, Any]] = []
+    for e in elems:
+        if e.info.is_extension and e.etype != "AxClass":
+            kind = {"AxTableExtension": "table_extension", "AxFormExtension": "form_extension", "AxDataEntityViewExtension": "data_entity_extension",
+                    "AxEnumExtension": "enum_extension", "AxEdtExtension": "edt_extension", "AxQuerySimpleExtension": "query_extension",
+                    "AxQueryExtension": "query_extension", "AxMenuExtension": "menu_extension",
+                    "AxSecurityRoleExtension": "security_extension", "AxSecurityDutyExtension": "security_extension",
+                    "AxSecurityPrivilegeExtension": "security_extension"}.get(e.etype, "metadata_extension")
+            out.append({"kind": kind, "element": e, "target_type": e.info.target_type, "target": e.info.extends_target, "member": None,
+                        "line": e.info.name_line, "detail": e.etype})
+        for c in e.classes():
+            ext = extension_target(c.attributes)
+            if ext:
+                wrappers = [m.name for m in c.methods if m.calls_next]
+                out.append({"kind": "chain_of_command" if wrappers else "class_extension", "element": e, "target_type": ext[0],
+                            "target": ext[1], "member": ext[2], "line": c.line_start,
+                            "detail": f"{len(wrappers)} CoC wrapper(s): {', '.join(wrappers[:8])}" if wrappers else "class extension (new members only)"})
+        for m in e.methods():
+            for h in handler_targets(m.attributes):
+                out.append({"kind": "event_handler", "element": e, "target_type": h["target_type"], "target": h["target"], "member": h["member"],
+                            "line": h["line"], "detail": f"{h['handler']} {e.name}.{m.name}" + (f" on {h['event']}" if h.get("event") else "")})
+    return out
+
+
+def evaluate_extensions(elems: list[Elem], sink: DiagSink, by_name: dict[tuple[str, str], list[Elem]], ext_rows: list[dict[str, Any]],
+                        archive_names: set[str]) -> None:
+    # CoC wrappers that do not call next
+    for e in elems:
+        for c in e.classes():
+            ext = extension_target(c.attributes)
+            if not ext:
+                continue
+            target_elems = by_name.get((ext[0], ext[1].lower()), [])
+            target_methods: dict[str, XMethod] = {}
+            for te in target_elems:
+                for tm in te.methods():
+                    target_methods[tm.name.lower()] = tm
+            for m in c.methods:
+                if not m.has_body or m.is_static and m.name.lower() in ("construct", "new"):
+                    continue
+                low = m.name.lower()
+                is_wrapper = low in target_methods or (low in KNOWN_STANDARD_METHODS and not target_elems)
+                replaceable = any(a.name.lower() == "replaceable" for a in m.attributes)
+                if is_wrapper and not m.calls_next and not replaceable:
+                    conf = "high" if low in target_methods else "medium"
+                    sink.add(e, "XPP-COC-001", f"{c.name}.{m.name} wraps {ext[1]}.{m.name} without next()", line=m.line_start,
+                             evidence=f"[ExtensionOf({ext[1]})] {c.name}.{m.name}: no 'next {m.name}(...)' call",
+                             meta={"confidence": conf, "basis": "target method found in archive" if conf == "high" else "known standard method name"})
+                tm = target_methods.get(low)
+                if tm is not None and m.calls_next and ({"private", "internal"} & set(tm.modifiers)):
+                    sink.add(e, "XPP-COC-002", f"{c.name}.{m.name} wraps {'/'.join(set(tm.modifiers) & {'private', 'internal'})} method", line=m.line_start)
+    # coupling: many handlers/extensions on one element
+    per_target: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for r in ext_rows:
+        if r.get("target"):
+            per_target[(r.get("target_type") or "?", r["target"])].append(r)
+    for (ttype, target), rows in per_target.items():
+        if len(rows) > 5:
+            first = rows[0]["element"]
+            sink.add(first, "XPP-UPG-001", f"{len(rows)} extensions/handlers target {ttype} {target}", line=rows[0].get("line"),
+                     artifact_type=ttype, artifact_name=target, meta={"sources": sorted({r['element'].name for r in rows})[:30]})
+    # model coupling to standard elements
+    per_model: dict[str, set[str]] = defaultdict(set)
+    model_elem: dict[str, Elem] = {}
+    for r in ext_rows:
+        tgt = r.get("target")
+        if tgt and tgt.lower() not in archive_names:
+            key = f"{r['element'].package}/{r['element'].model}"
+            per_model[key].add(tgt)
+            model_elem.setdefault(key, r["element"])
+    for key, targets in per_model.items():
+        if len(targets) > 25:
+            e = model_elem[key]
+            sink.add(e, "XPP-UPG-002", f"model {key} extends/handles {len(targets)} standard elements", artifact_type="Model",
+                     artifact_name=key, line=None, meta={"targets": sorted(targets)[:50]})
+
+
+# ------------------------------------------------------------------------- security audit
+
+
+def security_graph(elems: list[Elem]) -> dict[str, Any]:
+    roles: dict[str, dict[str, Any]] = {}
+    duties: dict[str, dict[str, Any]] = {}
+    privs: dict[str, dict[str, Any]] = {}
+    for e in elems:
+        nm = e.info.extends_target if e.info.is_extension else e.name
+        if e.etype in ("AxSecurityRole", "AxSecurityRoleExtension"):
+            r = roles.setdefault(nm, {"duties": set(), "privileges": set(), "sub_roles": set(), "elems": []})
+            r["duties"].update(e.info.details.get("duties", []))
+            r["privileges"].update(e.info.details.get("privileges", []))
+            r["sub_roles"].update(e.info.details.get("sub_roles", []))
+            r["elems"].append(e)
+        elif e.etype in ("AxSecurityDuty", "AxSecurityDutyExtension"):
+            d = duties.setdefault(nm, {"privileges": set(), "elems": []})
+            d["privileges"].update(e.info.details.get("privileges", []))
+            d["elems"].append(e)
+        elif e.etype == "AxSecurityPrivilege":
+            privs[nm] = {"permissions": e.info.details.get("permissions", []), "elem": e}
+    return {"roles": roles, "duties": duties, "privileges": privs}
+
+
+def evaluate_security(elems: list[Elem], sink: DiagSink, graph: dict[str, Any]) -> None:
+    roles, duties, privs = graph["roles"], graph["duties"], graph["privileges"]
+    referenced_entry: set[str] = set()
+    for p in privs.values():
+        for perm in p["permissions"]:
+            if perm.get("object"):
+                referenced_entry.add(perm["object"].lower())
+    models_with_security = {(e.package, e.model) for e in elems if e.etype.startswith("AxSecurity")}
+    for e in elems:
+        if e.etype in ("AxMenuItemDisplay", "AxMenuItemAction", "AxMenuItemOutput") and e.custom:
+            if e.name.lower() not in referenced_entry and (e.package, e.model) in models_with_security:
+                sink.add(e, "SEC-D365-001", f"{e.etype} {e.name} is not an entry point of any privilege in the archive", line=e.info.name_line,
+                         meta={"note": "only privileges present in the archive were considered"})
+    for pname, p in privs.items():
+        broad = [perm for perm in p["permissions"] if (perm.get("grant") or {}).get("Delete") == "Allow" or (perm.get("grant") or {}).get("Correct") == "Allow"]
+        fin = [perm for perm in broad if any(h in (perm.get("object") or "").lower() for h in FINANCIAL_HINTS)]
+        if len(broad) >= 2 or fin:
+            sink.add(p["elem"], "SEC-D365-002", f"privilege {pname} grants Delete/Correct on {len(broad)} object(s)"
+                     + (f" incl. financial objects {', '.join(sorted({x['object'] for x in fin})[:5])}" if fin else ""),
+                     line=p["elem"].info.name_line, meta={"objects": [x.get("object") for x in broad][:30]})
+    for rname, r in roles.items():
+        items = {d.lower() for d in r["duties"]} | {p.lower() for p in r["privileges"]}
+        maintain = sorted(i for i in items if any(t in i for t in SOD_MAINTAIN))
+        approve = sorted(i for i in items if any(t in i for t in SOD_APPROVE))
+        if maintain and approve and r["elems"]:
+            sink.add(r["elems"][0], "SEC-D365-003", f"role {rname} combines {', '.join(maintain[:3])} with {', '.join(approve[:3])}",
+                     line=r["elems"][0].info.name_line, artifact_name=rname,
+                     meta={"note": "Name-based candidate. A complete SoD assessment requires business SoD rules and user-role assignment data, "
+                                   "which are not part of a source archive.", "maintain": maintain, "approve": approve})
+        if r["privileges"] and r["elems"]:
+            sink.add(r["elems"][0], "SEC-D365-005", f"role {rname} has direct privileges {', '.join(sorted(r['privileges'])[:5])}",
+                     line=r["elems"][0].info.name_line, artifact_name=rname)
+    if roles or duties:
+        used_privs = {p.lower() for d in duties.values() for p in d["privileges"]} | {p.lower() for r in roles.values() for p in r["privileges"]}
+        for pname, p in privs.items():
+            if pname.lower() not in used_privs and p["elem"].custom:
+                sink.add(p["elem"], "SEC-D365-004", f"privilege {pname} is not used by any duty or role in the archive", line=p["elem"].info.name_line)
+        used_duties = {d.lower() for r in roles.values() for d in r["duties"]}
+        if roles:
+            for dname, d in duties.items():
+                if dname.lower() not in used_duties and d["elems"] and not d["elems"][0].info.is_extension:
+                    sink.add(d["elems"][0], "SEC-D365-004", f"duty {dname} is not used by any role in the archive", line=d["elems"][0].info.name_line)
+
+
+# ------------------------------------------------------------------------ reporting audit
+
+
+def evaluate_reports(elems: list[Elem], sink: DiagSink, by_name: dict[tuple[str, str], list[Elem]]) -> list[dict[str, Any]]:
+    reports = [e for e in elems if e.etype == "AxReport"]
+    output_objects = {(e.info.properties.get("Object") or "").lower() for e in elems if e.etype == "AxMenuItemOutput"}
+    controller_reports: dict[str, set[str]] = defaultdict(set)
+    for e in elems:
+        for m in e.methods():
+            for (rtype, rname, _ln) in m.references:
+                if rtype == "AxReport":
+                    controller_reports[(m.owner or e.name).lower()].add(rname.lower())
+    used: set[str] = set()
+    for obj in output_objects:
+        used.add(obj)
+        used.update(controller_reports.get(obj, set()))
+    rows = []
+    sigs: dict[tuple, list[Elem]] = defaultdict(list)
+    for r in reports:
+        dss = r.info.details.get("datasets", [])
+        dp = sorted({d.get("dp_class") for d in dss if d.get("dp_class")})
+        rows.append({"report": r.name, "path": r.path, "datasets": len(dss), "dp_classes": dp,
+                     "parameters": len(r.info.details.get("parameters", [])), "designs": len(r.info.details.get("designs", [])),
+                     "used": r.name.lower() in used})
+        if r.name.lower() not in used and r.custom:
+            sink.add(r, "RPT-001", f"report {r.name}", line=r.info.name_line)
+        sig = tuple(sorted((d.get("dp_class"), d.get("temp_table"), d.get("query_object")) for d in dss))
+        if sig:
+            sigs[sig].append(r)
+    for sig, rs in sigs.items():
+        if len(rs) > 1:
+            for r in rs:
+                sink.add(r, "RPT-004", f"report {r.name} has the same datasets as {', '.join(x.name for x in rs if x is not r)}", line=r.info.name_line)
+    # data providers and contracts
+    for e in elems:
+        for c in e.classes():
+            if (c.extends or "").lower() in DP_BASES:
+                for m in c.methods:
+                    if any(s.kind == "row_op" and s.data.get("call") in ("insert", "doinsert") and s.data.get("in_loop") for s in m.statements):
+                        sink.add(e, "RPT-002", f"{c.name}.{m.name}", line=m.line_start)
+                for a in c.attributes:
+                    for func, argv in a.refs:
+                        if func == "tablestr" and argv:
+                            t = by_name.get(("AxTable", argv[0].lower()), [])
+                            if t and (t[0].info.properties.get("TableType") or "").lower() == "inmemory":
+                                sink.add(e, "RPT-005", f"{c.name} uses InMemory table {argv[0]}", line=a.line)
+                contracts = [argv[0] for a in c.attributes if a.name.lower().startswith("srsreportparameter") for f, argv in a.refs if f == "classstr" and argv]
+                for ct in contracts:
+                    for ce in by_name.get(("AxClass", ct.lower()), []):
+                        cmethods = {m.name.lower() for m in ce.methods()}
+                        if "validate" not in cmethods:
+                            sink.add(ce, "RPT-003", f"contract {ct} (used by {c.name}) has no validate()", line=ce.info.name_line)
+            for m in c.methods:
+                for a in m.attributes:
+                    for func, argv in a.refs:
+                        if func == "tablestr" and argv and a.name.lower().startswith("srsreportdataset"):
+                            t = by_name.get(("AxTable", argv[0].lower()), [])
+                            if t and (t[0].info.properties.get("TableType") or "").lower() == "inmemory":
+                                sink.add(e, "RPT-005", f"{c.name}.{m.name} returns InMemory table {argv[0]}", line=a.line)
+    return rows
+
+
+# ----------------------------------------------------------------- package dependency audit
+
+
+def dependency_analysis(models: list[dict[str, Any]], sink: DiagSink, standard_packages: set[str], elems: list[Elem],
+                        by_name: dict[tuple[str, str], list[Elem]]) -> dict[str, Any]:
+    """models: [{package, model, references, path, project_id, publisher}] -> graph facts + diagnostics."""
+    packages_in_archive = {m["package"] for m in models if m.get("package")}
+    std_lower = {s.lower() for s in standard_packages}
+    graph: dict[str, set[str]] = defaultdict(set)
+    for m in models:
+        for ref in m.get("references") or []:
+            if ref != m["package"]:
+                graph[m["package"]].add(ref)
+    missing = []
+    for m in models:
+        for ref in m.get("references") or []:
+            if ref not in packages_in_archive and ref.lower() not in std_lower:
+                missing.append((m, ref))
+                sink.add(None, "PKG-001", f"{m['package']}/{m['model']} references {ref}", artifact_type="ModelDescriptor",
+                         artifact_name=m["model"], package=m["package"], model=m["model"], path=m.get("path"), project_id=m.get("project_id"),
+                         evidence=f"ModuleReferences contains '{ref}'")
+    cycles = _cycles({k: {v for v in vs if v in packages_in_archive} for k, vs in graph.items()})
+    for cyc in cycles:
+        first = next((m for m in models if m["package"] == cyc[0]), None)
+        sink.add(None, "PKG-002", " -> ".join(cyc + [cyc[0]]), artifact_type="Package", artifact_name=cyc[0], package=cyc[0],
+                 model=first["model"] if first else None, path=first.get("path") if first else None,
+                 project_id=first.get("project_id") if first else None, evidence="descriptor ModuleReferences cycle")
+    # incorrect package references: an element of package A uses an element defined only in package B (in the archive)
+    refs_of: dict[str, set[str]] = {p: set(graph.get(p, set())) for p in packages_in_archive}
+    defined_in: dict[str, set[str]] = defaultdict(set)
+    for e in elems:
+        if not e.info.is_extension and e.package:
+            defined_in[e.name.lower()].add(e.package)
+    incorrect = []
+    for e in elems:
+        if not e.package or e.package not in packages_in_archive:
+            continue
+        for ttype, target, kind, _meta in e.info.refs:
+            _check_ref(e, target, kind, defined_in, refs_of, sink, incorrect)
+        for m in e.methods():
+            for _rt, target, ln in m.references:
+                _check_ref(e, target, "code_reference", defined_in, refs_of, sink, incorrect, ln)
+        for c in e.classes():
+            if c.extends:
+                _check_ref(e, c.extends, "class_extends", defined_in, refs_of, sink, incorrect, c.line_start)
+            ext = extension_target(c.attributes)
+            if ext:
+                _check_ref(e, ext[1], "coc_extension", defined_in, refs_of, sink, incorrect, c.line_start)
+    # duplicates and collisions
+    dup: dict[tuple[str, str], list[Elem]] = defaultdict(list)
+    for e in elems:
+        dup[(e.etype, e.name.lower())].append(e)
+    duplicates = []
+    for (etype, _n), es in dup.items():
+        locs = {(x.package, x.model) for x in es}
+        if len(es) > 1 and len(locs) > 1:
+            rule = "PKG-006" if es[0].info.is_extension else "PKG-004"
+            duplicates.append({"type": etype, "name": es[0].name, "locations": sorted(f"{p}/{m}" for p, m in locs)})
+            for x in es:
+                sink.add(x, rule, f"{etype} {x.name} also defined in {', '.join(sorted(f'{p}/{m}' for p, m in locs if (p, m) != (x.package, x.model)))}",
+                         line=x.info.name_line)
+    # naming prefix convention per model
+    per_model: dict[tuple[str, str], list[Elem]] = defaultdict(list)
+    for e in elems:
+        if e.custom and not e.info.is_extension and e.etype not in ("AxLabelFile",):
+            per_model[(e.package or "", e.model or "")].append(e)
+    prefixes = {}
+    for key, es in per_model.items():
+        counts: dict[str, int] = defaultdict(int)
+        for e in es:
+            m = _PREFIX_RE.match(e.name)
+            if m:
+                counts[m.group(1)] += 1
+        if not counts:
+            continue
+        pref, n = max(counts.items(), key=lambda kv: kv[1])
+        prefixes[f"{key[0]}/{key[1]}"] = pref
+        if n >= 3 and n / len(es) >= 0.6:
+            for e in es:
+                if not e.name.startswith(pref):
+                    sink.add(e, "PKG-005", f"{e.etype} {e.name} (prevailing prefix in {key[0]}/{key[1]}: {pref})", line=e.info.name_line)
+    return {"graph": {k: sorted(v) for k, v in graph.items()}, "missing": [(m["package"], m["model"], r) for m, r in missing],
+            "cycles": cycles, "incorrect": incorrect, "duplicates": duplicates, "prefixes": prefixes}
+
+
+def _check_ref(e: Elem, target: str | None, kind: str, defined_in: dict[str, set[str]], refs_of: dict[str, set[str]], sink: DiagSink,
+               out: list, line: int | None = None) -> None:
+    if not target:
+        return
+    homes = defined_in.get(target.lower())
+    if not homes or e.package in homes:
+        return
+    allowed = refs_of.get(e.package, set())
+    if not (homes & allowed):
+        out.append({"element": e.name, "package": e.package, "target": target, "target_packages": sorted(homes), "kind": kind})
+        sink.add(e, "PKG-003", f"{e.etype} {e.name} ({e.package}) -> {target} (defined in {', '.join(sorted(homes))}) via {kind}",
+                 line=line or e.info.name_line, meta={"target_packages": sorted(homes)})
+
+
+def _cycles(graph: dict[str, set[str]]) -> list[list[str]]:
+    """Elementary cycles found by DFS (deduplicated by rotation); fine for package-sized graphs."""
+    found: set[tuple[str, ...]] = set()
+    out: list[list[str]] = []
+
+    def dfs(start: str, node: str, path: list[str], seen: set[str]) -> None:
+        for nxt in sorted(graph.get(node, set())):
+            if nxt == start:
+                cyc = path[:]
+                k = cyc.index(min(cyc))
+                norm = tuple(cyc[k:] + cyc[:k])
+                if norm not in found:
+                    found.add(norm)
+                    out.append(list(norm))
+            elif nxt not in seen and len(path) < 12:
+                seen.add(nxt)
+                dfs(start, nxt, path + [nxt], seen)
+                seen.discard(nxt)
+
+    for s in sorted(graph):
+        dfs(s, s, [s], {s})
+    return out
+
+
+# ----------------------------------------------------------------------------- overlayering
+
+
+def evaluate_overlayering(models: list[dict[str, Any]], elems: list[Elem], sink: DiagSink, standard_packages: set[str],
+                          standard_publishers: set[str], standard_index: set[tuple[str, str]] | None) -> dict[str, Any]:
+    std_lower = {s.lower() for s in standard_packages}
+    pub_lower = {p.lower() for p in standard_publishers}
+    overlay_models = []
+    for m in models:
+        pkg = (m.get("package") or "").lower()
+        pub = (m.get("publisher") or "").lower()
+        if pkg in std_lower and pub and pub not in pub_lower:
+            overlay_models.append(m)
+            sink.add(None, "XPP-OVL-001", f"model {m['model']} (publisher {m.get('publisher')}) is in standard package {m['package']}",
+                     artifact_type="ModelDescriptor", artifact_name=m["model"], package=m["package"], model=m["model"], path=m.get("path"),
+                     project_id=m.get("project_id"), evidence=f"ModelModule={m['package']}; Publisher={m.get('publisher')}")
+    flagged = []
+    overlay_keys = {(m["package"], m["model"]) for m in overlay_models}
+    for e in elems:
+        if e.info.is_extension:
+            continue
+        evidence = None
+        if standard_index is not None and (e.etype, e.name.lower()) in standard_index and e.custom:
+            evidence = "an element with the same type and name exists in the configured standard metadata (d365.packages_dir)"
+        elif (e.package, e.model) in overlay_keys:
+            evidence = "element of a customer model placed in a standard package"
+        if evidence:
+            flagged.append({"element": e.name, "type": e.etype, "evidence": evidence})
+            sink.add(e, "XPP-OVL-002", f"{e.etype} {e.name}: {evidence}", line=e.info.name_line)
+    return {"overlay_models": [f"{m['package']}/{m['model']}" for m in overlay_models], "flagged": flagged,
+            "standard_metadata_available": standard_index is not None}

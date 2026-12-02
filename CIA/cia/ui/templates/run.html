@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0 me-auto">Analysis progress</h1>
+  <button class="btn btn-outline-danger btn-sm" id="btn-cancel" type="button">Cancel analysis</button>
+  <button class="btn btn-outline-primary btn-sm" id="btn-resume" type="button">Resume</button>
+</div>
+<div id="coverage-banner" class="alert d-none" role="status"></div>
+<div id="run-error" class="alert alert-danger d-none" role="alert"></div>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="card-body"><div class="kpi-label">Overall progress</div><div class="kpi-value" id="kpi-overall">–</div><div class="small text-body-secondary" id="kpi-overall-note">phase-weighted</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="card-body"><div class="kpi-label">Current phase</div><div class="kpi-value kpi-text" id="kpi-phase">–</div><div class="small text-body-secondary" id="kpi-eta">ETA: –</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="card-body"><div class="kpi-label">Items processed / remaining</div><div class="kpi-value" id="kpi-files">–</div><div class="small text-body-secondary" id="kpi-files-scope">–</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="card-body"><div class="kpi-label">Errors / warnings</div><div class="kpi-value" id="kpi-issues">–</div><div class="small text-body-secondary" id="kpi-res">CPU – · RAM –</div></div></div></div>
+</div>
+<div class="row g-3">
+  <div class="col-12 col-xl-7">
+    <section class="card shadow-sm" aria-labelledby="phases-title">
+      <div class="card-body">
+        <h2 class="h5" id="phases-title">Phases</h2>
+        <ol class="list-unstyled mb-0 phase-list" id="phase-list">
+          {% for key, label in phases %}
+          <li class="phase-item" data-phase="{{ key }}"><span class="phase-label">{{ label }}</span></li>
+          {% endfor %}
+        </ol>
+      </div>
+    </section>
+  </div>
+  <div class="col-12 col-xl-5">
+    <section class="card shadow-sm mb-3" aria-labelledby="cov-title">
+      <div class="card-body">
+        <h2 class="h5" id="cov-title">Coverage</h2>
+        <p class="small text-body-secondary">Inventory coverage and content-analysis coverage are separate measures.</p>
+        <dl class="row small mb-0" id="coverage-list"><dt class="col-7">Available when the run finishes</dt><dd class="col-5"></dd></dl>
+      </div>
+    </section>
+    <section class="card shadow-sm" aria-labelledby="events-title">
+      <div class="card-body">
+        <h2 class="h5" id="events-title">Recent errors and warnings</h2>
+        <ul class="list-unstyled small mb-0 event-list" id="event-list"><li class="text-body-secondary">None so far.</li></ul>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

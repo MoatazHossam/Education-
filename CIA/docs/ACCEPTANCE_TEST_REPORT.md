@@ -1,0 +1,61 @@
+# Acceptance test report - CIA 1.0.0
+
+Date: 2026-12-02. Environment: Linux container, 4 logical CPUs, 15 GB RAM, Python 3.11.18 and 3.13.18,
+Ruff 0.16.9 and ESLint 10.1.0 installed; Semgrep, Gitleaks, Trivy, Syft and Microsoft D365 tooling not installed.
+**No Windows machine was available**, and **no 5 GB production archive was analysed** - criteria depending on them
+are marked accordingly.
+
+## Section 21 criteria
+
+| # | Criterion | Result | Evidence |
+|---|---|---|---|
+| 1 | Starts successfully on Windows | **NOT TESTED** | No Windows host was available. CIA starts on Linux (`cia serve`, dashboard pages and API verified with a browser, no console errors). Windows-specific behaviour that could be tested off-Windows was: `spawn` worker start method, Windows path sanitisation (reserved names, invalid characters, case collisions, drive/UNC paths), long-path prefix code path, batch files written with CRLF via `.gitattributes`. The `.bat` scripts were not executed. |
+| 2 | Accepts a manually supplied ZIP file | **PASS** | CLI `cia analyze <zip>`; dashboard: path field, folder browser, upload (API tests); `analyze_zip.bat` drag-and-drop (not executed - Windows). |
+| 3 | Safely extracts a representative large archive | **PASS (synthetic 1.4 GB)** | Synthetic archive 1,393,476,068 bytes, 61,158 entries (`scripts/make_large_archive.py`): validation 4.0 s, extraction 21.4 s, 1.6 GB extracted, SHA-256 of every file recorded. Safety behaviour on hostile entries: 31 archive tests + edge-case sample. A 5 GB production archive was **not** tested. |
+| 4 | Creates a complete file inventory | **PASS** | Inventory coverage 100.0 % in every run (61,158/61,158 on the large archive; 136/136 sample; 13/13 edge cases incl. blocked/encrypted/duplicate entries, each with a reason). |
+| 5 | Discovers representative software projects | **PASS** | Sample: 16 projects incl. a .NET solution with modules, Maven, npm, Composer, unmarked scripts, infrastructure, 3 D365 F&O packages + a VS project, nested archive; large archive: 229 projects. Monorepo/nested-repository cases in tests. |
+| 6 | Performs actual static analysis | **PASS** | Large archive: 52,027 eligible files fully analysed in 88.7 s (2 workers), 658,632 symbols, 181,547 quality findings (CIA + Ruff + ESLint); per-language analyser tests. |
+| 7 | Records security findings | **PASS** | Sample: 22 findings (3 critical, 10 high, 5 medium, 4 low) incl. hard-coded credentials (masked), connection string, SQL/command injection, unsafe deserialisation, debug mode, Docker/Compose issues, 5 dependency advisories (log4j-core, lodash, PyYAML, requests, Newtonsoft.Json); 89 security tests. |
+| 8 | Calculates analysis coverage correctly | **PASS** | Coverage unit tests with seeded states; end-to-end runs: COMPLETE for sample and large archive, INCOMPLETE for the edge-case archive with the exact unmet conditions (1 encrypted entry, 2 blocked entries). |
+| 9 | Supports interrupted-run recovery | **PASS** | Large archive: background worker killed with `kill -9` at 15,330/52,027 files of static analysis -> run shown as `interrupted` -> `cia resume` continued with the remaining 36,427 files -> COMPLETE, 658,632 symbols (identical to the uninterrupted run, no duplicates). Cancel/resume during extraction covered by tests. |
+| 10 | Produces valid DOCX, PDF, XLSX, HTML and JSON outputs | **PASS** | All five per run (plus SBOMs, D365 DOCX/XLSX/JSON, AI guide); validated by tests and visually (PDF rendered, DOCX converted, HTML opened in Chromium); samples in `samples/reports/`. |
+| 11 | Passes automated tests | **PASS** | 382 passed, 0 failed on Python 3.11 and on Python 3.13. |
+| 12 | Provides usable documentation | **PASS** | README, INSTALLATION, USER_GUIDE, ARCHITECTURE, SECURITY, CONFIGURATION, ANALYSIS_METHODOLOGY, TROUBLESHOOTING, TESTING, LIMITATIONS, CHANGELOG, D365_FO, CLAUDE_ANALYSIS_GUIDE. Usability by end users not yet confirmed by them. |
+| 13 | Does not execute untrusted source code | **PASS** | Parsers only (ast, defusedxml, safe YAML, tomllib, regex for setup.py); Git metadata parsed without `git`; Ruff `--isolated`, ESLint only with CIA's config (test confirms a project's `eslint.config.js` is ignored); D365 compiler never executed without explicit authorisation (tests). |
+| 14 | Does not send source code externally by default | **PASS** | AI layer disabled by default; pipeline only builds local packets (test asserts `chars_sent = 0`); sending requires enablement, provider, credential and explicit confirmation (tests); external tools run with offline flags. |
+| 15 | Accurately reports limitations and failures | **PASS** | Every report has a limitations section (standing + run-specific: missing tools, AI disabled, partial/failed files); failures recorded as run events and Report rows; INCOMPLETE banner whenever a condition is unmet. |
+
+## Section 26 (D365 F&O) acceptance
+
+| Item | Result | Evidence |
+|---|---|---|
+| Synthetic fixture repository (classes, extensions, CoC, tables, table extensions, forms, form extensions, data entities, EDTs, enums, queries, SSRS, roles/duties/privileges, descriptors, labels, projects) | **PASS** | `cia/d365/sample.py`; included in the sample portfolio |
+| XML parsing, X++ symbol extraction, model dependencies, extension classification, security relationships, cross-references, evidence traceability, D365 report generation | **PASS** | 37 D365 tests; sample run: 52 elements, 3 models, 46 CIA static diagnostics, 8 catalogued integrations, 12-section assessment DOCX + XLSX + JSON |
+| Ordinary and D365 repositories in the same run | **PASS** | `test_d365_phase.py`, sample portfolio |
+| Microsoft compiler / Best Practice diagnostics | **NOT TESTED** | No Microsoft toolchain available; detection and "not available" reporting tested; nothing is simulated |
+
+## Measured performance (synthetic 1.4 GB archive, 2 workers, final code)
+
+| Phase | Seconds |
+|---|---|
+| validation (incl. SHA-256 of the archive) | 4.0 |
+| extraction (1.6 GB written) | 21.4 |
+| inventory | 3.3 |
+| discovery (229 projects) | 1.7 |
+| static analysis (52,027 files) | 88.7 |
+| D365 / dependencies / security | 0.8 |
+| quality (Ruff, ESLint per project, radon) | 62.1 |
+| architecture | 3.8 |
+| cross-project | 7.9 |
+| AI packets | 3.0 |
+| reports (148 files incl. SBOMs) | 173.3 |
+| **total wall time** | **372 s** |
+
+Peak resident memory of the whole process tree (main + workers): **537 MB**. Database: 414 MB. Reports: 204 MB.
+Throughput on a 4-core Windows laptop with antivirus scanning extracted files will be lower; extrapolation to a
+5 GB archive is an estimate, not a measurement.
+
+## Outstanding acceptance steps for the user
+1. Run `install.bat`, `run_cia.bat`, `stop_cia.bat`, `test_cia.bat` on the target Windows 10/11 PC.
+2. Analyse the real ~5 GB archive and review the coverage section and limitations of the reports.
+3. Optionally install Semgrep/Gitleaks/Trivy/Syft (and on a D365 dev VM, configure `xppc.exe`) and re-run.

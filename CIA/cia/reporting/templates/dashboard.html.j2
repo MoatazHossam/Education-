@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="cia-analysis-id" content="{{ run_id }}">
+<title>CIA Dashboard {{ run_id }}</title>
+<style>
+:root{--bg:#f5f7fa;--fg:#1d2430;--muted:#5b6575;--card:#fff;--line:#d9dee7;--accent:#1f3a5f;--ok:#1e7b34;--bad:#b42318;
+--crit:#8b0000;--high:#d9480f;--med:#e8a317;--low:#2f6fb3;--info:#7a7a7a;--code:#f2f4f7}
+@media (prefers-color-scheme:dark){:root{--bg:#11151c;--fg:#e6e9ef;--muted:#9aa3b2;--card:#1a202a;--line:#2c3442;--accent:#7fb0ff;--code:#222a36}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg)}
+header{padding:16px 20px;background:var(--accent);color:#fff}header h1{margin:0;font-size:20px}header .id{opacity:.85;font-size:12px;word-break:break-all}
+.banner{padding:10px 20px;font-weight:700;color:#fff;text-align:center;font-size:15px}.banner.ok{background:var(--ok)}.banner.bad{background:var(--bad)}
+nav{display:flex;flex-wrap:wrap;gap:4px;padding:8px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+nav button{border:1px solid var(--line);background:var(--bg);color:var(--fg);padding:6px 12px;border-radius:6px;cursor:pointer;font-size:13px}
+nav button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+main{padding:16px 20px;max-width:1500px;margin:0 auto}section{display:none}section.active{display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}.card .v{font-size:22px;font-weight:700}.card .k{color:var(--muted);font-size:12px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:14px;overflow-x:auto}
+h2{font-size:17px;margin:4px 0 10px}h3{font-size:15px;margin:12px 0 6px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--card);font-weight:600}tr.click{cursor:pointer}tr.click:hover{background:var(--bg)}
+.sev{display:inline-block;padding:1px 7px;border-radius:10px;color:#fff;font-size:11px;font-weight:600}
+.sev.critical{background:var(--crit)}.sev.high{background:var(--high)}.sev.medium{background:var(--med);color:#222}.sev.low{background:var(--low)}.sev.info{background:var(--info)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.filters input,.filters select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+pre{background:var(--code);padding:8px;border-radius:6px;overflow-x:auto;white-space:pre-wrap;font-size:12px}
+.muted{color:var(--muted)}.basis{font-size:11px;font-weight:700;color:var(--accent)}.small{font-size:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px}
+#detail{border-left:4px solid var(--accent)}
+</style>
+</head>
+<body>
+<header><h1>Codebase Intelligence Auditor &mdash; Interactive Dashboard</h1>
+<div class="id">Analysis {{ run_id }} &middot; Archive {{ archive_filename }} &middot; SHA-256 {{ archive_sha256 }} &middot; generated {{ generated_at }}</div></header>
+<div class="banner {{ 'ok' if complete else 'bad' }}" id="banner">{{ banner }}</div>
+<nav id="tabs"></nav>
+<main>
+<section id="tab-overview"></section>
+<section id="tab-projects"></section>
+<section id="tab-findings"></section>
+<section id="tab-quality"></section>
+<section id="tab-coverage"></section>
+<section id="tab-duplicates"></section>
+<section id="tab-d365"></section>
+<section id="tab-about"></section>
+</main>
+<script type="application/json" id="cia-data">{{ data_json|safe }}</script>
+<script>
+(function(){
+"use strict";
+var D = JSON.parse(document.getElementById("cia-data").textContent);
+var SEV = ["critical","high","medium","low","info"];
+var SEVL = {critical:"Critical",high:"High",medium:"Medium",low:"Low",info:"Informational"};
+function el(tag, attrs, children){var e=document.createElement(tag);if(attrs){for(var k in attrs){if(k==="text"){e.textContent=attrs[k];}else if(k==="cls"){e.className=attrs[k];}else if(k.indexOf("on")===0){e.addEventListener(k.slice(2),attrs[k]);}else{e.setAttribute(k,attrs[k]);}}}
+ (children||[]).forEach(function(c){if(c===null||c===undefined)return;e.appendChild(typeof c==="string"?document.createTextNode(c):c);});return e;}
+function fmt(n){if(n===null||n===undefined||n==="")return "-";if(typeof n==="number")return n.toLocaleString();return String(n);}
+function ref(p,l){if(!p)return "";return l?p+":"+l:p;}
+function sevBadge(s){return el("span",{cls:"sev "+(s||"info"),text:SEVL[s]||s||"-"});}
+function table(headers, rows, onclick){var t=el("table");var tr=el("tr");headers.forEach(function(h){tr.appendChild(el("th",{text:h}));});var th=el("thead",null,[tr]);t.appendChild(th);
+ var tb=el("tbody");rows.forEach(function(r,i){var row=el("tr",onclick?{cls:"click"}:null);r.forEach(function(c){var td=el("td");if(c instanceof Node){td.appendChild(c);}else{td.textContent=fmt(c);}row.appendChild(td);});
+ if(onclick){row.addEventListener("click",function(){onclick(i);});}tb.appendChild(row);});t.appendChild(tb);return t;}
+function card(k,v){return el("div",{cls:"card"},[el("div",{cls:"v",text:fmt(v)}),el("div",{cls:"k",text:k})]);}
+function svgBars(title, labels, values, colors){var W=560,bh=18,gap=6,left=150,H=labels.length*(bh+gap)+30;var NS="http://www.w3.org/2000/svg";
+ var s=document.createElementNS(NS,"svg");s.setAttribute("viewBox","0 0 "+W+" "+H);s.setAttribute("width","100%");s.setAttribute("role","img");
+ var t=document.createElementNS(NS,"text");t.setAttribute("x",0);t.setAttribute("y",14);t.setAttribute("font-weight","700");t.setAttribute("font-size","13");t.setAttribute("fill","currentColor");t.textContent=title;s.appendChild(t);
+ var max=Math.max.apply(null,values.concat([1]));labels.forEach(function(l,i){var y=24+i*(bh+gap);var w=Math.max(1,(W-left-60)*values[i]/max);
+  var lt=document.createElementNS(NS,"text");lt.setAttribute("x",left-6);lt.setAttribute("y",y+13);lt.setAttribute("text-anchor","end");lt.setAttribute("font-size","11");lt.setAttribute("fill","currentColor");lt.textContent=String(l).slice(0,22);s.appendChild(lt);
+  var r=document.createElementNS(NS,"rect");r.setAttribute("x",left);r.setAttribute("y",y);r.setAttribute("width",w);r.setAttribute("height",bh);r.setAttribute("rx",3);r.setAttribute("fill",colors?colors[i]:"#2f6fb3");s.appendChild(r);
+  var vt=document.createElementNS(NS,"text");vt.setAttribute("x",left+w+4);vt.setAttribute("y",y+13);vt.setAttribute("font-size","11");vt.setAttribute("fill","currentColor");vt.textContent=fmt(values[i]);s.appendChild(vt);});
+ if(!labels.length){var e=document.createElementNS(NS,"text");e.setAttribute("x",0);e.setAttribute("y",34);e.setAttribute("font-size","12");e.setAttribute("fill","currentColor");e.textContent="No data";s.appendChild(e);}
+ return s;}
+var TABS=[["overview","Portfolio overview"],["projects","Projects"],["findings","Security findings"],["quality","Quality"],["coverage","Coverage"],["duplicates","Cross-project"]];
+if(D.d365){TABS.push(["d365","Dynamics 365 F&O"]);}TABS.push(["about","Limitations & configuration"]);
+var nav=document.getElementById("tabs");
+function show(id){TABS.forEach(function(t){document.getElementById("tab-"+t[0]).classList.toggle("active",t[0]===id);});Array.prototype.forEach.call(nav.children,function(b){b.classList.toggle("active",b.dataset.tab===id);});}
+TABS.forEach(function(t){var b=el("button",{text:t[1],onclick:function(){show(t[0]);}});b.dataset.tab=t[0];nav.appendChild(b);});
+
+/* ---------- overview */
+(function(){var s=document.getElementById("tab-overview");var c=D.coverage;var sec=D.security;
+ s.appendChild(el("div",{cls:"cards"},[card("Projects",D.projects.length),card("Files discovered",c.files_discovered),card("Inventory coverage %",c.inventory_coverage_pct),
+  card("Eligible files",c.eligible_files),card("Content coverage %",c.content_analysis_coverage_pct),card("Security findings",sec.total),card("Critical",sec.by_severity.critical||0),
+  card("High",sec.by_severity.high||0),card("Quality findings",D.quality.total),card("Dependencies",D.dependencies.total),card("Duplicate file groups",D.duplicates.exact_groups)]));
+ var g=el("div",{cls:"grid2"});var langs=D.languages.slice(0,12);
+ g.appendChild(el("div",{cls:"panel"},[svgBars("Code lines by language",langs.map(function(l){return l.language;}),langs.map(function(l){return l.code_lines||l.lines;}))]));
+ g.appendChild(el("div",{cls:"panel"},[svgBars("Security findings by severity",SEV.map(function(x){return SEVL[x];}),SEV.map(function(x){return sec.by_severity[x]||0;}),["#8b0000","#d9480f","#e8a317","#2f6fb3","#7a7a7a"])]));
+ var ps=D.projects.slice().sort(function(a,b){return (b.code_lines||0)-(a.code_lines||0);}).slice(0,12);
+ g.appendChild(el("div",{cls:"panel"},[svgBars("Largest projects (code lines)",ps.map(function(p){return p.uid+" "+p.name;}),ps.map(function(p){return p.code_lines||0;}))]));
+ var ins=el("div",{cls:"panel"},[el("h2",{text:"Portfolio observations"})]);
+ D.insights.filter(function(i){return !i.project_uid;}).slice(0,30).forEach(function(i){ins.appendChild(el("p",null,[el("span",{cls:"basis",text:"["+i.basis_label+", "+i.confidence+"] "}),i.statement,el("span",{cls:"muted small",text:i.evidence_str?" (evidence: "+i.evidence_str+")":""})]));});
+ g.appendChild(ins);s.appendChild(g);
+ var recs=el("div",{cls:"panel"},[el("h2",{text:"Recommended priorities"})]);
+ recs.appendChild(table(["Priority","Scope","Category","Recommendation","Rationale"],D.recommendations.slice(0,50).map(function(r){return ["P"+r.priority,r.project_uid||"Portfolio",r.category,r.title,r.rationale];})));
+ s.appendChild(recs);})();
+
+/* ---------- projects */
+(function(){var s=document.getElementById("tab-projects");var f=el("div",{cls:"filters"});var q=el("input",{placeholder:"Search projects…",type:"search"});f.appendChild(q);
+ var kinds=Array.from(new Set(D.projects.map(function(p){return p.kind;}))).sort();var ks=el("select",null,[el("option",{value:"",text:"All kinds"})].concat(kinds.map(function(k){return el("option",{value:k,text:k});})));f.appendChild(ks);
+ s.appendChild(f);var holder=el("div",{cls:"panel"});s.appendChild(holder);var detail=el("div",{cls:"panel",id:"detail"},[el("p",{cls:"muted",text:"Select a project to see details."})]);s.appendChild(detail);
+ function render(){var t=q.value.toLowerCase();var k=ks.value;var rows=D.projects.filter(function(p){return (!k||p.kind===k)&&(!t||(p.uid+" "+p.name+" "+p.root_path+" "+(p.primary_language||"")).toLowerCase().indexOf(t)>=0);});
+  holder.innerHTML="";holder.appendChild(table(["ID","Name","Kind","Primary language","Files","Code lines","Critical","High","Quality","Root"],rows.map(function(p){return [p.uid,p.name,p.kind,p.primary_language,p.file_count,p.code_lines,p.security_counts.critical||0,p.security_counts.high||0,p.quality_total,p.root_path||"(root)"];}),function(i){showProject(rows[i]);}));}
+ function showProject(p){detail.innerHTML="";detail.appendChild(el("h2",{text:p.uid+" — "+p.name}));
+  detail.appendChild(table(["Item","Value"],[["Kind",p.kind],["Root",p.root_path||"(root)"],["Parent",p.parent_uid||"-"],["Relationship",p.relationship_note||"-"],["Primary language",p.primary_language],["Ecosystems",(p.ecosystems||[]).join(", ")],
+   ["Git repository",p.is_git_repo?"yes":"no"],["Last activity",p.last_activity||"-"],["Files / source / tests",p.file_count+" / "+p.source_file_count+" / "+p.test_file_count],["Code lines",p.code_lines],["Discovery confidence",p.confidence]]));
+  detail.appendChild(el("h3",{text:"Purpose"}));
+  if(p.stated_description){detail.appendChild(el("p",null,[el("span",{cls:"basis",text:"[Observed fact] "}),"“"+p.stated_description+"” ",el("span",{cls:"muted small",text:"(evidence: "+p.description_source+")"})]));}
+  else{detail.appendChild(el("p",null,[el("span",{cls:"basis",text:"[Observed fact] "}),"Evidence insufficient: no stated description found."]));}
+  detail.appendChild(el("h3",{text:"Languages"}));detail.appendChild(table(["Language","Files","Lines","Code lines"],(p.languages||[]).map(function(l){return [l.language,l.files,l.lines,l.code_lines];})));
+  var comps=Object.keys(p.components||{}).sort().map(function(k){return [k,p.components[k]];});if(comps.length){detail.appendChild(el("h3",{text:"Architecture components (static analysis)"}));detail.appendChild(table(["Kind","Count"],comps));}
+  var ins=D.insights.filter(function(i){return i.project_uid===p.uid;});if(ins.length){detail.appendChild(el("h3",{text:"Insights"}));ins.forEach(function(i){detail.appendChild(el("p",null,[el("span",{cls:"basis",text:"["+i.basis_label+", "+i.confidence+"] "}),i.statement,el("span",{cls:"muted small",text:i.evidence_str?" (evidence: "+i.evidence_str+")":""})]));});}
+  var dg=(p.diagrams||[]);dg.forEach(function(d){detail.appendChild(el("h3",{text:"Diagram: "+d.name}));if(d.legend){detail.appendChild(el("p",{cls:"muted small",text:d.legend}));}detail.appendChild(el("pre",{text:d.mermaid}));});
+  var fs=D.findings.filter(function(x){return x.project_uid===p.uid;}).slice(0,100);if(fs.length){detail.appendChild(el("h3",{text:"Security findings"}));detail.appendChild(table(["ID","Severity","Title","Evidence"],fs.map(function(x){return [x.uid,sevBadge(x.severity),x.title,ref(x.path,x.line)];})));}
+  var rs=D.recommendations.filter(function(r){return r.project_uid===p.uid;});if(rs.length){detail.appendChild(el("h3",{text:"Recommendations"}));rs.forEach(function(r){detail.appendChild(el("p",null,[el("span",{cls:"basis",text:"[Recommendation P"+r.priority+"] "}),r.title+" — "+r.rationale]));});}
+  detail.scrollIntoView({behavior:"smooth"});}
+ q.addEventListener("input",render);ks.addEventListener("change",render);render();})();
+
+/* ---------- findings */
+(function(){var s=document.getElementById("tab-findings");var f=el("div",{cls:"filters"});
+ var q=el("input",{placeholder:"Search title, rule, path…",type:"search"});var sv=el("select",null,[el("option",{value:"",text:"All severities"})].concat(SEV.map(function(x){return el("option",{value:x,text:SEVL[x]});})));
+ var pr=el("select",null,[el("option",{value:"",text:"All projects"})].concat(D.projects.map(function(p){return el("option",{value:p.uid,text:p.uid+" "+p.name});})));
+ var fl=el("input",{placeholder:"File path contains…",type:"search"});[q,sv,pr,fl].forEach(function(x){f.appendChild(x);});s.appendChild(f);
+ if(D.findings_note){s.appendChild(el("p",{cls:"muted small",text:D.findings_note}));}
+ var holder=el("div",{cls:"panel"});s.appendChild(holder);var ev=el("div",{cls:"panel",id:"evidence"},[el("p",{cls:"muted",text:"Select a finding to see its evidence."})]);s.appendChild(ev);
+ function render(){var t=q.value.toLowerCase(),sev=sv.value,p=pr.value,fp=fl.value.toLowerCase();
+  var rows=D.findings.filter(function(x){return (!sev||x.severity===sev)&&(!p||x.project_uid===p)&&(!fp||(x.path||"").toLowerCase().indexOf(fp)>=0)&&(!t||(x.title+" "+x.rule_id+" "+(x.path||"")+" "+x.category).toLowerCase().indexOf(t)>=0);});
+  holder.innerHTML="";holder.appendChild(el("p",{cls:"muted small",text:rows.length+" findings shown"}));
+  holder.appendChild(table(["ID","Severity","Certainty","Project","Title","Evidence","Rule","Scanner"],rows.slice(0,3000).map(function(x){return [x.uid,sevBadge(x.severity),x.verification_label,x.project_uid,x.title,ref(x.path,x.line),x.rule_id,x.scanner];}),function(i){showEv(rows[i]);}));}
+ function showEv(x){ev.innerHTML="";ev.appendChild(el("h2",{text:x.uid+" — "+x.title}));
+  ev.appendChild(table(["Item","Value"],[["Severity",SEVL[x.severity]||x.severity],["Certainty",x.verification_label],["Confidence",x.confidence],["Class / category",x.finding_class+" / "+x.category],["Evidence reference",ref(x.path,x.line)],["Rule",x.rule_id],["Scanner",x.scanner],["CWE",x.cwe||"-"],["Description",x.description||"-"],["Remediation",x.remediation||"-"]]));
+  ev.appendChild(el("h3",{text:"Evidence snippet (secrets masked)"}));ev.appendChild(el("pre",{text:x.evidence||"(no snippet recorded)"}));ev.scrollIntoView({behavior:"smooth"});}
+ [q,fl].forEach(function(x){x.addEventListener("input",render);});[sv,pr].forEach(function(x){x.addEventListener("change",render);});render();})();
+
+/* ---------- quality */
+(function(){var s=document.getElementById("tab-quality");var Q=D.quality;var cats=Object.keys(Q.by_category||{}).sort(function(a,b){return Q.by_category[b]-Q.by_category[a];});
+ s.appendChild(el("div",{cls:"panel"},[svgBars("Quality findings by category",cats,cats.map(function(c){return Q.by_category[c];}))]));
+ var f=el("div",{cls:"filters"});var q=el("input",{placeholder:"Search rule, message, path…",type:"search"});f.appendChild(q);s.appendChild(f);if(D.quality_note){s.appendChild(el("p",{cls:"muted small",text:D.quality_note}));}
+ var holder=el("div",{cls:"panel"});s.appendChild(holder);
+ function render(){var t=q.value.toLowerCase();var rows=D.quality_findings.filter(function(x){return !t||(x.rule_id+" "+x.message+" "+(x.path||"")).toLowerCase().indexOf(t)>=0;});holder.innerHTML="";
+  holder.appendChild(table(["ID","Project","Category","Severity","Message","Evidence","Basis","Tool"],rows.slice(0,3000).map(function(x){return [x.uid,x.project_uid,x.category,x.severity,x.message,ref(x.path,x.line),x.basis,x.tool];})));}
+ q.addEventListener("input",render);render();})();
+
+/* ---------- coverage */
+(function(){var s=document.getElementById("tab-coverage");var c=D.coverage;var p=el("div",{cls:"panel"},[el("h2",{text:"Coverage statistics (separate metrics)"})]);
+ p.appendChild(table(["Metric","Value"],[["Files discovered",c.files_discovered],["Files inventoried",c.files_inventoried],["Inventory coverage %",c.inventory_coverage_pct],["Total extracted files",c.total_extracted_files],
+  ["Eligible files",c.eligible_files],["Fully analysed",c.fully_analyzed],["Partially analysed",c.partially_analyzed],["Metadata only",c.metadata_only],["Excluded by policy",c.excluded],["Failed",c.failed],["Pending",c.pending],
+  ["Content analysis coverage %",c.content_analysis_coverage_pct],["Content analysis coverage incl. partial %",c.content_analysis_coverage_incl_partial_pct],
+  ["Extraction blocked / encrypted / failed / duplicate",c.extraction.blocked+" / "+c.extraction.encrypted+" / "+c.extraction.failed+" / "+c.extraction.duplicate_path],
+  ["Project discovery coverage",c.project_discovery_coverage.measurable?c.project_discovery_coverage.coverage:c.project_discovery_coverage.note]]));
+ s.appendChild(p);var cond=el("div",{cls:"panel"},[el("h2",{text:"Completeness conditions"})]);cond.appendChild(table(["Condition","Satisfied","Detail"],(c.conditions||[]).map(function(x){return [x.condition,x.satisfied?"yes":"NO",x.detail];})));s.appendChild(cond);
+ var ex=el("div",{cls:"panel"},[el("h2",{text:"Excluded, metadata-only and failed files (by reason)"})]);ex.appendChild(table(["Status","Reason","Files"],D.exclusions.extraction.concat(D.exclusions.analysis).map(function(x){return [x.status,x.reason,x.count];})));s.appendChild(ex);
+ var evs=el("div",{cls:"panel"},[el("h2",{text:"Errors and warnings"})]);evs.appendChild(table(["Level","Phase","Message","Path"],D.events.map(function(e){return [e.level,e.phase,e.message,e.path];})));s.appendChild(evs);})();
+
+/* ---------- duplicates */
+(function(){var s=document.getElementById("tab-duplicates");var d=D.duplicates;
+ var a=el("div",{cls:"panel"},[el("h2",{text:"Similar projects"}),el("p",{cls:"muted small",text:"Jaccard similarity of content hashes, structure and dependencies. Classifications are hypotheses requiring confirmation."})]);
+ a.appendChild(table(["Project A","Project B","Combined","Content","Structure","Dependencies","Classification","Confidence"],d.similar_projects.map(function(x){return [x.a_uid+" "+x.a_name,x.b_uid+" "+x.b_name,(x.combined||0).toFixed(2),(x.content_jaccard||0).toFixed(2),(x.structure_jaccard||0).toFixed(2),(x.dependency_jaccard||0).toFixed(2),x.classification||"-",x.confidence];})));s.appendChild(a);
+ var b=el("div",{cls:"panel"},[el("h2",{text:"Identical files (SHA-256 groups)"})]);b.appendChild(table(["SHA-256","Copies","Size (bytes)","Projects","Paths"],d.exact.map(function(g){return [g.sha256.slice(0,16)+"…",g.count,g.size_bytes,g.projects,g.paths.slice(0,5).map(function(x){return x.path;}).join("; ")];})));s.appendChild(b);
+ var c=el("div",{cls:"panel"},[el("h2",{text:"Shared components & repeated implementations"})]);c.appendChild(table(["Kind","Left","Right","Similarity","Classification"],d.candidates.map(function(x){return [x.kind,x.left,x.right,x.similarity===null?"-":Number(x.similarity).toFixed(2),x.classification||"-"];})));s.appendChild(c);
+ var dep=el("div",{cls:"panel"},[el("h2",{text:"Common dependencies"})]);dep.appendChild(table(["Ecosystem","Package","Projects","Distinct versions"],D.dependencies.shared.filter(function(x){return x.projects>1;}).map(function(x){return [x.ecosystem,x.name,x.projects,x.versions];})));s.appendChild(dep);})();
+
+/* ---------- d365 */
+(function(){if(!D.d365)return;var s=document.getElementById("tab-d365");var d=D.d365;s.appendChild(el("h2",{text:d.title}));
+ (d.summary||[]).forEach(function(p){s.appendChild(el("p",{text:p}));});
+ if((d.kpis||[]).length){s.appendChild(el("div",{cls:"cards"},d.kpis.map(function(k){return card(k.label,k.value);})));}
+ (d.tables||[]).forEach(function(t){var p=el("div",{cls:"panel"},[el("h3",{text:t.title})]);p.appendChild(table(t.columns||[],(t.rows||[]).slice(0,2000)));if(t.note){p.appendChild(el("p",{cls:"muted small",text:t.note}));}s.appendChild(p);});
+ (d.limitations||[]).forEach(function(l){s.appendChild(el("p",{cls:"muted small",text:"Limitation: "+l}));});})();
+
+/* ---------- about */
+(function(){var s=document.getElementById("tab-about");var p=el("div",{cls:"panel"},[el("h2",{text:"Known limitations"})]);var ul=el("ul");D.limitations.forEach(function(l){ul.appendChild(el("li",{text:l}));});p.appendChild(ul);s.appendChild(p);
+ if(D.notes.length){var n=el("div",{cls:"panel"},[el("h2",{text:"Report notes"})]);var u2=el("ul");D.notes.forEach(function(l){u2.appendChild(el("li",{text:l}));});n.appendChild(u2);s.appendChild(n);}
+ var t=el("div",{cls:"panel"},[el("h2",{text:"Tool versions"})]);t.appendChild(table(["Tool","Version"],Object.keys(D.tool_versions).sort().map(function(k){return [k,D.tool_versions[k]];})));s.appendChild(t);
+ var c=el("div",{cls:"panel"},[el("h2",{text:"Configuration"}),el("pre",{text:JSON.stringify(D.config,null,1)})]);s.appendChild(c);})();
+show("overview");
+})();
+</script>
+</body>
+</html>

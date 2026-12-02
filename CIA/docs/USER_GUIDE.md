@@ -1,0 +1,106 @@
+# User guide
+
+## 1. Start CIA
+Double-click **`run_cia.bat`**. A console window opens (keep it open) and the browser shows the dashboard at
+<http://127.0.0.1:8000>. If port 8000 is taken by another program, the console prints the port CIA used instead
+(8001-8010). To stop: close the window, press Ctrl+C in it, or double-click **`stop_cia.bat`**
+(which also pauses running analyses so they can be resumed later).
+
+## 2. Select a ZIP archive and start an analysis (dashboard: Home)
+Download the archive from Google Drive manually first (CIA does not connect to Google Drive). Then, on the Home page:
+
+| Way | How |
+|---|---|
+| Browse... | opens the Windows file dialog on the PC running CIA; pick the `.zip` |
+| Folder browser | the built-in browser lists drives, folders and `.zip` files; click a ZIP |
+| Paste a path | e.g. `D:\Archives\software_portfolio.zip` |
+| Drag and drop | drop the ZIP onto the page; it is uploaded (copied) into `data\uploads` with a progress bar - needs free space for a second copy, so prefer the other ways for multi-GB archives |
+| Directory | an already-extracted folder can be analysed too (files are read in place) |
+
+**Workspace**: where the archive is extracted (default `data\workspaces\<RUN-ID>`). For a 5 GB archive choose a
+fast drive with at least 3x the archive size free, e.g. `E:\cia-work`.
+
+Press **Start analysis**. CIA creates a run (`RUN-YYYYMMDD-HHMMSS-xxxxxx`) and starts a background worker.
+
+Command line equivalent:
+```powershell
+.\.venv\Scripts\cia.exe analyze "D:\Archives\software_portfolio.zip" --workspace E:\cia-work
+```
+Useful options: `--workers 3`, `--no-nested`, `--skip-phase security_scan`, `--label "Q4 portfolio"`,
+`--expected-projects roots.txt` (one known project root per line, to measure project-discovery coverage),
+`--background` (start a detached worker and return).
+
+## 3. Monitor progress (dashboard: run page)
+The run page refreshes every 2 seconds and shows: each phase with status and progress bar, overall percentage,
+files processed / remaining, the current phase, error and warning counts with the latest messages, CPU and RAM
+use (system and the analysis process), and an estimated remaining time **only when it can be estimated
+defensibly** (known total, at least 5 % done and 30 s of measurements); otherwise it says why there is no estimate.
+
+CLI: `cia status <RUN-ID>` and `cia runs`.
+
+## 4. Cancel, interrupt and resume
+- **Cancel**: the Cancel button or `cia cancel <RUN-ID>`. The worker stops after the current unit of work; the run becomes `cancelled`.
+- **Interruptions** (PC restart, closed window, crash): the run is shown as `interrupted` the next time CIA starts.
+- **Resume**: the Resume button or `cia resume <RUN-ID>`. Completed phases are skipped; extraction continues with
+  entries that are not yet verified, inventory and static analysis continue with pending files; results already in
+  the database are kept.
+
+## 5. Explore the results
+| Page | Content |
+|---|---|
+| Projects | every detected project with ID, kind, primary language, technology stack, statistics, findings counts, analysis status; filters |
+| Project detail | identity, stated purpose with its source, markers, languages, architecture facts and hypotheses (basis labels), Mermaid diagrams, dependencies, findings, quality and risk indices with formulas, recommendations |
+| Findings | security and quality findings; filters by project, severity, file and free text; CSV export; click a finding to see masked evidence |
+| Evidence viewer | the source lines around a finding (secrets redacted), path and line |
+| Portfolio | project/language distribution, security summary, quality indicators, duplicate candidates, dependency overview, technology map |
+| Reports | generate, view, download reports; compare two runs |
+| D365 F&O | shown when the run contains Dynamics 365 F&O metadata: models/packages, elements, extensions, security graph, integrations, diagnostics |
+
+## 6. Reports
+Generated automatically at the end of a run into `reports\<RUN-ID>\` (also: Reports page -> Generate, or
+`cia report <RUN-ID>`):
+
+| File | Content |
+|---|---|
+| `CIA_Executive_Report_<RUN>.pdf` | executive summary, portfolio overview, inventory, technology landscape, risk, critical findings, quality, duplication, strategic observations, priorities |
+| `CIA_Technical_Report_<RUN>.docx` | per-project technical report (16 sections) + portfolio cross-project analysis + appendices |
+| `CIA_Findings_Inventory_<RUN>.xlsx` | Executive Summary, Projects, Files, Languages, Dependencies, Security Findings, Quality Findings, Duplicate Files, Similar Projects, Architecture Components, Excluded Files, Failed Analysis, Coverage Statistics |
+| `CIA_Dashboard_<RUN>.html` | self-contained offline interactive dashboard |
+| `CIA_Export_<RUN>.json` | machine-readable export |
+| `sbom\*.cdx.json` | CycloneDX SBOMs per project and for the portfolio |
+| `CIA_D365_*` | D365 F&O assessment (DOCX), inventory (XLSX), JSON - only when D365 content exists |
+| `CLAUDE_ANALYSIS_GUIDE.md` | how to review the run with Claude Code using the local AI packets |
+| `*_files.csv` | complete file inventory when it exceeds the Excel row limit |
+
+Every report shows the analysis ID, archive file name and SHA-256, timestamp, tool versions, configuration,
+coverage statistics and known limitations - and the banner **INCOMPLETE - FULL COVERAGE NOT ACHIEVED** unless
+every coverage condition is met.
+
+**Compare runs**: Reports page -> Compare, or `cia compare <RUN-A> <RUN-B>` (projects added/removed, coverage
+and language deltas, findings new/resolved, dependency changes).
+
+## 7. Resource limits
+Edit `config\cia.yaml` (see [CONFIGURATION.md](CONFIGURATION.md)): `analysis.workers` (default 2),
+`analysis.batch_size`, `analysis.max_source_file_bytes`, `limits.*` for archive safety, `tools.*` for external
+scanners (they run one at a time). Lower `workers` to 1 if the PC must stay responsive.
+
+## Optional: AI-assisted analysis
+Off by default and never automatic.
+1. Local packets are always built: `data\workspaces\<RUN>\outputs\ai\` (and the guide is copied to the reports).
+   With **Claude Code** you can review them interactively - see `CLAUDE_ANALYSIS_GUIDE.md`. Nothing is sent by CIA.
+2. To let CIA call the Anthropic API itself:
+   ```powershell
+   .\.venv\Scripts\python.exe -m pip install -r requirements-ai.txt
+   $env:ANTHROPIC_API_KEY = "<key>"     # or: ant auth login
+   ```
+   In `config\cia.yaml`: `ai: {enabled: true, provider: anthropic}`. Then, per project:
+   ```powershell
+   .\.venv\Scripts\cia.exe ai run <RUN-ID> --project P0003               # shows exactly what would be sent
+   .\.venv\Scripts\cia.exe ai run <RUN-ID> --project P0003 --confirm-send
+   ```
+   Results are stored as **AI interpretation** (never mixed with deterministic findings) and every transmission
+   is logged in `ai_audit.jsonl`. A Claude Code subscription does not provide API access for CIA.
+
+## Database maintenance
+`cia db backup` (online backup into `data\backups`), `cia db check`, `cia db restore <file>` (stop CIA first),
+`cia delete <RUN-ID>` (removes a run and its workspace; the original archive is never touched).

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="h4 mb-3">Compare analysis runs</h1>
+<form class="row g-2 mb-3" id="cmp-form">
+  <div class="col-md-5"><label class="form-label small" for="cmp-a">Baseline run (A)</label>
+    <select class="form-select" id="cmp-a">{% for r in runs %}<option value="{{ r.id }}">{{ r.id }} · {{ r.source_filename or '' }}</option>{% endfor %}</select></div>
+  <div class="col-md-5"><label class="form-label small" for="cmp-b">Newer run (B)</label>
+    <select class="form-select" id="cmp-b">{% for r in runs %}<option value="{{ r.id }}" {% if loop.first %}selected{% endif %}>{{ r.id }} · {{ r.source_filename or '' }}</option>{% endfor %}</select></div>
+  <div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary w-100" type="submit">Compare</button></div>
+</form>
+<div id="cmp-error" class="alert alert-warning d-none" role="alert"></div>
+<div id="cmp-result"></div>
+{% endblock %}

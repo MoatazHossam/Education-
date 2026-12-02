@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="h4 mb-3">Portfolio Dashboard</h1>
+<div id="pf-banner" class="alert d-none" role="status"></div>
+<div class="row g-3 mb-3" id="pf-kpis"></div>
+<div class="row g-3">
+  <div class="col-12 col-xl-6"><section class="card shadow-sm h-100" aria-labelledby="c-lang"><div class="card-body"><h2 class="h6" id="c-lang">Language distribution (code lines; total lines where code lines are not measured yet)</h2><div id="chart-lang" class="chart"></div></div></section></div>
+  <div class="col-12 col-xl-6"><section class="card shadow-sm h-100" aria-labelledby="c-kind"><div class="card-body"><h2 class="h6" id="c-kind">Project distribution by kind</h2><div id="chart-kind" class="chart"></div></div></section></div>
+  <div class="col-12 col-xl-6"><section class="card shadow-sm h-100" aria-labelledby="c-sec"><div class="card-body"><h2 class="h6" id="c-sec">Security findings by severity</h2><div id="chart-sec" class="chart"></div><p class="small text-body-secondary mb-0" id="sec-note"></p></div></section></div>
+  <div class="col-12 col-xl-6"><section class="card shadow-sm h-100" aria-labelledby="c-q"><div class="card-body"><h2 class="h6" id="c-q">Quality indicators by category</h2><div id="chart-q" class="chart"></div></div></section></div>
+  <div class="col-12 col-xl-6"><section class="card shadow-sm h-100" aria-labelledby="c-dup"><div class="card-body"><h2 class="h6" id="c-dup">Duplicate and similar-project candidates</h2><div id="dup-summary" class="small mb-2"></div><div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th scope="col">Project A</th><th scope="col">Project B</th><th scope="col" class="text-end">Similarity</th><th scope="col">Classification</th></tr></thead><tbody id="sim-rows"></tbody></table></div></div></section></div>
+  <div class="col-12 col-xl-6"><section class="card shadow-sm h-100" aria-labelledby="c-dep"><div class="card-body"><h2 class="h6" id="c-dep">Dependency overview</h2><div id="dep-summary" class="small mb-2"></div><div id="chart-dep" class="chart"></div></div></section></div>
+</div>
+{% endblock %}

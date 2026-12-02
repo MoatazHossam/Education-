@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+# runtime data (databases, extracted archives, logs, generated reports)
+data/
+logs/
+reports/*
+!reports/.gitkeep
+config/cia.yaml
+*.cia-part

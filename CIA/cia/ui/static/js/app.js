@@ -1,0 +1,654 @@
+/* CIA dashboard client. Data from the API is always inserted as text (textContent / text nodes). */
+(function () {
+  "use strict";
+
+  var TOKEN = (document.querySelector('meta[name="cia-token"]') || {}).content || "";
+  var BODY = document.body;
+  var PAGE = BODY.dataset.page;
+  var RUN = BODY.dataset.runId;
+  var UID = BODY.dataset.uid;
+
+  // ------------------------------------------------------------------ helpers
+  function el(tag, props) {
+    var e = document.createElement(tag);
+    props = props || {};
+    Object.keys(props).forEach(function (k) {
+      var v = props[k];
+      if (v === undefined || v === null) return;
+      if (k === "text") e.textContent = String(v);
+      else if (k === "cls") e.className = v;
+      else if (k === "on") Object.keys(v).forEach(function (ev) { e.addEventListener(ev, v[ev]); });
+      else e.setAttribute(k, v);
+    });
+    for (var i = 2; i < arguments.length; i++) append(e, arguments[i]);
+    return e;
+  }
+  function append(parent) {
+    for (var i = 1; i < arguments.length; i++) {
+      var child = arguments[i];
+      if (child === undefined || child === null || child === false) continue;
+      if (Array.isArray(child)) { child.forEach(function (c) { append(parent, c); }); continue; }
+      parent.appendChild(child instanceof Node ? child : document.createTextNode(String(child)));
+    }
+    return parent;
+  }
+  function clear(node) { while (node && node.firstChild) node.removeChild(node.firstChild); return node; }
+  function $(id) { return document.getElementById(id); }
+  function fmtNum(n) { return n === null || n === undefined ? "–" : Number(n).toLocaleString(); }
+  function fmtBytes(b) {
+    if (b === null || b === undefined) return "–";
+    var u = ["B", "KB", "MB", "GB", "TB"], i = 0, v = Number(b);
+    while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+    return (i ? v.toFixed(1) : v) + " " + u[i];
+  }
+  function fmtDuration(s) {
+    if (s === null || s === undefined) return "–";
+    s = Math.round(s);
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    return (h ? h + "h " : "") + (h || m ? m + "m " : "") + sec + "s";
+  }
+  function toast(msg, isError) {
+    var area = $("toast-area");
+    if (!area) return;
+    var t = el("div", { cls: "cia-toast" + (isError ? " error" : ""), role: isError ? "alert" : "status", text: msg });
+    area.appendChild(t);
+    setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, isError ? 9000 : 5000);
+  }
+  function api(method, url, body) {
+    var opts = { method: method, headers: { "Accept": "application/json" } };
+    if (method !== "GET") opts.headers["X-CIA-Token"] = TOKEN;
+    if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    return fetch(url, opts).then(function (r) {
+      return r.text().then(function (txt) {
+        var data = null;
+        try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = { detail: txt }; }
+        if (!r.ok) { var err = new Error((data && data.detail) || ("HTTP " + r.status)); err.status = r.status; throw err; }
+        return data;
+      });
+    });
+  }
+  function sevBadge(sev) { return el("span", { cls: "sev sev-" + (sev || "info"), text: sev === "info" ? "info" : (sev || "–") }); }
+  function basisBadge(basis) {
+    var labels = { observed: "Observed", static_analysis: "Static analysis", ai_interpretation: "AI interpretation", hypothesis: "Hypothesis", recommendation: "Recommendation" };
+    return el("span", { cls: "basis basis-" + (basis || "hypothesis"), text: labels[basis] || basis || "unknown" });
+  }
+  function evidenceLink(path, line) {
+    if (!path) return el("span", { cls: "text-body-secondary", text: "–" });
+    var href = "/runs/" + encodeURIComponent(RUN) + "/evidence?path=" + encodeURIComponent(path) + (line ? "&line=" + line : "");
+    return el("a", { href: href, cls: "font-monospace small text-break-all", text: path + (line ? ":" + line : "") });
+  }
+  function dlRow(dl, label, value) {
+    append(dl, el("dt", { cls: "col-5 text-body-secondary fw-normal", text: label }));
+    append(dl, el("dd", { cls: "col-7 text-break" }, value === null || value === undefined || value === "" ? "–" : value));
+  }
+  function sevSummary(counts) {
+    var order = ["critical", "high", "medium", "low", "info"];
+    var wrap = el("div", { cls: "d-flex flex-wrap gap-1" });
+    var any = false;
+    order.forEach(function (s) { if (counts && counts[s]) { any = true; append(wrap, el("span", { cls: "sev sev-" + s, title: s, text: s[0].toUpperCase() + " " + counts[s] })); } });
+    if (!any) append(wrap, el("span", { cls: "small text-body-secondary", text: "none recorded" }));
+    return wrap;
+  }
+
+  // --------------------------------------------------------------------- home
+  function initHome() {
+    var form = $("start-form"), status = $("start-status");
+    $("btn-dialog").addEventListener("click", function () {
+      var b = $("btn-dialog");
+      b.disabled = true; status.textContent = "Waiting for the file dialog…";
+      api("POST", "/api/browse/dialog").then(function (d) {
+        if (d.path) { $("source-path").value = d.path; $("upload-id").value = ""; status.textContent = ""; }
+        else status.textContent = d.error || "No file selected.";
+      }).catch(function (e) { status.textContent = e.message; }).finally(function () { b.disabled = false; });
+    });
+    // server-side folder browser
+    var current = null;
+    function browse(path) {
+      api("GET", "/api/browse" + (path ? "?path=" + encodeURIComponent(path) : "")).then(function (d) {
+        current = d;
+        $("browser-path").textContent = d.path;
+        var drives = clear($("browser-drives"));
+        (d.drives || []).forEach(function (dr) { append(drives, el("option", { value: dr, text: dr })); });
+        var list = clear($("browser-list"));
+        if (!d.entries.length) append(list, el("li", { cls: "list-group-item small text-body-secondary", text: "No folders or .zip files here." }));
+        d.entries.forEach(function (e) {
+          var btn = el("button", { type: "button", cls: "btn btn-link btn-sm p-0 text-start text-decoration-none" }, (e.type === "dir" ? "📁 " : "🗜️ ") + e.name);
+          btn.addEventListener("click", function () {
+            if (e.type === "dir") browse(e.path);
+            else { $("source-path").value = e.path; $("upload-id").value = ""; toast("Selected " + e.name); }
+          });
+          var li = el("li", { cls: "list-group-item d-flex justify-content-between align-items-center" }, btn);
+          if (e.type === "dir") {
+            var use = el("button", { type: "button", cls: "btn btn-outline-secondary btn-sm py-0", text: "Use folder", title: "Analyse this already-extracted folder" });
+            use.addEventListener("click", function () { $("source-path").value = e.path; $("upload-id").value = ""; toast("Selected folder " + e.name); });
+            append(li, use);
+          } else append(li, el("span", { cls: "small text-body-secondary", text: fmtBytes(e.size_bytes) }));
+          append(list, li);
+        });
+      }).catch(function (e) { toast(e.message, true); });
+    }
+    $("browser-panel").addEventListener("show.bs.collapse", function () { if (!current) browse(""); });
+    $("browser-up").addEventListener("click", function () { if (current && current.parent) browse(current.parent); });
+    $("browser-drives").addEventListener("change", function (ev) { browse(ev.target.value); });
+
+    // drag and drop upload (raw streaming PUT, with progress)
+    var dz = $("dropzone"), fileInput = $("file-input");
+    function upload(file) {
+      if (!file) return;
+      if (!/\.zip$/i.test(file.name)) { toast("Only .zip archives can be uploaded.", true); return; }
+      var bar = $("upload-progress"), inner = bar.querySelector(".progress-bar"), st = $("upload-status");
+      bar.classList.remove("d-none"); st.textContent = "Uploading " + file.name + " (" + fmtBytes(file.size) + ")…";
+      var xhr = new XMLHttpRequest();
+      xhr.open("PUT", "/api/uploads?filename=" + encodeURIComponent(file.name));
+      xhr.setRequestHeader("X-CIA-Token", TOKEN);
+      xhr.setRequestHeader("Content-Type", "application/zip");
+      xhr.upload.onprogress = function (ev) {
+        if (ev.lengthComputable) { var p = Math.round(100 * ev.loaded / ev.total); inner.style.width = p + "%"; bar.setAttribute("aria-valuenow", p); }
+      };
+      xhr.onload = function () {
+        var d = {}; try { d = JSON.parse(xhr.responseText); } catch (e) { d = {}; }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          $("upload-id").value = d.upload_id; $("source-path").value = "";
+          st.textContent = "Uploaded " + file.name + " – ready to start.";
+        } else { st.textContent = "Upload failed: " + (d.detail || xhr.status); }
+      };
+      xhr.onerror = function () { st.textContent = "Upload failed (connection error)."; };
+      xhr.send(file);
+    }
+    ["dragenter", "dragover"].forEach(function (n) { dz.addEventListener(n, function (ev) { ev.preventDefault(); dz.classList.add("dragover"); }); });
+    ["dragleave", "drop"].forEach(function (n) { dz.addEventListener(n, function (ev) { ev.preventDefault(); dz.classList.remove("dragover"); }); });
+    dz.addEventListener("drop", function (ev) { if (ev.dataTransfer && ev.dataTransfer.files.length) upload(ev.dataTransfer.files[0]); });
+    dz.addEventListener("click", function () { fileInput.click(); });
+    dz.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); fileInput.click(); } });
+    fileInput.addEventListener("change", function () { if (fileInput.files.length) upload(fileInput.files[0]); });
+
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var body = { workspace: $("workspace").value || null, label: $("label").value || null };
+      if ($("upload-id").value) body.upload_id = $("upload-id").value;
+      else if ($("source-path").value.trim()) body.source_path = $("source-path").value.trim();
+      else { status.textContent = "Select a ZIP archive or folder first."; $("source-path").focus(); return; }
+      $("btn-start").disabled = true; status.textContent = "Starting…";
+      api("POST", "/api/runs", body).then(function (d) { window.location.href = d.url; })
+        .catch(function (e) { status.textContent = e.message; $("btn-start").disabled = false; });
+    });
+  }
+
+  // ---------------------------------------------------------------- run page
+  function renderCoverage(cov) {
+    var dl = clear($("coverage-list"));
+    var banner = $("coverage-banner");
+    if (!cov) { dlRow(dl, "Status", "available when the run finishes"); return; }
+    banner.classList.remove("d-none", "alert-success", "alert-warning");
+    banner.classList.add(cov.complete ? "alert-success" : "alert-warning");
+    clear(banner);
+    append(banner, el("strong", { text: cov.banner }));
+    var unmet = (cov.conditions || []).filter(function (c) { return !c.satisfied; });
+    if (unmet.length) {
+      var ul = el("ul", { cls: "mb-0 mt-1 small" });
+      unmet.forEach(function (c) { append(ul, el("li", { text: c.condition + ": " + c.detail })); });
+      append(banner, ul);
+    }
+    dlRow(dl, "Files discovered", fmtNum(cov.files_discovered));
+    dlRow(dl, "Files inventoried", fmtNum(cov.files_inventoried) + " (" + (cov.inventory_coverage_pct === null ? "–" : cov.inventory_coverage_pct + "%") + ")");
+    dlRow(dl, "Extracted files", fmtNum(cov.total_extracted_files));
+    dlRow(dl, "Eligible for analysis", fmtNum(cov.eligible_files));
+    dlRow(dl, "Fully analysed", fmtNum(cov.fully_analyzed) + " (" + (cov.content_analysis_coverage_pct === null ? "–" : cov.content_analysis_coverage_pct + "%") + ")");
+    dlRow(dl, "Partially analysed", fmtNum(cov.partially_analyzed));
+    dlRow(dl, "Metadata only", fmtNum(cov.metadata_only));
+    dlRow(dl, "Excluded by policy", fmtNum(cov.excluded));
+    dlRow(dl, "Failed", fmtNum(cov.failed));
+    dlRow(dl, "Pending", fmtNum(cov.pending));
+    var pd = cov.project_discovery_coverage || {};
+    dlRow(dl, "Project discovery coverage", pd.measurable ? pd.coverage + "%" : "not measurable (no ground truth)");
+  }
+
+  function initRun() {
+    var timer = null;
+    function phaseNode(p) {
+      var li = document.querySelector('.phase-item[data-phase="' + p.phase + '"]');
+      if (!li) { li = el("li", { cls: "phase-item", "data-phase": p.phase }); $("phase-list").appendChild(li); }
+      clear(li);
+      var head = el("div", { cls: "phase-head" },
+        el("span", { cls: "phase-label", text: p.label }),
+        el("span", { cls: "badge status-badge status-" + p.status, text: p.status }));
+      var meta = [];
+      if (p.items_total !== null && p.items_total !== undefined) meta.push(fmtNum(p.items_done) + " / " + fmtNum(p.items_total));
+      else if (p.items_done) meta.push(fmtNum(p.items_done) + " done");
+      if (p.bytes_total) meta.push(fmtBytes(p.bytes_done) + " / " + fmtBytes(p.bytes_total));
+      if (p.warnings) meta.push(p.warnings + " warnings");
+      if (p.errors) meta.push(p.errors + " errors");
+      if (p.status === "running" && p.eta_seconds !== null && p.eta_seconds !== undefined) meta.push("ETA " + fmtDuration(p.eta_seconds));
+      append(head, el("span", { cls: "phase-meta ms-auto", text: meta.join(" · ") }));
+      append(li, head);
+      if (p.status === "running" || (p.percent !== null && p.status !== "pending" && p.status !== "skipped")) {
+        var pct = p.percent === null ? 0 : p.percent;
+        var bar = el("div", { cls: "progress", role: "progressbar", "aria-label": p.label + " progress", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct) },
+          el("div", { cls: "progress-bar" + (p.status === "running" ? " progress-bar-striped progress-bar-animated" : "") + (p.status === "failed" ? " bg-danger" : ""), style: "width:" + pct + "%" }));
+        append(li, bar);
+      }
+      if (p.message) append(li, el("div", { cls: "phase-meta text-break", text: p.message }));
+    }
+    function tick() {
+      api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/progress").then(function (d) {
+        $("kpi-overall").textContent = d.overall_percent + "%";
+        $("kpi-phase").textContent = d.current ? d.current.label : (d.finished ? "finished" : (d.status || "–"));
+        var eta = d.current ? (d.current.eta_seconds !== null && d.current.eta_seconds !== undefined ? "ETA " + fmtDuration(d.current.eta_seconds) : "ETA not shown: " + (d.current.eta_reason || "–")) : "ETA: –";
+        $("kpi-eta").textContent = eta;
+        $("kpi-files").textContent = d.files.processed === null ? "–" : fmtNum(d.files.processed) + " / " + (d.files.remaining === null ? "?" : fmtNum(d.files.remaining));
+        $("kpi-files-scope").textContent = d.files.scope ? "in " + d.files.scope : "no phase running";
+        $("kpi-issues").textContent = fmtNum(d.errors) + " / " + fmtNum(d.warnings);
+        var r = d.resources || {};
+        $("kpi-res").textContent = "CPU " + (r.cpu_percent === undefined ? "–" : r.cpu_percent + "%") + " · RAM " + (r.ram_used_percent === undefined ? "–" : r.ram_used_percent + "%") + (r.process_rss_bytes ? " · worker " + fmtBytes(r.process_rss_bytes) : "");
+        d.phases.forEach(phaseNode);
+        var ev = clear($("event-list"));
+        if (!d.recent_events.length) append(ev, el("li", { cls: "text-body-secondary", text: "None so far." }));
+        d.recent_events.forEach(function (e) {
+          append(ev, el("li", {}, el("span", { cls: "badge " + (e.level === "error" ? "text-bg-danger" : "text-bg-warning"), text: e.level }), " ",
+            el("span", { cls: "text-body-secondary", text: "[" + (e.phase || "-") + "] " }), e.message, e.path ? el("div", { cls: "font-monospace text-body-secondary", text: e.path }) : null));
+        });
+        var badge = $("run-status-badge");
+        if (badge) { badge.textContent = d.status; badge.className = "ms-auto badge status-badge status-" + d.status; }
+        if (d.error) { $("run-error").classList.remove("d-none"); $("run-error").textContent = d.error; } else $("run-error").classList.add("d-none");
+        $("btn-cancel").disabled = d.finished || d.cancel_requested;
+        $("btn-resume").disabled = !d.finished || d.status === "completed";
+        renderCoverage(d.coverage);
+        if (d.finished && timer) { clearInterval(timer); timer = null; }
+      }).catch(function (e) { toast("Progress update failed: " + e.message, true); });
+    }
+    $("btn-cancel").addEventListener("click", function () {
+      if (!window.confirm("Cancel this analysis? It stops after the current unit of work and can be resumed later.")) return;
+      api("POST", "/api/runs/" + encodeURIComponent(RUN) + "/cancel").then(function (d) { toast(d.message); tick(); }).catch(function (e) { toast(e.message, true); });
+    });
+    $("btn-resume").addEventListener("click", function () {
+      api("POST", "/api/runs/" + encodeURIComponent(RUN) + "/resume").then(function () {
+        toast("Analysis resumed."); if (!timer) timer = setInterval(tick, 2000); tick();
+      }).catch(function (e) { toast(e.message, true); });
+    });
+    tick();
+    timer = setInterval(tick, 2000);
+  }
+
+  // ----------------------------------------------------------- projects page
+  function initProjects() {
+    var all = null;
+    function render() {
+      var q = $("pf-q").value.trim().toLowerCase(), kind = $("pf-kind").value, lang = $("pf-lang").value;
+      var rows = all.projects.filter(function (p) {
+        if (kind && p.kind !== kind) return false;
+        if (lang && p.primary_language !== lang) return false;
+        if (q && (p.uid + " " + p.name + " " + p.root_path + " " + (p.primary_language || "")).toLowerCase().indexOf(q) === -1) return false;
+        return true;
+      });
+      $("project-count").textContent = rows.length + " of " + all.total + " projects";
+      var tb = clear($("project-rows"));
+      if (!rows.length) append(tb, el("tr", {}, el("td", { colspan: "9", cls: "text-body-secondary", text: all.total ? "No project matches the filters." : "No projects discovered (yet)." })));
+      rows.forEach(function (p) {
+        var link = el("a", { href: "/runs/" + encodeURIComponent(RUN) + "/projects/" + encodeURIComponent(p.uid), text: p.name });
+        append(tb, el("tr", {},
+          el("td", { cls: "font-monospace small", text: p.uid }),
+          el("td", {}, link, el("div", { cls: "small text-body-secondary font-monospace text-break", text: p.root_path || "(archive root)" }),
+            p.relationship_note ? el("div", { cls: "small text-body-secondary", text: p.relationship_note }) : null),
+          el("td", { cls: "small", text: p.kind }),
+          el("td", { cls: "small", text: [p.primary_language].concat(p.ecosystems || []).filter(Boolean).join(", ") || "–" }),
+          el("td", { cls: "text-end", text: fmtNum(p.file_count) }),
+          el("td", { cls: "text-end", text: fmtNum(p.code_lines || p.total_lines) }),
+          el("td", {}, sevSummary(p.security)),
+          el("td", {}, sevSummary(p.quality)),
+          el("td", { cls: "small", text: p.confidence })));
+      });
+    }
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/projects").then(function (d) {
+      all = d;
+      d.kinds.forEach(function (k) { append($("pf-kind"), el("option", { value: k, text: k })); });
+      d.languages.forEach(function (k) { append($("pf-lang"), el("option", { value: k, text: k })); });
+      render();
+    }).catch(function (e) { toast(e.message, true); });
+    ["pf-q", "pf-kind", "pf-lang"].forEach(function (id) { $(id).addEventListener("input", function () { if (all) render(); }); });
+    $("project-filters").addEventListener("submit", function (ev) { ev.preventDefault(); });
+  }
+
+  // ------------------------------------------------------------ project page
+  function renderMermaid(container, diagrams) {
+    clear(container);
+    if (!diagrams || !diagrams.length) { append(container, el("p", { cls: "small text-body-secondary mb-0", text: "No diagrams recorded for this project (architecture analysis may not have run, or evidence was insufficient)." })); return; }
+    var hasMermaid = typeof window.mermaid !== "undefined";
+    if (hasMermaid) { try { window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "neutral" }); } catch (e) { hasMermaid = false; } }
+    diagrams.forEach(function (d, i) {
+      var box = el("div", { cls: "mermaid-box mb-2" });
+      var src = el("details", {}, el("summary", { cls: "small", text: "Mermaid source" }), el("pre", { cls: "small mb-0", text: d.mermaid }));
+      append(container, el("div", { cls: "mb-3" }, el("h3", { cls: "h6", text: d.title }), d.note ? el("p", { cls: "small text-body-secondary mb-1", text: d.note }) : null, box, src));
+      if (!hasMermaid) { append(box, el("pre", { cls: "small mb-0", text: d.mermaid })); return; }
+      window.mermaid.render("cia-diagram-" + i, d.mermaid).then(function (out) {
+        // Mermaid (securityLevel strict) returns sanitised SVG; it is parsed as XML and imported, not assigned via innerHTML.
+        var doc = new DOMParser().parseFromString(out.svg, "image/svg+xml");
+        if (doc.documentElement && doc.documentElement.nodeName.toLowerCase() === "svg") box.appendChild(document.importNode(doc.documentElement, true));
+        else append(box, el("pre", { cls: "small mb-0", text: d.mermaid }));
+      }).catch(function (err) {
+        append(box, el("div", { cls: "small text-danger", text: "Diagram could not be rendered: " + (err && err.message ? err.message : err) }));
+        append(box, el("pre", { cls: "small mb-0", text: d.mermaid }));
+      });
+    });
+  }
+
+  function renderKV(container, obj) {
+    clear(container);
+    if (!obj || typeof obj !== "object" || !Object.keys(obj).length) { append(container, el("p", { cls: "text-body-secondary mb-0", text: "Not available." })); return; }
+    var dl = el("dl", { cls: "row mb-0" });
+    Object.keys(obj).forEach(function (k) {
+      var v = obj[k];
+      var shown = (v !== null && typeof v === "object") ? JSON.stringify(v) : v;
+      if (typeof shown === "string" && shown.length > 300) shown = shown.slice(0, 300) + "…";
+      dlRow(dl, k.replace(/_/g, " "), shown);
+    });
+    append(container, dl);
+  }
+
+  function initProject() {
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/projects/" + encodeURIComponent(UID)).then(function (p) {
+      $("p-title").textContent = p.uid + " · " + p.name;
+      $("p-sub").textContent = (p.root_path || "(archive root)") + " · " + p.kind + (p.relationship_note ? " · " + p.relationship_note : "");
+      var desc = clear($("p-desc"));
+      if (p.stated_description) append(desc, el("blockquote", { cls: "border-start border-3 ps-2 mb-1", text: p.stated_description }), el("div", { cls: "small text-body-secondary" }, basisBadge("observed"), " quoted from ", el("span", { cls: "font-monospace", text: p.description_source || "?" })));
+      else append(desc, el("p", { cls: "text-body-secondary mb-0", text: "No stated purpose found (no README paragraph or manifest description). CIA does not invent one; evidence is insufficient." }));
+      var f = clear($("p-facts"));
+      dlRow(f, "Manifest name / version", [p.manifest_name, p.manifest_version].filter(Boolean).join(" ") || null);
+      dlRow(f, "Ecosystems", (p.ecosystems || []).join(", "));
+      dlRow(f, "Markers", (p.markers || []).slice(0, 8).map(function (m) { return m.marker; }).join(", "));
+      dlRow(f, "Git repository", p.is_git_repo ? ((p.git && p.git.branch ? "branch " + p.git.branch : "yes") + (p.git && p.git.head_commit ? " @ " + p.git.head_commit.slice(0, 10) : "")) : "no");
+      dlRow(f, "Last recorded activity", p.last_activity ? p.last_activity + " (" + (p.last_activity_source || "") + ")" : null);
+      dlRow(f, "Parent project", p.parent_uid);
+      dlRow(f, "Child projects", (p.children || []).join(", "));
+      dlRow(f, "Discovery confidence", p.confidence);
+
+      var st = clear($("p-stats"));
+      dlRow(st, "Files", fmtNum(p.file_count));
+      dlRow(st, "Source files", fmtNum(p.source_file_count));
+      dlRow(st, "Test files", fmtNum(p.test_file_count));
+      dlRow(st, "Total lines", fmtNum(p.total_lines));
+      dlRow(st, "Code lines", fmtNum(p.code_lines));
+      dlRow(st, "Size", fmtBytes(p.total_bytes));
+
+      var lc = clear($("p-languages"));
+      window.CIACharts.bar(lc, (p.languages || []).map(function (l) { return { label: l.language, value: l.code_lines || l.lines }; }), { max: 8, title: "Languages", empty: "No language data." });
+
+      var pf = clear($("p-findings"));
+      append(pf, el("div", { cls: "small fw-semibold", text: "Security" }), sevSummary(p.security), el("div", { cls: "small fw-semibold mt-2", text: "Quality" }), sevSummary(p.quality));
+      $("p-findings-link").href = "/runs/" + encodeURIComponent(RUN) + "/findings?project=" + encodeURIComponent(p.uid);
+
+      var qbox = clear($("p-quality"));
+      append(qbox, el("div", { cls: "fw-semibold", text: "Quality summary" }));
+      var q1 = el("div"); renderKV(q1, p.quality_summary); append(qbox, q1);
+      append(qbox, el("div", { cls: "fw-semibold mt-2", text: "Risk summary" }));
+      var q2 = el("div"); renderKV(q2, p.risk_summary); append(qbox, q2);
+
+      var ins = clear($("p-insights"));
+      if (!p.insights.length) append(ins, el("li", { cls: "text-body-secondary small", text: "No insights recorded." }));
+      p.insights.forEach(function (i) {
+        var ev = el("div", { cls: "small" });
+        (i.evidence || []).slice(0, 5).forEach(function (e) {
+          if (e && typeof e === "object" && e.path) append(ev, evidenceLink(e.path, e.line), " ");
+          else if (e) append(ev, el("span", { cls: "text-body-secondary", text: String(typeof e === "object" ? JSON.stringify(e) : e) + " " }));
+        });
+        append(ins, el("li", { cls: "mb-2" }, basisBadge(i.basis), " ", el("span", { cls: "small text-body-secondary", text: i.category + " · confidence " + i.confidence }), el("div", { text: i.statement }), ev));
+      });
+
+      renderMermaid($("p-diagrams"), p.diagrams);
+
+      var cc = clear($("p-comp-counts"));
+      Object.keys(p.component_counts || {}).sort().forEach(function (k) { append(cc, el("span", { cls: "badge text-bg-light border me-1", text: k + ": " + p.component_counts[k] })); });
+      var tb = clear($("p-components"));
+      if (!p.components.length) append(tb, el("tr", {}, el("td", { colspan: "3", cls: "text-body-secondary small", text: "No endpoints, integrations, tables or entry points recorded." })));
+      p.components.forEach(function (c) {
+        append(tb, el("tr", {}, el("td", { cls: "small", text: c.kind }), el("td", { cls: "small text-break", text: c.name + (c.detail ? " – " + c.detail : "") }), el("td", {}, evidenceLink(c.path, c.line))));
+      });
+
+      var rec = clear($("p-recs"));
+      if (!p.recommendations.length) append(rec, el("li", { cls: "text-body-secondary small", text: "No recommendations recorded." }));
+      p.recommendations.forEach(function (r) {
+        append(rec, el("li", { cls: "mb-1" }, el("span", { cls: "badge text-bg-secondary me-1", text: "P" + r.priority }), el("strong", { text: r.title }), el("div", { cls: "small", text: r.rationale })));
+      });
+
+      var dep = clear($("p-deps"));
+      if (!p.dependencies.length) append(dep, el("p", { cls: "text-body-secondary mb-0", text: "No dependencies recorded." }));
+      else {
+        var t = el("table", { cls: "table table-sm mb-0" }, el("thead", {}, el("tr", {}, el("th", { scope: "col", text: "Package" }), el("th", { scope: "col", text: "Version" }), el("th", { scope: "col", text: "Pinned" }))));
+        var body = el("tbody");
+        p.dependencies.slice(0, 60).forEach(function (d) {
+          append(body, el("tr", {}, el("td", { cls: "text-break", text: d.ecosystem + ": " + d.name + (d.is_dev ? " (dev)" : "") }), el("td", { text: d.resolved_version || d.version_spec || "–" }), el("td", { text: d.is_pinned ? "yes" : "no" })));
+        });
+        append(t, body); append(dep, t);
+        if (p.dependencies.length > 60) append(dep, el("div", { cls: "text-body-secondary", text: (p.dependencies.length - 60) + " more in the XLSX/JSON reports." }));
+      }
+    }).catch(function (e) { toast(e.message, true); $("p-title").textContent = "Project not found"; });
+  }
+
+  // ------------------------------------------------------------ findings page
+  function initFindings() {
+    var state = { type: "security", page: 1, pageSize: 50 };
+    var params = new URLSearchParams(window.location.search);
+    if (params.get("project")) $("ff-project").value = params.get("project");
+    if (params.get("severity")) $("ff-sev").value = params.get("severity");
+    if (params.get("type") === "quality") state.type = "quality";
+    function query() {
+      var p = new URLSearchParams({ type: state.type });
+      if ($("ff-q").value.trim()) p.set("q", $("ff-q").value.trim());
+      if ($("ff-project").value.trim()) p.set("project", $("ff-project").value.trim());
+      if ($("ff-file").value.trim()) p.set("file", $("ff-file").value.trim());
+      if ($("ff-sev").value) p.set("severity", $("ff-sev").value);
+      return p;
+    }
+    function head() {
+      var tr = el("tr");
+      var cols = state.type === "security"
+        ? ["ID", "Severity", "Finding", "Verification / confidence", "Location", "Project", "Scanner"]
+        : ["ID", "Severity", "Finding", "Basis / metric", "Location", "Project", "Tool"];
+      cols.forEach(function (c) { append(tr, el("th", { scope: "col", text: c })); });
+      append(clear($("finding-head")), tr);
+    }
+    function load() {
+      head();
+      var p = query(); p.set("page", state.page); p.set("page_size", state.pageSize);
+      $("btn-export").href = "/api/runs/" + encodeURIComponent(RUN) + "/findings.csv?" + query().toString();
+      api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/findings?" + p.toString()).then(function (d) {
+        var sum = clear($("sev-summary"));
+        ["critical", "high", "medium", "low", "info"].forEach(function (s) { append(sum, el("span", { cls: "sev sev-" + s, text: s + ": " + fmtNum((d.severity_counts || {})[s] || 0) })); });
+        var tb = clear($("finding-rows"));
+        if (!d.items.length) append(tb, el("tr", {}, el("td", { colspan: "7", cls: "text-body-secondary", text: "No findings match. (No findings does not prove the absence of issues.)" })));
+        d.items.forEach(function (f) {
+          var main = el("td", {}, el("div", { cls: "fw-semibold text-break", text: f.title }), el("div", { cls: "small text-body-secondary font-monospace", text: f.rule_id + (f.cwe ? " · " + f.cwe : "") }));
+          if (f.evidence) append(main, el("code", { cls: "d-block small text-break", text: f.evidence }));
+          if (f.remediation) append(main, el("div", { cls: "small", text: "Remediation: " + f.remediation }));
+          var col4 = state.type === "security"
+            ? el("td", { cls: "small", text: (f.verification_status || "").replace(/_/g, " ") + " · " + f.confidence })
+            : el("td", { cls: "small", text: f.basis + (f.metric_name ? " · " + f.metric_name + "=" + f.metric_value + (f.threshold !== null && f.threshold !== undefined ? " (limit " + f.threshold + ")" : "") : "") });
+          append(tb, el("tr", {}, el("td", { cls: "font-monospace small", text: f.uid || "–" }), el("td", {}, sevBadge(f.severity)), main, col4,
+            el("td", {}, evidenceLink(f.path, f.line)), el("td", { cls: "small", text: f.project_uid || "–" }), el("td", { cls: "small", text: f.scanner || f.tool || "–" })));
+        });
+        var pages = Math.max(1, Math.ceil(d.total / d.page_size));
+        $("pg-info").textContent = "Page " + d.page + " of " + pages + " · " + fmtNum(d.total) + " findings";
+        $("pg-prev").disabled = d.page <= 1; $("pg-next").disabled = d.page >= pages;
+      }).catch(function (e) { toast(e.message, true); });
+    }
+    function setType(t) {
+      state.type = t; state.page = 1;
+      ["security", "quality"].forEach(function (x) { var b = $("tab-" + x); b.classList.toggle("active", x === t); b.setAttribute("aria-selected", x === t ? "true" : "false"); });
+      load();
+    }
+    $("tab-security").addEventListener("click", function () { setType("security"); });
+    $("tab-quality").addEventListener("click", function () { setType("quality"); });
+    var deb = null;
+    ["ff-q", "ff-project", "ff-file", "ff-sev"].forEach(function (id) {
+      $(id).addEventListener("input", function () { clearTimeout(deb); deb = setTimeout(function () { state.page = 1; load(); }, 300); });
+    });
+    $("finding-filters").addEventListener("submit", function (ev) { ev.preventDefault(); state.page = 1; load(); });
+    $("pg-prev").addEventListener("click", function () { if (state.page > 1) { state.page--; load(); } });
+    $("pg-next").addEventListener("click", function () { state.page++; load(); });
+    setType(state.type);
+  }
+
+  // ----------------------------------------------------------- portfolio page
+  function kpi(label, value, note) {
+    return el("div", { cls: "col-6 col-md-4 col-xl-2" }, el("div", { cls: "card kpi h-100" }, el("div", { cls: "card-body" },
+      el("div", { cls: "kpi-label", text: label }), el("div", { cls: "kpi-value", text: value }), note ? el("div", { cls: "small text-body-secondary", text: note }) : null)));
+  }
+  function initPortfolio() {
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/portfolio").then(function (d) {
+      var cov = d.coverage;
+      if (cov) {
+        var b = $("pf-banner"); b.classList.remove("d-none"); b.classList.add(cov.complete ? "alert-success" : "alert-warning"); b.textContent = cov.banner;
+      }
+      var k = clear($("pf-kpis"));
+      append(k, kpi("Projects", fmtNum(d.project_count)));
+      append(k, kpi("Files", fmtNum(d.files_total)));
+      append(k, kpi("Languages", fmtNum(d.languages.length)));
+      append(k, kpi("Security findings", fmtNum(d.security.total), (d.security.by_severity.critical || 0) + " critical"));
+      append(k, kpi("Quality findings", fmtNum(d.quality.total)));
+      append(k, kpi("Content coverage", cov && cov.content_analysis_coverage_pct !== null ? cov.content_analysis_coverage_pct + "%" : "–", "fully analysed / eligible"));
+      window.CIACharts.bar($("chart-lang"), d.languages.map(function (l) { return { label: l.language, value: l.code_lines || l.lines }; }), { max: 12, title: "Languages by code lines" });
+      window.CIACharts.bar($("chart-kind"), Object.keys(d.project_kinds).map(function (x) { return { label: x, value: d.project_kinds[x] }; }), { title: "Projects by kind" });
+      window.CIACharts.bar($("chart-sec"), ["critical", "high", "medium", "low", "info"].map(function (s) { return { label: s, value: d.security.by_severity[s] || 0, color: window.CIACharts.SEVERITY_COLORS[s] }; }), { title: "Security findings by severity", empty: "No security findings recorded." });
+      $("sec-note").textContent = d.security.note;
+      window.CIACharts.bar($("chart-q"), Object.keys(d.quality.by_category).map(function (x) { return { label: x, value: d.quality.by_category[x] }; }).sort(function (a, b) { return b.value - a.value; }), { max: 10, title: "Quality findings by category", empty: "No quality findings recorded." });
+      var ds = clear($("dup-summary"));
+      var dk = Object.keys(d.duplicates || {});
+      append(ds, dk.length ? dk.map(function (x) { return x + ": " + fmtNum(d.duplicates[x]); }).join(" · ") : "No duplicate candidates recorded.");
+      var sr = clear($("sim-rows"));
+      if (!d.similar_projects.length) append(sr, el("tr", {}, el("td", { colspan: "4", cls: "text-body-secondary small", text: "No similar-project pairs recorded." })));
+      d.similar_projects.forEach(function (s) {
+        append(sr, el("tr", {}, el("td", { cls: "small", text: s.a + " " + (s.a_name || "") }), el("td", { cls: "small", text: s.b + " " + (s.b_name || "") }),
+          el("td", { cls: "text-end", text: s.combined }), el("td", { cls: "small", text: (s.classification || "–") + " (" + s.confidence + ")" })));
+      });
+      var dsum = clear($("dep-summary"));
+      append(dsum, Object.keys(d.dependencies.by_ecosystem).map(function (e) { return e + ": " + fmtNum(d.dependencies.by_ecosystem[e]); }).join(" · ") || "No dependencies recorded.",
+        el("div", { text: "Direct dependencies without a pinned version: " + fmtNum(d.dependencies.direct_unpinned) }));
+      window.CIACharts.bar($("chart-dep"), d.dependencies.most_shared.map(function (x) { return { label: x.name, value: x.projects }; }), { max: 12, title: "Most shared dependencies (projects using them)", unit: "projects", empty: "" });
+    }).catch(function (e) { toast(e.message, true); });
+  }
+
+  // ------------------------------------------------------------- reports page
+  function initReports() {
+    var poll = null;
+    function load() {
+      api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/reports").then(function (d) {
+        var tb = clear($("report-rows"));
+        if (!d.reports.length) append(tb, el("tr", {}, el("td", { colspan: "6", cls: "text-body-secondary", text: "No reports generated yet." })));
+        d.reports.forEach(function (r) {
+          var actions = el("td", { cls: "text-nowrap" }, el("a", { cls: "btn btn-sm btn-outline-primary py-0", href: r.download_url, text: "Download" }));
+          if (r.kind === "pdf" || r.kind === "html") append(actions, " ", el("a", { cls: "btn btn-sm btn-outline-secondary py-0", href: r.download_url + "?inline=1", target: "_blank", rel: "noopener", text: "View" }));
+          append(tb, el("tr", {}, el("td", { cls: "small", text: r.kind }), el("td", { cls: "small text-break", text: r.filename + (r.status !== "ok" ? " (" + r.status + ")" : "") }),
+            el("td", { cls: "text-end small", text: fmtBytes(r.size_bytes) }), el("td", { cls: "small", text: r.coverage_complete ? "complete" : "INCOMPLETE" }),
+            el("td", { cls: "small", text: (r.created_at || "").slice(0, 16) }), actions));
+        });
+        var job = d.job || {};
+        $("gen-status").textContent = job.state === "running" ? "Generating…" : job.state === "failed" ? "Last generation failed (see " + (job.log || "the log") + ")." : job.state === "completed" ? "Last generation completed." : "";
+        $("btn-generate").disabled = job.state === "running";
+        if (job.state !== "running" && poll) { clearInterval(poll); poll = null; }
+      }).catch(function (e) { toast(e.message, true); });
+    }
+    $("btn-generate").addEventListener("click", function () {
+      var fmts = Array.prototype.slice.call(document.querySelectorAll("#fmt-boxes input:checked")).map(function (i) { return i.value; });
+      if (!fmts.length) { toast("Choose at least one format.", true); return; }
+      api("POST", "/api/runs/" + encodeURIComponent(RUN) + "/reports", { formats: fmts }).then(function () {
+        toast("Report generation started."); if (!poll) poll = setInterval(load, 3000); load();
+      }).catch(function (e) { toast(e.message, true); });
+    });
+    var other = $("cmp-other");
+    function updCmp() { $("btn-compare").href = "/compare?a=" + encodeURIComponent(other.value || "") + "&b=" + encodeURIComponent(RUN); }
+    if (other) { other.addEventListener("change", updCmp); updCmp(); }
+    load();
+  }
+
+  // ---------------------------------------------------------------- d365 page
+  function initD365() {
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/d365").then(function (d) {
+      if (!d.available) { var e = $("d365-empty"); e.classList.remove("d-none"); e.textContent = d.reason; return; }
+      var s = d.section || {};
+      $("d365-content").classList.remove("d-none");
+      var sum = clear($("d365-summary"));
+      append(sum, el("h2", { cls: "h5", text: s.title || "Dynamics 365 F&O" }));
+      (s.summary || []).forEach(function (p) { append(sum, el("p", { text: p })); });
+      var k = clear($("d365-kpis"));
+      (s.kpis || []).forEach(function (x) { append(k, kpi(x.label, typeof x.value === "number" ? fmtNum(x.value) : String(x.value))); });
+      var tables = clear($("d365-tables"));
+      (s.tables || []).forEach(function (t) {
+        var card = el("section", { cls: "card shadow-sm mb-3" });
+        var body = el("div", { cls: "card-body" }, el("h3", { cls: "h6", text: t.title }));
+        if (t.note) append(body, el("p", { cls: "small text-body-secondary", text: t.note }));
+        var table = el("table", { cls: "table table-sm mb-0" });
+        var tr = el("tr");
+        (t.columns || []).forEach(function (c) { append(tr, el("th", { scope: "col", text: c })); });
+        append(table, el("thead", {}, tr));
+        var tb = el("tbody");
+        (t.rows || []).slice(0, 500).forEach(function (r) {
+          var row = el("tr");
+          (r || []).forEach(function (c) { append(row, el("td", { cls: "small text-break", text: c === null || c === undefined ? "" : (typeof c === "object" ? JSON.stringify(c) : String(c)) })); });
+          append(tb, row);
+        });
+        append(table, tb);
+        append(body, el("div", { cls: "table-responsive" }, table));
+        if ((t.rows || []).length > 500) append(body, el("div", { cls: "small text-body-secondary", text: "Showing 500 of " + t.rows.length + " rows; see the D365 reports for all." }));
+        append(card, body); append(tables, card);
+      });
+      var lim = clear($("d365-limitations"));
+      (s.limitations || []).forEach(function (l) { append(lim, el("li", { text: l })); });
+    }).catch(function (e) { toast(e.message, true); });
+  }
+
+  // ------------------------------------------------------------ evidence page
+  function initEvidence() {
+    var p = new URLSearchParams(window.location.search);
+    var path = p.get("path") || "", line = p.get("line");
+    $("ev-path").textContent = path + (line ? ":" + line : "");
+    var q = new URLSearchParams({ path: path }); if (line) q.set("line", line);
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/evidence?" + q.toString()).then(function (d) {
+      var pre = clear($("ev-code"));
+      d.lines.forEach(function (l) {
+        append(pre, el("div", { cls: "ln" + (l.highlight ? " hl" : "") + (l.masked ? " masked" : "") }, el("span", { cls: "n", text: l.n }), el("span", { cls: "t", text: l.text })));
+      });
+      if (d.truncated) append(pre, el("div", { cls: "ln" }, el("span", { cls: "n", text: "…" }), el("span", { cls: "t", text: "file truncated for display" })));
+      var hl = pre.querySelector(".hl"); if (hl) hl.scrollIntoView({ block: "center" });
+    }).catch(function (e) { var x = $("ev-error"); x.classList.remove("d-none"); x.textContent = e.message; });
+  }
+
+  // ------------------------------------------------------------- compare page
+  function renderCompare(container, data) {
+    clear(container);
+    function section(title, value) {
+      var card = el("section", { cls: "card shadow-sm mb-3" }, el("div", { cls: "card-body" }, el("h2", { cls: "h6", text: title })));
+      var body = card.firstChild;
+      if (Array.isArray(value)) {
+        if (!value.length) append(body, el("p", { cls: "small text-body-secondary mb-0", text: "None." }));
+        var ul = el("ul", { cls: "small mb-0" });
+        value.slice(0, 300).forEach(function (v) { append(ul, el("li", { cls: "text-break", text: typeof v === "object" ? JSON.stringify(v) : String(v) })); });
+        append(body, ul);
+      } else if (value && typeof value === "object") {
+        var dl = el("dl", { cls: "row small mb-0" });
+        Object.keys(value).forEach(function (k) { var v = value[k]; dlRow(dl, k.replace(/_/g, " "), v !== null && typeof v === "object" ? JSON.stringify(v) : v); });
+        append(body, dl);
+      } else append(body, el("p", { cls: "small mb-0", text: String(value) }));
+      return card;
+    }
+    var cmp = data.comparison || {};
+    Object.keys(cmp).forEach(function (k) { append(container, section(k.replace(/_/g, " "), cmp[k])); });
+  }
+  function initCompare() {
+    var p = new URLSearchParams(window.location.search);
+    if (p.get("a")) $("cmp-a").value = p.get("a");
+    if (p.get("b")) $("cmp-b").value = p.get("b");
+    function run() {
+      var a = $("cmp-a").value, b = $("cmp-b").value, err = $("cmp-error");
+      err.classList.add("d-none");
+      if (!a || !b) return;
+      if (a === b) { err.classList.remove("d-none"); err.textContent = "Choose two different runs."; return; }
+      api("GET", "/api/compare?a=" + encodeURIComponent(a) + "&b=" + encodeURIComponent(b)).then(function (d) { renderCompare($("cmp-result"), d); })
+        .catch(function (e) { err.classList.remove("d-none"); err.textContent = e.message; });
+    }
+    $("cmp-form").addEventListener("submit", function (ev) { ev.preventDefault(); run(); });
+    if (p.get("a") && p.get("b")) run();
+  }
+
+  var INIT = { home: initHome, run: initRun, projects: initProjects, project: initProject, findings: initFindings, portfolio: initPortfolio,
+    reports: initReports, d365: initD365, evidence: initEvidence, compare: initCompare };
+  if (INIT[PAGE]) INIT[PAGE]();
+})();

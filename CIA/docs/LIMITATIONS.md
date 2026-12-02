@@ -1,0 +1,66 @@
+# Known limitations
+
+CIA reports its own limitations in every report (standing limitations plus run-specific ones such as missing
+tools or partially analysed files). This page lists the standing ones.
+
+## Verification status of this release
+- **Not run on Windows.** CIA was developed and tested on Linux (Python 3.11 and 3.13) with the Windows start
+  method for worker processes (`spawn`) and Windows path rules unit-tested. The batch files (`install.bat`,
+  `run_cia.bat`, `stop_cia.bat`, `test_cia.bat`, `analyze_zip.bat`) were written for Windows but could not be
+  executed in the development environment. Treat the first Windows run as an acceptance step.
+- **No 5 GB production archive was analysed.** The largest test was a synthetic 1.4 GB archive with about 61,000
+  entries (see [ACCEPTANCE_TEST_REPORT.md](ACCEPTANCE_TEST_REPORT.md) for measured times and memory).
+- External scanners Semgrep, Gitleaks, Trivy and Syft were not installed in the development environment; their
+  integrations are tested with recorded/synthetic tool output, not with live tool runs.
+- The Microsoft D365 F&O compiler (`xppc.exe`) integration is detection-only in testing; no Microsoft toolchain was available.
+
+## Analysis depth
+- **Parser-based** analysis exists for Python (`ast`) and for structured formats (JSON, YAML, XML, TOML, INI,
+  MSBuild). JavaScript/TypeScript, C#, Java/Kotlin/Scala/Groovy, PHP, C/C++, SQL, shell/PowerShell, HTML/CSS
+  and X++ use comment/string-aware **pattern** analysis with brace matching. Pattern analysis can miss constructs
+  (macros, unusual formatting, generated code) and does not resolve types, overloads or call targets.
+- Complexity for non-Python languages is a **keyword-count estimate**, labelled as such.
+- No data-flow / taint analysis: injection findings are patterns ("user input may reach a query"), not proofs.
+- Import resolution is static and convention-based (Python packages, relative JS imports, Java/PHP paths, C#
+  namespaces); dynamic imports, path aliases, dependency injection and reflection are not resolved.
+- Projects are never built or executed, so runtime behaviour, configuration-dependent paths and generated code
+  are invisible. "Main execution paths" are static import paths from entry points, not runtime traces.
+- Purpose/business functionality is only *quoted* from READMEs and manifests; CIA does not infer it. With the
+  optional AI layer, interpretations are stored separately and labelled "AI interpretation".
+- `.m` files are treated as Objective-C (not MATLAB), `.inc` as PHP, `.cls`/`.frm`/`.bas` as Visual Basic.
+- Encoding detection for non-UTF-8 legacy files is heuristic (charset-normalizer).
+
+## Security
+- Secret detection is pattern/entropy based and not exhaustive; obfuscated or split secrets are missed. Findings
+  in test directories have lower confidence. Absence of findings does not mean the code is secure.
+- The embedded advisory list is a small curated reference (curation date in the report), **not** a
+  vulnerability database. Use Trivy (with an up-to-date database) or another SCA tool for completeness; CIA only
+  reports a vulnerability-database date when the tool provides it.
+- Licence information is only available when the archive contains it (e.g. `composer.lock`, vendored package
+  manifests); CIA does not look licences up online.
+- "Outdated" dependencies are heuristic (internal version drift between projects, a dated end-of-life list); no
+  registry is queried.
+
+## D365 Finance & Operations
+- X++ analysis is a tokenizer plus structural pattern analysis of X++ embedded in AOT XML. It is not compiler-level
+  semantic analysis and does not replace the Microsoft X++ compiler or Best Practice checks.
+- Overlayering is reported only with metadata evidence; otherwise "insufficient evidence".
+- Performance items are static risk indicators or runtime-verification requirements, never runtime facts.
+- Segregation-of-duties results are candidates; a complete SoD assessment needs business rules and user-role
+  assignments, which are not part of a source archive.
+- Microsoft compiler/BP diagnostics appear only when the tooling is installed, configured and explicitly authorised.
+
+## Cross-project intelligence
+- Near-duplicate detection uses 32-bin MinHash signatures: similarity values are estimates (resolution ~0.03);
+  very small files (< 30 token shingles) are not compared; extremely common boilerplate buckets are skipped (logged).
+- Similarity classifications ("likely versions", "embedded copy") are hypotheses based on content/structure
+  overlap; name similarity is supporting evidence only.
+- Inactivity is inferred from Git reflog timestamps or archive file timestamps, which can be reset by copying/zipping.
+
+## Scale and platform
+- Python's `zipfile` keeps the central directory in memory (~0.5 KB per entry): about 1 GB for 2 million entries.
+- SQLite is single-writer: one analysis at a time per database is the supported mode (runs are queued by the user).
+- Excel sheets are capped at `reports.max_excel_rows` (1,000,000); the full inventory is also exported as CSV.
+- PDF fonts: Arial (Windows) or DejaVu/Liberation; Arabic text is not shaped in the PDF.
+- Mermaid diagrams are rendered in the dashboard (vendored Mermaid) but appear as Mermaid source in DOCX/HTML exports.
+- The native "Browse..." file dialog needs a desktop session (tkinter); on headless machines use the folder browser or a path.

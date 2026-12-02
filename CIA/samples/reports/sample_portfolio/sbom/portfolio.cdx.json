@@ -1,0 +1,850 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:403293b7-96fc-50d0-b128-70623d14b12c",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-02T18:01:31Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "Codebase Intelligence Auditor (CIA)",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "sample_portfolio.zip",
+      "bom-ref": "cia-portfolio:RUN-20261202-180127-74064d"
+    },
+    "properties": [
+      {
+        "name": "cia:run_id",
+        "value": "RUN-20261202-180127-74064d"
+      },
+      {
+        "name": "cia:archive_sha256",
+        "value": "d84b78e436e043fdc393b18479866afcc75108cdb099a8c85d0046d3f8d9599c"
+      },
+      {
+        "name": "cia:note",
+        "value": "Generated from declared manifests and lockfiles; not verified against installed artefacts. Components without a version were declared with a range and no lockfile resolution."
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "application",
+      "bom-ref": "cia-project:P0001",
+      "name": "admin-dashboard"
+    },
+    {
+      "type": "application",
+      "bom-ref": "cia-project:P0003",
+      "name": "inventory-api"
+    },
+    {
+      "type": "application",
+      "bom-ref": "cia-project:P0004",
+      "name": "inventory-api-v2"
+    },
+    {
+      "type": "application",
+      "bom-ref": "cia-project:P0005",
+      "name": "legacy-crm"
+    },
+    {
+      "type": "application",
+      "bom-ref": "cia-project:P0008",
+      "name": "example/php-shop"
+    },
+    {
+      "type": "application",
+      "bom-ref": "cia-project:P0009",
+      "name": "web-portal"
+    },
+    {
+      "type": "application",
+      "bom-ref": "cia-project:P0010",
+      "name": "Billing.Api"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/guzzlehttp/guzzle",
+      "name": "guzzlehttp/guzzle",
+      "purl": "pkg:composer/guzzlehttp/guzzle",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "composer"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "^7.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/php-shop/composer.json"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/monolog/monolog",
+      "name": "monolog/monolog",
+      "purl": "pkg:composer/monolog/monolog",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "composer"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "2.*"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/php-shop/composer.json"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/junit/junit@4.13.2",
+      "group": "junit",
+      "name": "junit",
+      "version": "4.13.2",
+      "purl": "pkg:maven/junit/junit@4.13.2",
+      "scope": "excluded",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "maven"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "4.13.2"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/legacy-crm/pom.xml"
+        },
+        {
+          "name": "cia:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1",
+      "group": "org.apache.logging.log4j",
+      "name": "log4j-core",
+      "version": "2.14.1",
+      "purl": "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "maven"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "2.14.1"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/legacy-crm/pom.xml"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/org.springframework.boot/spring-boot-starter-web@2.5.0",
+      "group": "org.springframework.boot",
+      "name": "spring-boot-starter-web",
+      "version": "2.5.0",
+      "purl": "pkg:maven/org.springframework.boot/spring-boot-starter-web@2.5.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "maven"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "2.5.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/legacy-crm/pom.xml"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/axios@0.21.0",
+      "name": "axios",
+      "version": "0.21.0",
+      "purl": "pkg:npm/axios@0.21.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "0.21.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/web-portal/package.json"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/express",
+      "name": "express",
+      "purl": "pkg:npm/express",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "^4.18.2"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/admin-dashboard/package.json"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/express@4.17.1",
+      "name": "express",
+      "version": "4.17.1",
+      "purl": "pkg:npm/express@4.17.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "^4.17.1"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/web-portal/package.json"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/jest@29.0.0",
+      "name": "jest",
+      "version": "29.0.0",
+      "purl": "pkg:npm/jest@29.0.0",
+      "scope": "excluded",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "^29.0.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/web-portal/package.json"
+        },
+        {
+          "name": "cia:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/jsonwebtoken@9.0.0",
+      "name": "jsonwebtoken",
+      "version": "9.0.0",
+      "purl": "pkg:npm/jsonwebtoken@9.0.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "^9.0.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/web-portal/package.json"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/lodash@4.17.15",
+      "name": "lodash",
+      "version": "4.17.15",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "4.17.15"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/web-portal/package.json"
+        },
+        {
+          "name": "cia:license_source",
+          "value": "portfolio/web-portal/node_modules/lodash/package.json (installed package manifest)"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/pg",
+      "name": "pg",
+      "purl": "pkg:npm/pg",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "^8.11.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/admin-dashboard/package.json"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.EntityFrameworkCore.SqlServer@6.0.0",
+      "name": "Microsoft.EntityFrameworkCore.SqlServer",
+      "version": "6.0.0",
+      "purl": "pkg:nuget/Microsoft.EntityFrameworkCore.SqlServer@6.0.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "nuget"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "6.0.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/billing-service/Billing.Api/Billing.Api.csproj"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Newtonsoft.Json@12.0.1",
+      "name": "Newtonsoft.Json",
+      "version": "12.0.1",
+      "purl": "pkg:nuget/Newtonsoft.Json@12.0.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "nuget"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "12.0.1"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/billing-service/Billing.Api/Billing.Api.csproj"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Serilog.AspNetCore@6.0.1",
+      "name": "Serilog.AspNetCore",
+      "version": "6.0.1",
+      "purl": "pkg:nuget/Serilog.AspNetCore@6.0.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "nuget"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "6.0.1"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/billing-service/Billing.Api/Billing.Api.csproj"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pyyaml@6.0.1",
+      "name": "PyYAML",
+      "version": "6.0.1",
+      "purl": "pkg:pypi/pyyaml@6.0.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "==6.0.1"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/inventory-api-v2/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pyyaml@5.3",
+      "name": "PyYAML",
+      "version": "5.3",
+      "purl": "pkg:pypi/pyyaml@5.3",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "==5.3"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/inventory-api/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/sqlalchemy",
+      "name": "SQLAlchemy",
+      "purl": "pkg:pypi/sqlalchemy",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": ">=2.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/inventory-api-v2/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/flask@2.3.3",
+      "name": "flask",
+      "version": "2.3.3",
+      "purl": "pkg:pypi/flask@2.3.3",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "==2.3.3"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/inventory-api-v2/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/flask@2.0.1",
+      "name": "flask",
+      "version": "2.0.1",
+      "purl": "pkg:pypi/flask@2.0.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "==2.0.1"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/inventory-api/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/psycopg2-binary",
+      "name": "psycopg2-binary",
+      "purl": "pkg:pypi/psycopg2-binary",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/inventory-api-v2/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/requests@2.31.0",
+      "name": "requests",
+      "version": "2.31.0",
+      "purl": "pkg:pypi/requests@2.31.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "==2.31.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/inventory-api-v2/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/requests@2.25.0",
+      "name": "requests",
+      "version": "2.25.0",
+      "purl": "pkg:pypi/requests@2.25.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "==2.25.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/inventory-api/requirements.txt"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "cia-portfolio:RUN-20261202-180127-74064d",
+      "dependsOn": [
+        "cia-project:P0001",
+        "cia-project:P0003",
+        "cia-project:P0004",
+        "cia-project:P0005",
+        "cia-project:P0008",
+        "cia-project:P0009",
+        "cia-project:P0010"
+      ]
+    },
+    {
+      "ref": "cia-project:P0001",
+      "dependsOn": [
+        "pkg:npm/express",
+        "pkg:npm/pg"
+      ]
+    },
+    {
+      "ref": "cia-project:P0003",
+      "dependsOn": [
+        "pkg:pypi/flask@2.0.1",
+        "pkg:pypi/psycopg2-binary",
+        "pkg:pypi/pyyaml@5.3",
+        "pkg:pypi/requests@2.25.0",
+        "pkg:pypi/sqlalchemy"
+      ]
+    },
+    {
+      "ref": "cia-project:P0004",
+      "dependsOn": [
+        "pkg:pypi/flask@2.3.3",
+        "pkg:pypi/psycopg2-binary",
+        "pkg:pypi/pyyaml@6.0.1",
+        "pkg:pypi/requests@2.31.0",
+        "pkg:pypi/sqlalchemy"
+      ]
+    },
+    {
+      "ref": "cia-project:P0005",
+      "dependsOn": [
+        "pkg:maven/junit/junit@4.13.2",
+        "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1",
+        "pkg:maven/org.springframework.boot/spring-boot-starter-web@2.5.0"
+      ]
+    },
+    {
+      "ref": "cia-project:P0008",
+      "dependsOn": [
+        "pkg:composer/guzzlehttp/guzzle",
+        "pkg:composer/monolog/monolog"
+      ]
+    },
+    {
+      "ref": "cia-project:P0009",
+      "dependsOn": [
+        "pkg:npm/axios@0.21.0",
+        "pkg:npm/express@4.17.1",
+        "pkg:npm/jest@29.0.0",
+        "pkg:npm/jsonwebtoken@9.0.0",
+        "pkg:npm/lodash@4.17.15"
+      ]
+    },
+    {
+      "ref": "cia-project:P0010",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.EntityFrameworkCore.SqlServer@6.0.0",
+        "pkg:nuget/Newtonsoft.Json@12.0.1",
+        "pkg:nuget/Serilog.AspNetCore@6.0.1"
+      ]
+    }
+  ]
+}

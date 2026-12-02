@@ -1,0 +1,139 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:a266e2d9-bc64-548e-b222-626cf70accf2",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-02T18:01:31Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "Codebase Intelligence Auditor (CIA)",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "Billing.Api",
+      "bom-ref": "cia-project:P0010"
+    },
+    "properties": [
+      {
+        "name": "cia:run_id",
+        "value": "RUN-20261202-180127-74064d"
+      },
+      {
+        "name": "cia:archive_sha256",
+        "value": "d84b78e436e043fdc393b18479866afcc75108cdb099a8c85d0046d3f8d9599c"
+      },
+      {
+        "name": "cia:note",
+        "value": "Generated from declared manifests and lockfiles; not verified against installed artefacts. Components without a version were declared with a range and no lockfile resolution."
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.EntityFrameworkCore.SqlServer@6.0.0",
+      "name": "Microsoft.EntityFrameworkCore.SqlServer",
+      "version": "6.0.0",
+      "purl": "pkg:nuget/Microsoft.EntityFrameworkCore.SqlServer@6.0.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "nuget"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "6.0.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/billing-service/Billing.Api/Billing.Api.csproj"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Newtonsoft.Json@12.0.1",
+      "name": "Newtonsoft.Json",
+      "version": "12.0.1",
+      "purl": "pkg:nuget/Newtonsoft.Json@12.0.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "nuget"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "12.0.1"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/billing-service/Billing.Api/Billing.Api.csproj"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Serilog.AspNetCore@6.0.1",
+      "name": "Serilog.AspNetCore",
+      "version": "6.0.1",
+      "purl": "pkg:nuget/Serilog.AspNetCore@6.0.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "nuget"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "6.0.1"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/billing-service/Billing.Api/Billing.Api.csproj"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "cia-project:P0010",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.EntityFrameworkCore.SqlServer@6.0.0",
+        "pkg:nuget/Newtonsoft.Json@12.0.1",
+        "pkg:nuget/Serilog.AspNetCore@6.0.1"
+      ]
+    }
+  ]
+}

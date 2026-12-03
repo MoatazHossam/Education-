@@ -1,0 +1,3 @@
+# OPTIONAL: only needed when the AI layer is explicitly enabled (ai.enabled: true, ai.provider: anthropic).
+# CIA is fully functional without it; nothing is sent externally by default.
+anthropic==2.16.0

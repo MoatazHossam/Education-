@@ -1,0 +1,111 @@
+"""Language-aware vulnerability pattern rules (synthetic fixtures, positive and negative cases)."""
+
+from __future__ import annotations
+
+import pytest
+
+from cia.analyzers.base import FileTask
+from cia.core.config import CIASettings
+from cia.core.constants import Verification
+from cia.security.rules import RULES
+from cia.security.scanner import scan_text
+
+
+def ids(rel: str, lang: str, text: str) -> list[str]:
+    t = FileTask(1, "/dev/null", rel, rel.rsplit("/", 1)[-1], lang, "source", 0, None, "utf-8", None, False)
+    return [f.rule_id for f in scan_text(text, None, t, CIASettings())]
+
+
+@pytest.mark.parametrize(
+    "rel,lang,code,expected",
+    [
+        ("a.py", "Python", 'cur.execute(f"SELECT * FROM t WHERE id={uid}")', "CIA-SEC-SQLI-PY-FSTRING"),
+        ("a.py", "Python", 'cur.execute("SELECT * FROM t WHERE id=%s" % uid)', "CIA-SEC-SQLI-PY-FORMAT"),
+        ("a.js", "JavaScript", "db.query(`SELECT * FROM t WHERE id = ${req.params.id}`)", "CIA-SEC-SQLI-JS-TEMPLATE"),
+        ("A.cs", "C#", 'var cmd = new SqlCommand("SELECT * FROM t WHERE n=\'" + name + "\'", conn);', "CIA-SEC-SQLI-CS"),
+        ("A.java", "Java", 'stmt.executeQuery("SELECT * FROM t WHERE id=" + id);', "CIA-SEC-SQLI-JAVA"),
+        ("a.php", "PHP", '$r = mysqli_query($c, "SELECT * FROM t WHERE id=" . $_GET["id"]);', "CIA-SEC-SQLI-PHP-REQUEST"),
+        ("a.py", "Python", 'os.system("ping " + host)', "CIA-SEC-CMDI-PY-SYSTEM"),
+        ("a.py", "Python", "subprocess.run(cmd, shell=True)", "CIA-SEC-CMDI-PY-SHELL"),
+        ("A.java", "Java", 'Runtime.getRuntime().exec("ls " + dir);', "CIA-SEC-CMDI-JAVA"),
+        ("A.cs", "C#", 'Process.Start("cmd.exe", "/c " + arg);', "CIA-SEC-CMDI-CS"),
+        ("a.php", "PHP", "system('ping ' . $_GET['h']);", "CIA-SEC-CMDI-PHP"),
+        ("a.js", "JavaScript", "exec(`git clone ${repo}`)", "CIA-SEC-CMDI-JS"),
+        ("a.php", "PHP", "include($_GET['page'] . '.php');", "CIA-SEC-PATH-PHP-INCLUDE"),
+        ("a.js", "JavaScript", "res.sendFile(path.join(base, req.query.f))", "CIA-SEC-PATH-JS"),
+        ("a.py", "Python", "data = pickle.loads(blob)", "CIA-SEC-DESER-PICKLE"),
+        ("a.py", "Python", "cfg = yaml.load(fh)", "CIA-SEC-DESER-YAML"),
+        ("A.cs", "C#", "var f = new BinaryFormatter();", "CIA-SEC-DESER-DOTNET"),
+        ("A.cs", "C#", "TypeNameHandling = TypeNameHandling.All,", "CIA-SEC-DESER-DOTNET"),
+        ("A.java", "Java", "ObjectInputStream in = new ObjectInputStream(sock.getInputStream());", "CIA-SEC-DESER-JAVA"),
+        ("a.php", "PHP", "$o = unserialize($_COOKIE['state']);", "CIA-SEC-DESER-PHP"),
+        ("a.py", "Python", "h = hashlib.md5(password.encode()).hexdigest()", "CIA-SEC-CRYPTO-WEAK-PWHASH"),
+        ("A.java", "Java", 'Cipher c = Cipher.getInstance("DES/ECB/PKCS5Padding");', "CIA-SEC-CRYPTO-WEAK-CIPHER"),
+        ("a.js", "JavaScript", "const token = Math.random().toString(36)", "CIA-SEC-CRYPTO-WEAK-RANDOM"),
+        ("a.py", "Python", "requests.get(url, verify=False)", "CIA-SEC-TLS-PY-VERIFY"),
+        ("a.js", "JavaScript", "https.request({ rejectUnauthorized: false })", "CIA-SEC-TLS-NODE"),
+        ("A.cs", "C#", "handler.ServerCertificateCustomValidationCallback = (m, c, ch, e) => true;", "CIA-SEC-TLS-DOTNET"),
+        ("a.php", "PHP", "curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);", "CIA-SEC-TLS-PHP-CURL"),
+        ("proj/settings.py", "Python", "DEBUG = True", "CIA-SEC-DEBUG-DJANGO"),
+        ("app.py", "Python", "app.run(host='0.0.0.0', debug=True)", "CIA-SEC-DEBUG-FLASK"),
+        ("web.config", "XML", '<customErrors mode="Off" />', "CIA-SEC-DEBUG-ASPNET-ERRORS"),
+        ("Startup.cs", "C#", "app.UseDeveloperExceptionPage();", "CIA-SEC-DEBUG-DEVEXCEPTION"),
+        ("a.py", "Python", 'jwt.decode(tok, options={"verify_signature": False})', "CIA-SEC-AUTH-JWT-NOVERIFY"),
+        ("a.js", "JavaScript", "app.use(cors({ origin: '*', credentials: true }))", "CIA-SEC-AUTH-CORS-CREDENTIALS"),
+        ("views.py", "Python", "@csrf_exempt", "CIA-SEC-AUTH-CSRF-EXEMPT"),
+        ("docker-compose.yml", "YAML", "    privileged: true", "CIA-SEC-CONTAINER-PRIVILEGED"),
+        ("docker-compose.yml", "YAML", "      - /var/run/docker.sock:/var/run/docker.sock", "CIA-SEC-CONTAINER-DOCKER-SOCK"),
+        ("docker-compose.yml", "YAML", "    network_mode: host", "CIA-SEC-CONTAINER-HOST-NAMESPACE"),
+    ],
+)
+def test_positive(rel, lang, code, expected):
+    assert expected in ids(rel, lang, code)
+
+
+@pytest.mark.parametrize(
+    "rel,lang,code,forbidden",
+    [
+        ("a.py", "Python", 'cur.execute("SELECT * FROM t WHERE id = %s", (uid,))', "CIA-SEC-SQLI-PY-FORMAT"),
+        ("a.py", "Python", "cfg = yaml.load(fh, Loader=yaml.SafeLoader)", "CIA-SEC-DESER-YAML"),
+        ("a.py", "Python", "cfg = yaml.safe_load(fh)", "CIA-SEC-DESER-YAML"),
+        ("a.py", "Python", "DEBUG = True", "CIA-SEC-DEBUG-DJANGO"),  # not a settings module
+        ("Startup.cs", "C#", "if (env.IsDevelopment()) {\n app.UseDeveloperExceptionPage();\n}", "CIA-SEC-DEBUG-DEVEXCEPTION"),
+        ("A.java", "Java", 'Cipher c = Cipher.getInstance("AES/GCM/NoPadding");', "CIA-SEC-CRYPTO-WEAK-CIPHER"),
+        ("a.js", "JavaScript", "const re = /x/; re.exec(input)", "CIA-SEC-CMDI-JS"),
+        ("a.py", "Python", 'os.system("ls -la")', "CIA-SEC-CMDI-PY-SYSTEM"),
+        ("a.py", "Python", "requests.get(url, verify=True)", "CIA-SEC-TLS-PY-VERIFY"),
+    ],
+)
+def test_negative(rel, lang, code, forbidden):
+    assert forbidden not in ids(rel, lang, code)
+
+
+def test_dockerfile_procedural_checks():
+    good = "FROM python:3.12-slim AS build\nRUN pip install x\nFROM build\nUSER app\n"
+    assert not {"CIA-SEC-DOCKER-UNPINNED-BASE", "CIA-SEC-DOCKER-NO-USER"} & set(ids("Dockerfile", "Dockerfile", good))
+    bad = "FROM ubuntu:latest\nADD https://example.org/tool.sh /tool.sh\nRUN curl -sSL https://example.org/i.sh | sh\nUSER root\n"
+    got = set(ids("Dockerfile", "Dockerfile", bad))
+    assert {"CIA-SEC-DOCKER-UNPINNED-BASE", "CIA-SEC-DOCKER-ADD-URL", "CIA-SEC-DOCKER-CURL-PIPE-SH", "CIA-SEC-DOCKER-USER-ROOT"} <= got
+    assert "CIA-SEC-DOCKER-NO-USER" in ids("Dockerfile", "Dockerfile", "FROM node\nCMD [\"node\"]\n")
+    assert "CIA-SEC-DOCKER-UNPINNED-BASE" not in ids("Dockerfile", "Dockerfile", "FROM node@sha256:" + "a" * 64 + "\nUSER node\n")
+
+
+def test_rule_metadata_complete_and_verification_values_valid():
+    allowed = {Verification.CONFIRMED, Verification.POTENTIAL, Verification.HEURISTIC}
+    seen = set()
+    for r in RULES:
+        assert r.rule_id not in seen
+        seen.add(r.rule_id)
+        assert r.verification in allowed
+        assert r.finding_class in {"secret", "vulnerability", "misconfiguration", "weakness"}
+        assert r.description and r.remediation, r.rule_id
+        if r.verification == Verification.CONFIRMED:
+            # confirmed is reserved for facts visible in the matched text itself
+            assert r.category in {"debug_exposure", "container"}, r.rule_id
+
+
+def test_findings_carry_line_and_evidence():
+    t = FileTask(1, "/dev/null", "a.py", "a.py", "Python", "source", 0, None, "utf-8", None, False)
+    f = scan_text("x = 1\ny = 2\nrequests.get(u, verify=False)\n", None, t, CIASettings())
+    v = [x for x in f if x.rule_id == "CIA-SEC-TLS-PY-VERIFY"][0]
+    assert v.line == 3 and "verify=False" in v.evidence and v.cwe == "CWE-295"

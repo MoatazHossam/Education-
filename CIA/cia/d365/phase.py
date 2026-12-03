@@ -1,0 +1,631 @@
+"""Pipeline phase ``d365``: Dynamics 365 Finance & Operations intelligence.
+
+Reads every D365 artifact of the run (Ax* metadata XML, X++ sources, descriptors, VS projects, labels),
+builds the metadata inventory and cross-reference graph, runs the CIA static rules and audits
+(dependencies, extensions/upgrade, performance indicators, security, reporting, integrations,
+business-process mapping) and records everything in the d365_* tables. Idempotent per run.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from sqlalchemy import delete, or_, select
+
+from cia.core.constants import ExtractionStatus
+from cia.database.models import FileRecord, Insight, ToolRun
+from cia.database.models_d365 import (
+    D365BusinessProcess,
+    D365Diagnostic,
+    D365Element,
+    D365Integration,
+    D365Model,
+    D365Reference,
+)
+from cia.d365 import MODULE_VERSION
+from cia.d365.metadata import (
+    LAYER_NAMES,
+    ElementInfo,
+    parse_descriptor,
+    parse_element,
+    parse_label_txt,
+    parse_rnrproj,
+    read_xml_text,
+)
+from cia.d365.rules import (
+    CODE_REF_KINDS,
+    PROCESS_INDEX,
+    STRONG_REF_KINDS,
+    DiagSink,
+    Elem,
+    classify_extensions,
+    dependency_analysis,
+    evaluate_code,
+    evaluate_extensions,
+    evaluate_metadata,
+    evaluate_overlayering,
+    evaluate_reports,
+    evaluate_security,
+    security_graph,
+)
+from cia.d365.xpp import extension_target, extract_xpo_blocks, handler_targets, parse_code, shift_unit_lines
+from cia.d365.xpp_analyzer import CODE_ELEMENT_TYPES, parse_xml_code
+from cia.inventory.filetypes import d365_folder
+
+D365_LANGS = ("X++", "D365 Metadata")
+SOURCE = "cia-d365"
+
+
+def _clear(ctx) -> None:
+    with ctx.session() as s:
+        for model in (D365BusinessProcess, D365Integration, D365Diagnostic, D365Reference, D365Element, D365Model):
+            s.execute(delete(model).where(model.run_id == ctx.run_id))
+        s.execute(delete(Insight).where(Insight.run_id == ctx.run_id, Insight.source == SOURCE))
+        s.execute(delete(ToolRun).where(ToolRun.run_id == ctx.run_id, ToolRun.tool == "d365-xppc"))
+
+
+def _files(ctx) -> list[Any]:
+    usable = [ExtractionStatus.EXTRACTED, ExtractionStatus.NOT_APPLICABLE]
+    with ctx.session() as s:
+        return s.execute(
+            select(FileRecord.id, FileRecord.rel_path, FileRecord.filename, FileRecord.extension, FileRecord.language,
+                   FileRecord.project_id, FileRecord.size_bytes)
+            .where(
+                FileRecord.run_id == ctx.run_id,
+                FileRecord.extraction_status.in_(usable),
+                FileRecord.is_vendor.is_(False),
+                or_(
+                    FileRecord.language.in_(D365_LANGS),
+                    FileRecord.extension.in_([".xpp", ".xpo", ".rnrproj"]),
+                    FileRecord.filename.like("%.label.txt"),
+                ),
+            )
+            .order_by(FileRecord.id)
+        ).all()
+
+
+def _parent(rel: str) -> str:
+    return rel.rsplit("/", 1)[0] if "/" in rel else ""
+
+
+def run_d365(ctx) -> None:
+    if not ctx.settings.d365.enabled:
+        ctx.progress(message="D365 F&O module disabled (d365.enabled: false)", force=True)
+        return
+    files = _files(ctx)
+    if not files:
+        ctx.progress(done=0, total=0, message="no Dynamics 365 F&O content in this run", force=True)
+        return
+    _clear(ctx)
+    st = ctx.settings.d365
+    std_packages = set(st.standard_packages)
+    std_publishers = set(st.standard_publishers)
+    total = len(files)
+    ctx.progress(done=0, total=total, message=f"{total} D365 F&O artifacts", force=True)
+
+    # ---------------------------------------------------------------- descriptors / layout
+    models: list[dict[str, Any]] = []
+    package_roots: dict[str, str] = {}  # rel dir of package root -> package name
+    model_by_folder: dict[tuple[str, str], dict[str, Any]] = {}
+    events: list[dict[str, Any]] = []
+    for f in files:
+        if f.filename.lower().endswith(".xml") and _parent(f.rel_path).endswith("Descriptor") and d365_folder(f.rel_path) == "Descriptor":
+            try:
+                desc = parse_descriptor(read_xml_text(ctx.abs_path(f.rel_path)))
+            except (OSError, ValueError) as exc:
+                events.append({"level": "warning", "code": "d365_descriptor", "message": f"descriptor unreadable: {exc}", "path": f.rel_path})
+                continue
+            if desc is None:
+                continue
+            pkg_root = _parent(_parent(f.rel_path))
+            pkg = desc.get("ModelModule") or (pkg_root.rsplit("/", 1)[-1] if pkg_root else "(root)")
+            package_roots[pkg_root] = pkg
+            mname = desc.get("Name") or Path(f.filename).stem
+            layer = desc.get("Layer")
+            m = {"package": pkg, "model": mname, "references": desc.get("ModuleReferences") or [], "path": f.rel_path,
+                 "project_id": f.project_id, "publisher": desc.get("Publisher"), "display_name": desc.get("DisplayName"),
+                 "layer": LAYER_NAMES.get(str(layer), layer) if layer is not None else None, "version": desc.get("Version"),
+                 "guid": desc.get("Id"), "description": desc.get("Description"), "file_id": f.id, "root": pkg_root,
+                 "customization": desc.get("Customization"), "parse_error": desc.get("parse_error")}
+            models.append(m)
+            model_by_folder[(pkg_root, mname.lower())] = m
+            model_by_folder.setdefault((pkg_root, Path(f.filename).stem.lower()), m)
+
+    def locate(rel: str) -> tuple[str | None, str | None, dict[str, Any] | None]:
+        parts = rel.split("/")
+        for k in range(len(parts) - 1, -1, -1):
+            root = "/".join(parts[:k])
+            if root in package_roots and k < len(parts) - 1:
+                folder = parts[k]
+                m = model_by_folder.get((root, folder.lower()))
+                return package_roots[root], (m["model"] if m else folder), m
+        ax_idx = next((i for i, p in enumerate(parts) if p.startswith("Ax") and i == len(parts) - 2), None)
+        if ax_idx is not None and ax_idx >= 1:
+            model_folder = parts[ax_idx - 1]
+            pkg = parts[ax_idx - 2] if ax_idx >= 2 else model_folder
+            return pkg, model_folder, None
+        return None, None, None
+
+    implied_models: dict[tuple[str, str], dict[str, Any]] = {}
+    elems: list[Elem] = []
+    label_stats: list[dict[str, Any]] = []
+    projects_vs: list[dict[str, Any]] = []
+    thresholds = {
+        "high_complexity": ctx.settings.analysis.high_complexity,
+        "very_high_complexity": ctx.settings.analysis.very_high_complexity,
+        "long_function_lines": ctx.settings.analysis.long_function_lines,
+    }
+    done = 0
+    for f in files:
+        ctx.cancel.check()
+        done += 1
+        if done % 200 == 0:
+            ctx.progress(done=done)
+        rel = f.rel_path
+        low = f.filename.lower()
+        if d365_folder(rel) == "Descriptor":
+            continue
+        path = ctx.abs_path(rel)
+        try:
+            if low.endswith(".label.txt"):
+                txt = path.read_text(encoding="utf-8-sig", errors="replace")
+                pkg, mdl, _ = locate(rel)
+                lang = low[: -len(".label.txt")].rsplit(".", 1)[-1] if low.count(".") >= 3 else None
+                label_stats.append({"path": rel, "package": pkg, "model": mdl, "language": lang, **parse_label_txt(txt), "project_id": f.project_id, "file_id": f.id})
+                continue
+            text = read_xml_text(path)
+        except (OSError, ValueError) as exc:
+            events.append({"level": "warning", "code": "d365_unreadable", "message": f"D365 artifact not parsed: {exc}", "path": rel})
+            pkg, mdl, _ = locate(rel)
+            info = ElementInfo(element_type=d365_folder(rel) or "Unknown", name=Path(f.filename).stem)
+            info.parse_error = str(exc)
+            elems.append(Elem(f.id, f.project_id, rel, pkg, mdl, None, info))
+            continue
+        if low.endswith(".rnrproj"):
+            info = parse_rnrproj(text)
+            projects_vs.append({"path": rel, "file_id": f.id, "project_id": f.project_id, **info})
+            continue
+        pkg, mdl, mrec = locate(rel)
+        if mrec is None and pkg and mdl:
+            implied_models.setdefault((pkg, mdl), {"package": pkg, "model": mdl, "references": [], "path": None,
+                                                    "project_id": f.project_id, "publisher": None, "implied": True})
+        if low.endswith(".xpp"):
+            unit = parse_code(text)
+            name = unit.classes[0].name if unit.classes else Path(f.filename).stem
+            info = ElementInfo(element_type="AxClass" if unit.classes else "XppSource", name=name)
+            elem = Elem(f.id, f.project_id, rel, pkg, mdl, None, info, [unit])
+        elif low.endswith(".xpo"):
+            etype, ename, blocks = extract_xpo_blocks(text)
+            units = []
+            for b in blocks:
+                u = parse_code(b.text, owner=ename)
+                shift_unit_lines(u, b.base_line - 1)
+                units.append(u)
+            info = ElementInfo(element_type=etype or "XpoExport", name=ename or Path(f.filename).stem)
+            info.parse_error = "AX 2012 XPO export (legacy, best-effort)"
+            elem = Elem(f.id, f.project_id, rel, pkg, mdl, None, info, units)
+        else:
+            info = parse_element(text, d365_folder(rel))
+            units = []
+            if info.element_type in CODE_ELEMENT_TYPES and "<![CDATA[" in text:
+                units, notes = parse_xml_code(text, info.element_type, info.name)
+                if notes:
+                    info.details["parse_notes"] = notes
+            elem = Elem(f.id, f.project_id, rel, pkg, mdl, None, info, units)
+        # class-level facts
+        for c in elem.classes():
+            ext = extension_target(c.attributes)
+            if ext and elem.etype == "AxClass":
+                info.is_extension = True
+                info.target_type, info.extends_target = ext[0], ext[1]
+            elif c.extends and elem.etype in ("AxClass", "XppSource") and not info.extends_target:
+                info.extends_target = c.extends
+        elems.append(elem)
+    ctx.progress(done=done, message="cross-referencing", force=True)
+
+    all_models = models + list(implied_models.values())
+    pub_lower = {p.lower() for p in std_publishers}
+    model_custom = {(m["package"], m["model"]): not ((m.get("publisher") or "").lower() in pub_lower) for m in all_models}
+    for e in elems:
+        e.custom = model_custom.get((e.package, e.model), True)
+
+    by_name: dict[tuple[str, str], list[Elem]] = defaultdict(list)
+    by_any: dict[str, list[Elem]] = defaultdict(list)
+    for e in elems:
+        if not e.info.is_extension:
+            by_name[(e.etype, e.name.lower())].append(e)
+            by_any[e.name.lower()].append(e)
+    tables = {n: es[0] for (t, n), es in by_name.items() if t == "AxTable"}
+    archive_names = set(by_any)
+
+    # ------------------------------------------------------------------ rules
+    sink = DiagSink(ctx.run_id)
+    for e in elems:
+        evaluate_metadata(e, sink)
+        evaluate_code(e, sink, tables, thresholds)
+    ext_rows = classify_extensions(elems)
+    evaluate_extensions(elems, sink, by_name, ext_rows, archive_names)
+    graph = security_graph(elems)
+    evaluate_security(elems, sink, graph)
+    report_rows = evaluate_reports(elems, sink, by_name)
+    dep = dependency_analysis(models, sink, std_packages, elems, by_name)
+    std_index = _standard_index(st, elems)
+    ovl = evaluate_overlayering(models, elems, sink, std_packages, std_publishers, std_index)
+
+    # ------------------------------------------------------------- references
+    refs = _references(ctx.run_id, elems, by_any)
+    integrations = _integrations(ctx.run_id, elems)
+    processes = _business_processes(ctx.run_id, elems, refs)
+
+    # ------------------------------------------------------------- compiler
+    from cia.d365.compiler import detect_d365_tooling, run_compiler
+
+    tooling = detect_d365_tooling(ctx.settings)
+    compiler_rows: list[dict[str, Any]] = []
+    tool_row: dict[str, Any] = {"run_id": ctx.run_id, "tool": "d365-xppc", "version": tooling.get("version")}
+    if not tooling.get("xppc"):
+        tool_row.update(status="missing", error=None, details_json=json.dumps({"note": tooling.get("note")}))
+        events.append({"level": "info", "code": "d365_compiler_missing", "message":
+                       "Microsoft X++ compiler / Best Practice tooling not available: no compiler or BP diagnostics were produced; "
+                       "CIA static findings only (no compilation was simulated)."})
+    elif not st.allow_compiler_runs:
+        tool_row.update(status="disabled", details_json=json.dumps({"note": "found but d365.allow_compiler_runs is false; not executed",
+                                                                    "xppc": tooling.get("xppc")}))
+        events.append({"level": "info", "code": "d365_compiler_disabled", "message":
+                       "X++ compiler found but not executed (d365.allow_compiler_runs: false). No compiler/BP diagnostics produced."})
+    else:
+        res = run_compiler(ctx, tooling, models)
+        compiler_rows = res.get("diagnostics", [])
+        tool_row.update(status=res.get("status", "failed"), command=res.get("command"), duration_seconds=res.get("duration"),
+                        exit_code=res.get("exit_code"), findings_count=len(compiler_rows), output_path=res.get("output"),
+                        error=res.get("error"), details_json=json.dumps({"note": res.get("note")}))
+        if tooling.get("version"):
+            ctx.record_tool_version("d365-xppc", tooling["version"])
+
+    # ------------------------------------------------------------- persist
+    with ctx.session() as s:
+        model_ids: dict[tuple[str, str], int] = {}
+        counts: dict[tuple[str, str], int] = defaultdict(int)
+        for e in elems:
+            counts[(e.package, e.model)] += 1
+        for m in all_models:
+            row = D365Model(run_id=ctx.run_id, project_id=m.get("project_id"), package_name=m["package"], model_name=m["model"],
+                            display_name=m.get("display_name"), publisher=m.get("publisher"), layer=m.get("layer"), version=m.get("version"),
+                            model_guid=m.get("guid"), description=m.get("description"), descriptor_path=m.get("path"),
+                            descriptor_file_id=m.get("file_id"), module_references_json=json.dumps(m.get("references") or []),
+                            is_customization=model_custom.get((m["package"], m["model"])),
+                            element_count=counts.get((m["package"], m["model"]), 0),
+                            metadata_json=json.dumps({"implied_from_folders": bool(m.get("implied")), "customization": m.get("customization"),
+                                                      "parse_error": m.get("parse_error")}))
+            s.add(row)
+            s.flush()
+            model_ids[(m["package"], m["model"])] = row.id
+        el_rows = []
+        for e in elems:
+            code_lines = sum(u.code_lines for u in e.units) if e.units else None
+            props = dict(e.info.properties)
+            details = {k: v for k, v in e.info.details.items() if k not in ("fields",)}
+            if "fields" in e.info.details:
+                props["field_count"] = len(e.info.details["fields"])
+                details["fields"] = e.info.details["fields"][:300]
+            el_rows.append({
+                "run_id": ctx.run_id, "project_id": e.project_id, "model_id": model_ids.get((e.package, e.model)), "package_name": e.package,
+                "model_name": e.model, "element_type": e.etype, "name": e.name, "is_extension": e.info.is_extension,
+                "extends_target": e.info.extends_target, "file_id": e.file_id, "path": e.path, "line": e.info.name_line,
+                "code_lines": code_lines, "method_count": len(e.methods()) if e.units else None,
+                "parse_status": "failed" if (e.info.parse_error and "XML parse error" in e.info.parse_error) or (e.info.parse_error and not e.units and e.etype == "Unknown")
+                else ("partial" if e.info.parse_error or any(u.errors for u in e.units) else "parsed"),
+                "properties_json": json.dumps({"properties": props, "details": details, "custom": e.custom, "parse_error": e.info.parse_error}, default=str)[:60000],
+            })
+        for i in range(0, len(el_rows), 1000):
+            ctx.bulk_insert(s, D365Element, el_rows[i : i + 1000])
+        for i in range(0, len(refs), 2000):
+            ctx.bulk_insert(s, D365Reference, refs[i : i + 2000])
+        diag_rows = sink.rows + compiler_rows
+        for i in range(0, len(diag_rows), 2000):
+            ctx.bulk_insert(s, D365Diagnostic, diag_rows[i : i + 2000])
+        ctx.bulk_insert(s, D365Integration, integrations)
+        ctx.bulk_insert(s, D365BusinessProcess, processes)
+        s.add(ToolRun(**tool_row))
+        _insights(ctx, s, elems, all_models, ext_rows, graph, dep, ovl, integrations, processes, report_rows, label_stats, projects_vs, tooling)
+        ctx.events_bulk(s, events)
+    summary = {
+        "module_version": MODULE_VERSION,
+        "elements": len(elems),
+        "models": len(all_models),
+        "diagnostics": len(sink.rows),
+        "compiler_diagnostics": len(compiler_rows),
+        "references": len(refs),
+        "integrations": len(integrations),
+        "business_process_links": len(processes),
+        "labels": label_stats,
+        "vs_projects": [{k: v for k, v in p.items() if k != "items"} | {"item_count": len(p.get("items", []))} for p in projects_vs],
+        "dependency": {k: v for k, v in dep.items() if k != "incorrect"} | {"incorrect_count": len(dep["incorrect"])},
+        "overlayering": ovl,
+        "reports": report_rows,
+        "tooling": tooling,
+    }
+    (ctx.outputs_dir / "d365_summary.json").write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
+    ctx.progress(done=total, total=total, message=f"D365: {len(elems)} elements, {len(all_models)} models, {len(sink.rows)} CIA findings, "
+                                                    f"{len(integrations)} integrations", force=True)
+
+
+# ------------------------------------------------------------------------------------ helpers
+
+
+def _standard_index(st, elems: list[Elem]) -> set[tuple[str, str]] | None:
+    """Index (type, name) of standard elements from the configured PackagesLocalDirectory (if any)."""
+    root = st.packages_dir or st.reference_packages_dir
+    if not root or not Path(root).is_dir():
+        return None
+    wanted_types = {e.etype for e in elems if not e.info.is_extension}
+    std_pk = {p.lower() for p in st.standard_packages}
+    idx: set[tuple[str, str]] = set()
+    try:
+        for pkg in os.scandir(root):
+            if not pkg.is_dir() or pkg.name.lower() not in std_pk:
+                continue
+            for model in os.scandir(pkg.path):
+                if not model.is_dir() or model.name == "Descriptor":
+                    continue
+                for t in wanted_types:
+                    d = Path(model.path) / t
+                    if d.is_dir():
+                        for f in os.scandir(d):
+                            if f.name.lower().endswith(".xml"):
+                                idx.add((t, f.name[:-4].lower()))
+    except OSError:
+        return None
+    return idx
+
+
+def _ref(run_id: str, e: Elem, source_type: str, source: str, target_type: str | None, target: str, kind: str, line: int | None,
+         basis: str = "observed", confidence: str = "high", meta: dict[str, Any] | None = None) -> dict[str, Any]:
+    return {"run_id": run_id, "project_id": e.project_id, "source_type": source_type, "source_name": source, "target_type": target_type or "Unknown",
+            "target_name": target, "kind": kind, "basis": basis, "confidence": confidence, "path": e.path, "line": line,
+            "metadata_json": json.dumps(meta, default=str) if meta else None}
+
+
+def _references(run_id: str, elems: list[Elem], by_any: dict[str, list[Elem]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    seen: set[tuple] = set()
+
+    def add(row: dict[str, Any]) -> None:
+        key = (row["source_type"], row["source_name"], row["target_type"], row["target_name"], row["kind"], row["path"])
+        if key in seen:
+            return
+        seen.add(key)
+        out.append(row)
+
+    for e in elems:
+        src_type, src_name = e.etype, e.name
+        if e.info.is_extension and e.etype in ("AxSecurityRoleExtension", "AxSecurityDutyExtension"):
+            src_type = e.etype.replace("Extension", "")
+            src_name = e.info.extends_target or e.name
+        for ttype, target, kind, meta in e.info.refs:
+            m = dict(meta)
+            if src_name != e.name:
+                m["via_extension"] = e.name
+            add(_ref(run_id, e, src_type, src_name, ttype, target, kind, e.info.name_line, meta=m or None))
+        for c in e.classes():
+            if c.extends:
+                tt = by_any.get(c.extends.lower())
+                add(_ref(run_id, e, "AxClass", c.name, tt[0].etype if tt else "AxClass", c.extends, "class_extends", c.line_start))
+            for itf in c.implements:
+                add(_ref(run_id, e, "AxClass", c.name, "AxClass", itf, "class_implements", c.line_start))
+            ext = extension_target(c.attributes)
+            if ext:
+                wrappers = [m.name for m in c.methods if m.calls_next]
+                add(_ref(run_id, e, "AxClass", c.name, ext[0], ext[1], "coc_extension", c.line_start,
+                         meta={"member": ext[2], "wrapped_methods": wrappers, "methods_without_next": [m.name for m in c.methods if not m.calls_next]}))
+        for m in e.methods():
+            owner = f"{m.owner or e.name}.{m.name}"
+            for h in handler_targets(m.attributes):
+                if h.get("target"):
+                    add(_ref(run_id, e, e.etype, owner, h["target_type"], h["target"], "event_handler", h["line"],
+                             meta={"handler": h["handler"], "member": h.get("member"), "event": h.get("event")}))
+            for s in m.statements:
+                if s.kind in ("select", "update_recordset", "insert_recordset", "delete_from"):
+                    t = s.data.get("table")
+                    if t and (t.lower() in by_any or t.lower() in PROCESS_INDEX):
+                        tgt = by_any.get(t.lower())
+                        add(_ref(run_id, e, e.etype, owner, tgt[0].etype if tgt else "AxTable", t, "select_table", s.line, basis="static_analysis",
+                                 meta={"statement": s.kind, "while": s.data.get("is_while")}))
+                    for j in s.data.get("joins") or []:
+                        jt = j.get("table")
+                        if jt and (jt.lower() in by_any or jt.lower() in PROCESS_INDEX):
+                            add(_ref(run_id, e, e.etype, owner, "AxTable", jt, "select_table", s.line, basis="static_analysis", meta={"join": j.get("type")}))
+            for rtype, target, ln in m.references:
+                tl = target.split(".")[-1].lower() if "." in target and not target.lower().startswith("system.") else target.lower()
+                if tl in by_any and by_any[tl][0] is not e:
+                    tgt = by_any[tl][0]
+                    add(_ref(run_id, e, e.etype, owner, rtype or tgt.etype, by_any[tl][0].name, "code_reference", ln, basis="static_analysis"))
+                elif tl in PROCESS_INDEX:
+                    add(_ref(run_id, e, e.etype, owner, rtype or "StandardElement", target, "code_reference", ln, basis="static_analysis"))
+    return out
+
+
+def _integrations(run_id: str, elems: list[Elem]) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    group_of: dict[str, str] = {}
+    for e in elems:
+        if e.etype == "AxServiceGroup":
+            for svc in e.info.details.get("services", []):
+                group_of[svc.lower()] = e.name
+
+    def row(e: Elem, name: str, kind: str, protocol: str | None, direction: str, destination: str | None, deps: list[str],
+            auth: str | None, err: str | None, line: int | None, conf: str = "high", basis: str = "observed") -> dict[str, Any]:
+        return {"run_id": run_id, "project_id": e.project_id, "name": name, "kind": kind, "source_component": f"{e.etype} {e.name}",
+                "destination": destination, "protocol": protocol, "authentication": auth or "not discoverable from source",
+                "direction": direction, "dependencies_json": json.dumps(sorted(set(d for d in deps if d))),
+                "error_handling": err, "evidence_json": json.dumps([{"path": e.path, "line": line}]), "confidence": conf, "basis": basis}
+
+    for e in elems:
+        p = e.info.properties
+        if e.etype in ("AxDataEntityView", "AxCompositeDataEntityView"):
+            deps = [d.get("table") for d in e.info.details.get("data_sources", [])]
+            mnames = {m.name.lower() for m in e.methods()}
+            err = "entity validation methods present (" + ", ".join(sorted(mnames & {"validatewrite", "validatefield", "validatedelete"})) + ")" \
+                if mnames & {"validatewrite", "validatefield", "validatedelete"} else "no entity-level validation methods found"
+            if (p.get("IsPublic") or "").lower() == "yes":
+                coll = p.get("PublicCollectionName") or p.get("PublicEntityName") or e.name
+                direction = "outbound (read-only)" if (p.get("IsReadOnly") or "").lower() == "yes" else "bidirectional"
+                rows.append(row(e, f"OData entity {coll}", "odata_entity", "OData v4 (REST)", direction, f"/data/{coll}", deps,
+                                "platform-managed (not configured in source)", err, e.info.name_line))
+            if (p.get("DataManagementEnabled") or "").lower() == "yes":
+                rows.append(row(e, f"DMF entity {e.name}", "dmf", "Data management framework (packages / recurring integrations)", "inbound/outbound",
+                                p.get("DataManagementStagingTable"), deps + [p.get("DataManagementStagingTable")], None, err, e.info.name_line))
+        elif e.etype == "AxService":
+            ops = [o.get("name") for o in e.info.details.get("operations", [])]
+            grp = group_of.get(e.name.lower())
+            rows.append(row(e, f"Custom service {grp + '/' if grp else ''}{e.name}", "custom_service", "SOAP / JSON custom service", "inbound",
+                            f"/api/services/{grp}/{e.name}" if grp else None, [p.get("Class")] + ops, "platform-managed (not configured in source)",
+                            None, e.info.name_line))
+        code_integr: dict[str, dict[str, Any]] = {}
+        urls: list[str] = []
+        creds = 0
+        auth_hdr = False
+        catches = 0
+        for u in e.units:
+            for it in u.integrations:
+                code_integr.setdefault(it["kind"], it)
+        for m in e.methods():
+            for s in m.statements:
+                if s.kind == "literal" and s.data.get("kind") == "url":
+                    urls.append(s.data["value"])
+                if s.kind == "literal" and s.data.get("kind") == "credential":
+                    creds += 1
+                if s.kind == "catch":
+                    catches += 1
+                if s.kind == "message" and "bearer" in (s.data.get("text") or "").lower():
+                    auth_hdr = True
+        for c in e.classes():
+            if (c.extends or "").lower() == "businesseventsbase":
+                code_integr.setdefault("business_event", {"kind": "business_event", "protocol": "Business events", "label": "Business event",
+                                                          "line": c.line_start, "symbol": c.extends})
+        hosts = sorted({urlparse(u).netloc for u in urls if urlparse(u).netloc})
+        for kind, it in code_integr.items():
+            direction = {"rest": "outbound", "soap": "outbound", "service_bus": "outbound", "email": "outbound", "business_event": "outbound",
+                         "external_db": "outbound", "odata": "outbound", "file": "unknown (file read/write)", "dmf": "inbound/outbound",
+                         "electronic_reporting": "outbound (document generation)", "recurring_integration": "inbound/outbound"}.get(kind, "unknown")
+            dest = ", ".join(hosts) if hosts and kind in ("rest", "soap", "odata") else (
+                "business event endpoints (configured at runtime)" if kind == "business_event" else None)
+            auth = "credential embedded in code (masked; see XPP-SEC-001)" if creds else ("HTTP Authorization header" if auth_hdr else None)
+            err = f"try/catch present ({catches})" if catches else "no exception handling found in this element"
+            rows.append(row(e, f"{it.get('label', kind)} in {e.name}", kind, it.get("protocol"), direction, dest, [it.get("symbol")],
+                            auth, err, it.get("line"), conf="medium", basis="static_analysis"))
+    return rows
+
+
+def _role(kind: str, target: str, src: Elem | None, meta: dict[str, Any]) -> str:
+    tl = target.lower()
+    member = (meta.get("member") or "").lower()
+    wrapped = [w.lower() for w in meta.get("wrapped_methods") or []]
+    if "post" in tl or "formletter" in tl:
+        return "posting"
+    if member.startswith("validate") or any(w.startswith("validate") for w in wrapped):
+        return "validation"
+    if src is not None:
+        if src.etype == "AxWorkflowTemplate":
+            return "workflow"
+        if any((c.extends or "").lower() == "businesseventsbase" for c in src.classes()):
+            return "business_event"
+        if src.etype in ("AxDataEntityView", "AxCompositeDataEntityView"):
+            return "data_entity"
+        if src.etype == "AxReport":
+            return "report"
+    if kind in ("table_relation", "field_edt", "delete_action", "table_inherits", "extension_of"):
+        return "data_model"
+    if kind == "form_datasource":
+        return "user_interface"
+    if kind in ("select_table", "code_reference", "query_datasource", "view_datasource"):
+        return "data_access"
+    return "customization"
+
+
+def _business_processes(run_id: str, elems: list[Elem], refs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    by_path: dict[str, Elem] = {e.path: e for e in elems}
+    agg: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for r in refs:
+        tgt = (r["target_name"] or "").lower()
+        proc = PROCESS_INDEX.get(tgt)
+        if not proc or r["kind"] not in STRONG_REF_KINDS | CODE_REF_KINDS:
+            continue
+        src = by_path.get(r["path"])
+        if src is not None and not src.custom:
+            continue
+        meta = json.loads(r["metadata_json"]) if r.get("metadata_json") else {}
+        comp = r["source_name"].split(".")[0]
+        key = (proc, r["source_type"], comp)
+        rec = agg.setdefault(key, {"run_id": run_id, "project_id": r["project_id"], "process": proc, "component_type": r["source_type"],
+                                   "component_name": comp, "role": _role(r["kind"], r["target_name"], src, meta), "evidence": [],
+                                   "strong": False})
+        rec["evidence"].append({"path": r["path"], "line": r["line"], "reference": r["kind"], "target": r["target_name"]})
+        if r["kind"] in STRONG_REF_KINDS:
+            rec["strong"] = True
+    out = []
+    for rec in agg.values():
+        ev = rec.pop("evidence")
+        strong = rec.pop("strong")
+        rec["evidence_json"] = json.dumps(ev[:20])
+        rec["confidence"] = "high" if strong else "medium"
+        rec["basis"] = "static_analysis"
+        out.append(rec)
+    return out
+
+
+def _insights(ctx, s, elems, models, ext_rows, graph, dep, ovl, integrations, processes, report_rows, label_stats, projects_vs, tooling) -> None:
+    by_project: dict[int | None, list[Elem]] = defaultdict(list)
+    for e in elems:
+        by_project[e.project_id].append(e)
+
+    def add(pid, category, statement, basis, confidence="high", evidence=None):
+        s.add(Insight(run_id=ctx.run_id, project_id=pid, category=category, statement=statement, basis=basis, confidence=confidence,
+                      evidence_json=json.dumps(evidence or []), source=SOURCE))
+
+    for pid, es in by_project.items():
+        types: dict[str, int] = defaultdict(int)
+        for e in es:
+            types[e.etype] += 1
+        pk = sorted({e.package for e in es if e.package})
+        top = ", ".join(f"{t} {n}" for t, n in sorted(types.items(), key=lambda x: -x[1])[:8])
+        add(pid, "d365_inventory", f"D365 F&O metadata: {len(es)} elements in package(s) {', '.join(pk) or '(unknown)'} ({top}).", "observed",
+            evidence=[{"path": es[0].path}])
+        ext = [r for r in ext_rows if r["element"].project_id == pid]
+        kinds: dict[str, int] = defaultdict(int)
+        for r in ext:
+            kinds[r["kind"]] += 1
+        if ext:
+            add(pid, "d365_extensions", "Customisation through extensions: " + ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())) + ".", "static_analysis")
+    ov = ovl.get("overlay_models") or []
+    if ov:
+        add(None, "d365_overlayering", f"Overlayering configuration found: customer model(s) in standard packages: {', '.join(ov)}.", "observed")
+    else:
+        add(None, "d365_overlayering",
+            "No overlayering evidence in the metadata (no customer model in a standard package"
+            + ("; standard metadata comparison performed)." if ovl.get("standard_metadata_available") else
+               "). Element-level overlayering cannot be ruled out without the standard metadata (d365.packages_dir not configured)."),
+            "static_analysis", confidence="medium")
+    roles, duties, privs = graph["roles"], graph["duties"], graph["privileges"]
+    if roles or duties or privs:
+        add(None, "d365_security", f"Security metadata: {len(roles)} role(s), {len(duties)} duty(ies), {len(privs)} privilege(s). "
+            "Segregation-of-duties results are name-based candidates only; a complete SoD assessment requires business SoD rules "
+            "and user-role assignment data, which are not part of a source archive.", "observed")
+    if integrations:
+        kinds = defaultdict(int)
+        for i in integrations:
+            kinds[i["kind"]] += 1
+        add(None, "d365_integrations", "Integration catalog: " + ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())) + ".", "static_analysis")
+    procs = sorted({p["process"] for p in processes})
+    if procs:
+        add(None, "d365_business_processes", "Business processes with implementation evidence (extensions, handlers, relations, data access "
+            "on process elements): " + ", ".join(procs) + ".", "hypothesis", confidence="medium")
+    add(None, "d365_limitations", "X++ was analysed by a tokenizer and declaration-level parser with statement pattern detection; "
+        "this is not compiler-level semantic analysis. " + ("Microsoft compiler/Best Practice diagnostics were not produced (" + (tooling.get("note") or "tooling unavailable") + ")."
+                                                            if not tooling.get("xppc") or not ctx.settings.d365.allow_compiler_runs else ""),
+        "observed")

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0 me-auto">Reports</h1>
+</div>
+<div class="row g-3">
+  <div class="col-12 col-xl-7">
+    <section class="card shadow-sm mb-3" aria-labelledby="gen-title"><div class="card-body">
+      <h2 class="h5" id="gen-title">Generate reports</h2>
+      <fieldset class="mb-2"><legend class="small fw-semibold">Formats</legend>
+        <div class="d-flex flex-wrap gap-3" id="fmt-boxes">
+          {% for f, label in [('pdf','Executive PDF'),('docx','Technical DOCX'),('xlsx','Findings & inventory XLSX'),('html','Interactive HTML'),('json','JSON export'),('sbom','SBOM (CycloneDX)')] %}
+          <div class="form-check"><input class="form-check-input" type="checkbox" value="{{ f }}" id="fmt-{{ f }}" checked><label class="form-check-label" for="fmt-{{ f }}">{{ label }}</label></div>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <button class="btn btn-primary btn-sm" id="btn-generate" type="button">Generate</button>
+      <span class="small ms-2" id="gen-status" aria-live="polite"></span>
+    </div></section>
+    <section class="card shadow-sm" aria-labelledby="list-title"><div class="card-body">
+      <h2 class="h5" id="list-title">Generated reports</h2>
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th scope="col">Type</th><th scope="col">File</th><th scope="col" class="text-end">Size</th><th scope="col">Coverage</th><th scope="col">Created</th><th scope="col">Actions</th></tr></thead>
+        <tbody id="report-rows"><tr><td colspan="6" class="text-body-secondary">Loading…</td></tr></tbody>
+      </table></div>
+    </div></section>
+  </div>
+  <div class="col-12 col-xl-5">
+    <section class="card shadow-sm" aria-labelledby="cmp-title"><div class="card-body">
+      <h2 class="h5" id="cmp-title">Compare with another run</h2>
+      <label for="cmp-other" class="form-label small">Other run</label>
+      <select class="form-select form-select-sm mb-2" id="cmp-other">
+        {% for r in runs if r.id != run_id %}<option value="{{ r.id }}">{{ r.id }} · {{ r.source_filename or '' }}</option>{% endfor %}
+      </select>
+      <a class="btn btn-outline-secondary btn-sm" id="btn-compare" href="/compare">Open comparison</a>
+    </div></section>
+  </div>
+</div>
+{% endblock %}

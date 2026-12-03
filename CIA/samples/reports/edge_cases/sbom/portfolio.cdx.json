@@ -1,0 +1,44 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:185e6cb0-4a79-5b65-b0bb-01c18967cbda",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-02T18:01:41Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "Codebase Intelligence Auditor (CIA)",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "sample_edge_cases.zip",
+      "bom-ref": "cia-portfolio:RUN-20261202-180140-c8acb2"
+    },
+    "properties": [
+      {
+        "name": "cia:run_id",
+        "value": "RUN-20261202-180140-c8acb2"
+      },
+      {
+        "name": "cia:archive_sha256",
+        "value": "35d073b2c9e0292cec1b8ad90af994ef9916f42d9a4d891d42470dc1c10eac08"
+      },
+      {
+        "name": "cia:note",
+        "value": "Generated from declared manifests and lockfiles; not verified against installed artefacts. Components without a version were declared with a range and no lockfile resolution."
+      }
+    ]
+  },
+  "components": [],
+  "dependencies": [
+    {
+      "ref": "cia-portfolio:RUN-20261202-180140-c8acb2",
+      "dependsOn": []
+    }
+  ]
+}

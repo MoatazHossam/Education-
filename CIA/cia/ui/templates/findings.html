@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0 me-auto">Findings</h1>
+  <a class="btn btn-outline-secondary btn-sm" id="btn-export" href="#">Export CSV</a>
+</div>
+<ul class="nav nav-tabs mb-3" role="tablist">
+  <li class="nav-item" role="presentation"><button class="nav-link active" id="tab-security" type="button" role="tab" aria-selected="true" data-type="security">Security</button></li>
+  <li class="nav-item" role="presentation"><button class="nav-link" id="tab-quality" type="button" role="tab" aria-selected="false" data-type="quality">Quality</button></li>
+</ul>
+<form class="row g-2 mb-2" id="finding-filters" role="search">
+  <div class="col-md-3"><label class="form-label small mb-0" for="ff-q">Search</label><input class="form-control form-control-sm" id="ff-q" type="search" placeholder="rule, title, path, ID"></div>
+  <div class="col-md-3"><label class="form-label small mb-0" for="ff-project">Project ID</label><input class="form-control form-control-sm" id="ff-project" placeholder="e.g. P0003"></div>
+  <div class="col-md-3"><label class="form-label small mb-0" for="ff-file">File contains</label><input class="form-control form-control-sm" id="ff-file" placeholder="src/app"></div>
+  <div class="col-md-3"><label class="form-label small mb-0" for="ff-sev">Severity</label>
+    <select class="form-select form-select-sm" id="ff-sev">
+      <option value="">All</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="info">Informational</option>
+    </select></div>
+</form>
+<p class="small text-body-secondary" id="finding-note">Secret values are always masked. "Confirmed issue" means a deterministic match (e.g. key material present), not proven exploitability; absence of findings does not mean a project is secure.</p>
+<div class="d-flex flex-wrap gap-2 mb-2" id="sev-summary" aria-live="polite"></div>
+<div class="table-responsive card shadow-sm">
+  <table class="table table-sm table-hover align-middle mb-0">
+    <thead class="table-light" id="finding-head"></thead>
+    <tbody id="finding-rows"><tr><td class="text-body-secondary">Loading…</td></tr></tbody>
+  </table>
+</div>
+<nav class="d-flex align-items-center gap-2 mt-2" aria-label="Findings pages">
+  <button class="btn btn-sm btn-outline-secondary" id="pg-prev" type="button">Previous</button>
+  <span class="small" id="pg-info"></span>
+  <button class="btn btn-sm btn-outline-secondary" id="pg-next" type="button">Next</button>
+</nav>
+{% endblock %}

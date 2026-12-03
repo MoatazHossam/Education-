@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mb-3">
+  <a href="/runs/{{ run_id }}/projects" class="small">&larr; All projects</a>
+  <h1 class="h4 mt-1 mb-0" id="p-title">Project {{ uid }}</h1>
+  <div class="small text-body-secondary text-break" id="p-sub"></div>
+</div>
+<div class="row g-3">
+  <div class="col-12 col-xl-8">
+    <section class="card shadow-sm mb-3" aria-labelledby="p-ident"><div class="card-body">
+      <h2 class="h5" id="p-ident">Identity and stated purpose</h2>
+      <div id="p-desc" class="mb-2"></div>
+      <dl class="row small mb-0" id="p-facts"></dl>
+    </div></section>
+    <section class="card shadow-sm mb-3" aria-labelledby="p-insights-t"><div class="card-body">
+      <h2 class="h5" id="p-insights-t">Insights</h2>
+      <p class="small text-body-secondary">Each statement shows its basis: observed fact, static analysis result, AI interpretation or hypothesis.</p>
+      <ul class="list-unstyled mb-0" id="p-insights"></ul>
+    </div></section>
+    <section class="card shadow-sm mb-3" aria-labelledby="p-diag-t"><div class="card-body">
+      <h2 class="h5" id="p-diag-t">Architecture diagrams</h2>
+      <p class="small text-body-secondary">Solid edges are observed in code or configuration; dashed edges are inferred.</p>
+      <div id="p-diagrams"></div>
+    </div></section>
+    <section class="card shadow-sm mb-3" aria-labelledby="p-comp-t"><div class="card-body">
+      <h2 class="h5" id="p-comp-t">Components and interfaces</h2>
+      <div id="p-comp-counts" class="mb-2"></div>
+      <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">Evidence</th></tr></thead><tbody id="p-components"></tbody></table></div>
+    </div></section>
+    <section class="card shadow-sm mb-3" aria-labelledby="p-recs-t"><div class="card-body">
+      <h2 class="h5" id="p-recs-t">Recommendations</h2>
+      <ol class="mb-0" id="p-recs"></ol>
+    </div></section>
+  </div>
+  <div class="col-12 col-xl-4">
+    <section class="card shadow-sm mb-3" aria-labelledby="p-stats-t"><div class="card-body">
+      <h2 class="h5" id="p-stats-t">Statistics</h2>
+      <dl class="row small mb-0" id="p-stats"></dl>
+    </div></section>
+    <section class="card shadow-sm mb-3" aria-labelledby="p-lang-t"><div class="card-body">
+      <h2 class="h5" id="p-lang-t">Languages</h2>
+      <div id="p-languages"></div>
+    </div></section>
+    <section class="card shadow-sm mb-3" aria-labelledby="p-find-t"><div class="card-body">
+      <h2 class="h5" id="p-find-t">Findings</h2>
+      <div id="p-findings"></div>
+      <a class="small" id="p-findings-link" href="#">Open findings for this project</a>
+    </div></section>
+    <section class="card shadow-sm mb-3" aria-labelledby="p-qual-t"><div class="card-body">
+      <h2 class="h5" id="p-qual-t">Quality and risk indicators</h2>
+      <div id="p-quality" class="small"></div>
+    </div></section>
+    <section class="card shadow-sm mb-3" aria-labelledby="p-deps-t"><div class="card-body">
+      <h2 class="h5" id="p-deps-t">Dependencies</h2>
+      <div id="p-deps" class="small"></div>
+    </div></section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/vendor/mermaid.min.js"></script>{% endblock %}

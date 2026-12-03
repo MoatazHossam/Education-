@@ -1,0 +1,195 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:a9f15256-458e-5d73-8ced-264370acb034",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-02T18:01:31Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "Codebase Intelligence Auditor (CIA)",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "inventory-api",
+      "bom-ref": "cia-project:P0003"
+    },
+    "properties": [
+      {
+        "name": "cia:run_id",
+        "value": "RUN-20261202-180127-74064d"
+      },
+      {
+        "name": "cia:archive_sha256",
+        "value": "d84b78e436e043fdc393b18479866afcc75108cdb099a8c85d0046d3f8d9599c"
+      },
+      {
+        "name": "cia:note",
+        "value": "Generated from declared manifests and lockfiles; not verified against installed artefacts. Components without a version were declared with a range and no lockfile resolution."
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pyyaml@5.3",
+      "name": "PyYAML",
+      "version": "5.3",
+      "purl": "pkg:pypi/pyyaml@5.3",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "==5.3"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/inventory-api/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/sqlalchemy",
+      "name": "SQLAlchemy",
+      "purl": "pkg:pypi/sqlalchemy",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": ">=1.4"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/inventory-api/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/flask@2.0.1",
+      "name": "flask",
+      "version": "2.0.1",
+      "purl": "pkg:pypi/flask@2.0.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "==2.0.1"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/inventory-api/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/psycopg2-binary",
+      "name": "psycopg2-binary",
+      "purl": "pkg:pypi/psycopg2-binary",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/inventory-api/requirements.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/requests@2.25.0",
+      "name": "requests",
+      "version": "2.25.0",
+      "purl": "pkg:pypi/requests@2.25.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "==2.25.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/inventory-api/requirements.txt"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "cia-project:P0003",
+      "dependsOn": [
+        "pkg:pypi/flask@2.0.1",
+        "pkg:pypi/psycopg2-binary",
+        "pkg:pypi/pyyaml@5.3",
+        "pkg:pypi/requests@2.25.0",
+        "pkg:pypi/sqlalchemy"
+      ]
+    }
+  ]
+}

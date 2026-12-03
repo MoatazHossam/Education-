@@ -1,0 +1,351 @@
+"""Language-aware security pattern rules (injection, deserialisation, crypto, TLS, debug, containers ...).
+
+These are *static pattern* rules: they flag code shapes associated with vulnerabilities. They do not
+perform data-flow (taint) analysis, so most results are "potential vulnerabilities" or "heuristic
+warnings". ``confirmed_issue`` is used only where the matched text itself is the problem (for example
+``DEBUG = True`` literally set in a Django settings module).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from cia.core.constants import Confidence, Severity, Verification
+
+PY = frozenset({"Python", "Jupyter Notebook"})
+JS = frozenset({"JavaScript", "TypeScript", "Vue", "Svelte", "EJS", "Handlebars", "HTML"})
+CS = frozenset({"C#", "Razor", "Visual Basic .NET", "ASP.NET"})
+JAVA = frozenset({"Java", "Kotlin", "Scala", "Groovy", "JSP"})
+PHP = frozenset({"PHP", "Twig"})
+RUBY = frozenset({"Ruby"})
+GO = frozenset({"Go"})
+CODE = PY | JS | CS | JAVA | PHP | RUBY | GO | frozenset({"C", "C++", "Shell", "PowerShell", "Perl"})
+CONFIG = frozenset({"JSON", "YAML", "XML", "Properties", "Dotenv", "INI", "Config", "TOML", "MSBuild"})
+DOCKERFILE = frozenset({"Dockerfile"})
+YAML = frozenset({"YAML"})
+XMLISH = frozenset({"XML", "Config", "MSBuild"})
+
+
+@dataclass(frozen=True)
+class PatternRule:
+    rule_id: str
+    title: str
+    category: str
+    finding_class: str
+    severity: str
+    confidence: str
+    verification: str
+    cwe: str | None
+    regex: re.Pattern[str]
+    languages: frozenset[str] | None = None  # None = every language
+    keywords: tuple[str, ...] = ()  # lowercase pre-filter: at least one must occur in the line
+    filename: re.Pattern[str] | None = None  # rule applies only to matching file names (lowercase rel path)
+    negative: re.Pattern[str] | None = None  # line-level exclusion
+    file_negative: re.Pattern[str] | None = None  # whole-file exclusion (e.g. a guard exists elsewhere)
+    description: str = ""
+    remediation: str = ""
+    tags: tuple[str, ...] = field(default_factory=tuple)
+
+
+def _r(p: str, flags: int = 0) -> re.Pattern[str]:
+    return re.compile(p, flags)
+
+
+I = re.IGNORECASE
+SQLI_DESC = "SQL text is built from non-constant data and passed to a query API. Without parameter binding this is a SQL injection candidate (no data-flow analysis was performed)."
+SQLI_FIX = "Use parameterised queries / prepared statements or ORM parameter binding; never build SQL with string formatting or concatenation."
+CMDI_DESC = "A command is executed with arguments built from non-constant data (or through a shell). This is a command-injection candidate."
+CMDI_FIX = "Avoid shells; pass arguments as a list, validate against an allow-list and never include request data in command strings."
+PATH_DESC = "A file path is derived from request input. Without canonicalisation and an allow-list this is a path traversal / local file inclusion candidate."
+PATH_FIX = "Resolve the path, verify it stays inside an allowed base directory, and map user input to known identifiers instead of raw paths."
+DESER_DESC = "Untrusted data deserialised with a format that can instantiate arbitrary types may lead to remote code execution."
+DESER_FIX = "Use data-only formats (JSON with explicit schemas), safe loaders, or type allow-lists; never deserialise untrusted input with native serializers."
+TLS_FIX = "Keep certificate and host-name validation enabled; fix trust problems by installing the correct CA instead of disabling checks."
+
+RULES: list[PatternRule] = [
+    # ---------------------------------------------------------------- SQL injection
+    PatternRule("CIA-SEC-SQLI-PY-FSTRING", "SQL built with f-string passed to execute()", "sql_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-89", _r(r"\.(?:execute|executemany|executescript|raw|extra|text)\s*\(\s*f[\"'][^\"']*\{"), PY, ("execute", "raw(", "extra(", "text("),
+                description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-PY-FORMAT", "SQL built with % / format() / concatenation passed to execute()", "sql_injection", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-89",
+                _r(r"\.(?:execute|executemany|raw)\s*\(\s*[\"'][^\"']*[\"']\s*(?:%\s*[\w(]|\.format\s*\(|\+\s*\w)"), PY, ("execute", "raw("),
+                description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-JS-TEMPLATE", "SQL template literal with interpolation passed to query()", "sql_injection", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-89",
+                _r(r"\.(?:query|execute|raw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe)\s*\(\s*`[^`]*\$\{"), JS, ("query", "execute", "raw", "unsafe"),
+                description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-JS-CONCAT", "SQL string concatenation passed to query()", "sql_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-89", _r(r"\.(?:query|execute|raw)\s*\(\s*[\"'][^\"']*(?:select|insert|update|delete)\b[^\"']*[\"']\s*\+", I), JS,
+                ("query", "execute", "raw"), description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-CS", "SqlCommand / raw EF query built from interpolated or concatenated string", "sql_injection", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-89",
+                _r(r"(?:new\s+(?:Sql|OleDb|Odbc|MySql|Npgsql|Oracle|SQLite)Command\s*\(\s*(?:\$\"|\"[^\"]*\"\s*\+|string\.Format)|"
+                   r"(?:ExecuteSqlRaw|ExecuteSqlCommand|FromSqlRaw|SqlQuery)\s*\(\s*(?:\$\"|\"[^\"]*\"\s*\+|string\.Format)|"
+                   r"CommandText\s*=\s*(?:\$\"|\"[^\"]*\"\s*\+|string\.Format))"),
+                CS, ("command", "sql", "commandtext"), description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-JAVA", "JDBC/JPA query built by string concatenation", "sql_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-89",
+                _r(r"\.(?:createQuery|createNativeQuery|createSQLQuery|executeQuery|executeUpdate|prepareStatement|execute|queryForObject|queryForList|query|update)"
+                   r"\s*\(\s*(?:\"[^\"]*\"\s*\+|String\.format\s*\()"),
+                JAVA, ("query", "execute", "statement", "update"), description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-PHP-REQUEST", "Request input used directly in a SQL query", "sql_injection", "vulnerability", Severity.CRITICAL, Confidence.HIGH,
+                Verification.POTENTIAL, "CWE-89",
+                _r(r"(?:mysql_query|mysqli_query|pg_query|sqlsrv_query|->query|->exec|->prepare)\s*\([^;]*\$_(?:GET|POST|REQUEST|COOKIE)"), PHP, ("$_",),
+                description="Request input ($_GET/$_POST/...) is placed directly into a SQL call. " + SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-PHP-INTERP", "SQL string with interpolated variable passed to query()", "sql_injection", "vulnerability", Severity.MEDIUM,
+                Confidence.LOW, Verification.HEURISTIC, "CWE-89",
+                _r(r"(?:mysql_query|mysqli_query|pg_query|->query)\s*\(\s*(?:\$\w+\s*,\s*)?\"[^\"]*(?:select|insert|update|delete)\b[^\"]*\$\w+", I), PHP, ("query",),
+                description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-CONCAT-GENERIC", "SQL statement concatenated with a variable", "sql_injection", "weakness", Severity.MEDIUM, Confidence.LOW,
+                Verification.HEURISTIC, "CWE-89",
+                _r(r"[\"'](?:\s*)(?:select\s[^\"']*\sfrom|insert\s+into|update\s+\w+\s+set|delete\s+from)\b[^\"']*[\"']\s*(?:\+|\.\s*\$|&)\s*[\w$]", I),
+                CODE - PHP, ("select", "insert", "update", "delete"),
+                description="A SQL statement literal is concatenated with a variable. It may later reach a query API (not traced). " + SQLI_DESC, remediation=SQLI_FIX),
+    # ---------------------------------------------------------------- command injection
+    PatternRule("CIA-SEC-CMDI-PY-SYSTEM", "os.system/os.popen with non-literal command", "command_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-78", _r(r"\bos\.(?:system|popen)\s*\(\s*(?:f[\"']|[\"'][^\"']*[\"']\s*[+%]|[A-Za-z_][\w.]*\s*[,)+])"), PY, ("os.system", "os.popen"),
+                description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-PY-SHELL", "subprocess called with shell=True", "command_injection", "weakness", Severity.MEDIUM, Confidence.MEDIUM,
+                Verification.HEURISTIC, "CWE-78", _r(r"\bsubprocess\.\w+\s*\(.*shell\s*=\s*True"), PY, ("shell",),
+                description="shell=True runs the command through the system shell; combined with variable input this enables command injection.", remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-JAVA", "Runtime.exec with concatenated command", "command_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-78", _r(r"(?:Runtime\.getRuntime\(\)\.exec|new\s+ProcessBuilder)\s*\(\s*(?:\"[^\"]*\"\s*\+|String\.format|\w+\s*\+)"), JAVA,
+                ("exec", "processbuilder"), description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-CS", "Process.Start with interpolated/concatenated arguments", "command_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-78", _r(r"(?:Process\.Start\s*\([^;)]*(?:\$\"|\"\s*\+|\+\s*\w)|\.Arguments\s*=\s*(?:\$\"|\"[^\"]*\"\s*\+))"), CS,
+                ("process.start", "arguments"), description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-PHP", "Shell execution with request input", "command_injection", "vulnerability", Severity.CRITICAL, Confidence.HIGH,
+                Verification.POTENTIAL, "CWE-78", _r(r"\b(?:exec|shell_exec|system|passthru|popen|proc_open|pcntl_exec)\s*\([^;]*\$_(?:GET|POST|REQUEST|COOKIE)|`[^`]*\$_(?:GET|POST|REQUEST)"),
+                PHP, ("$_",), description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-JS", "child_process exec with template literal or concatenation", "command_injection", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-78", _r(r"\b(?:exec|execSync)\s*\(\s*(?:`[^`]*\$\{|[\"'][^\"']*[\"']\s*\+)"), JS, ("exec",),
+                negative=_r(r"\.exec\s*\(\s*[\"'`]"), description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CODE-EVAL", "Dynamic code evaluation of non-literal input", "code_injection", "weakness", Severity.MEDIUM, Confidence.LOW,
+                Verification.HEURISTIC, "CWE-95", _r(r"(?<![\w.])(?:eval|exec|new\s+Function)\s*\(\s*(?![\"'`)\s]|\s*$)"), PY | JS | PHP, ("eval", "exec", "function"),
+                negative=_r(r"(?:\.exec\s*\(|re\.\w+|regex|pattern|\bexec\s*\(\s*(?:sql|query|stmt|cmd\b))", I),
+                description="Code is evaluated from a non-literal expression. If any part is attacker-controlled this allows code injection.",
+                remediation="Remove eval/exec; use explicit dispatch tables or safe parsers (e.g. ast.literal_eval, JSON.parse)."),
+    # ---------------------------------------------------------------- path traversal
+    PatternRule("CIA-SEC-PATH-PHP-INCLUDE", "File include/read with request input", "path_traversal", "vulnerability", Severity.CRITICAL, Confidence.HIGH,
+                Verification.POTENTIAL, "CWE-98",
+                _r(r"\b(?:include|require|include_once|require_once|file_get_contents|fopen|readfile|file|unlink)\s*\(?\s*[^;]*\$_(?:GET|POST|REQUEST|COOKIE)"), PHP, ("$_",),
+                description=PATH_DESC, remediation=PATH_FIX),
+    PatternRule("CIA-SEC-PATH-PY", "File opened/sent using request data", "path_traversal", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-22", _r(r"\b(?:open|send_file|send_from_directory|FileResponse)\s*\([^)]*\brequest\.(?:args|form|values|GET|POST|files|json|query_params)"),
+                PY, ("request.",), description=PATH_DESC, remediation=PATH_FIX),
+    PatternRule("CIA-SEC-PATH-JS", "File read/sent using request parameters", "path_traversal", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-22", _r(r"(?:readFile|readFileSync|createReadStream|sendFile|download|unlink)\s*\([^;)]*\breq\.(?:query|params|body)"), JS,
+                ("req.",), description=PATH_DESC, remediation=PATH_FIX),
+    PatternRule("CIA-SEC-PATH-JAVA", "File constructed from request parameter", "path_traversal", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-22", _r(r"new\s+File(?:InputStream|Reader|OutputStream)?\s*\([^;]*getParameter\s*\("), JAVA, ("getparameter",),
+                description=PATH_DESC, remediation=PATH_FIX),
+    PatternRule("CIA-SEC-PATH-CS", "File API called with Request data", "path_traversal", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-22",
+                _r(r"(?:File\.(?:ReadAllText|ReadAllBytes|OpenRead|Open|Delete|WriteAllText)|new\s+FileStream|PhysicalFile|Server\.MapPath)\s*\([^;]*Request\.(?:QueryString|Form|Query|Params)"),
+                CS, ("request.",), description=PATH_DESC, remediation=PATH_FIX),
+    # ---------------------------------------------------------------- deserialization
+    PatternRule("CIA-SEC-DESER-PICKLE", "pickle/marshal deserialisation", "deserialization", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-502", _r(r"\b(?:c?pickle|marshal|dill|shelve|jsonpickle)\.(?:loads?|Unpickler|decode|open)\s*\("), PY,
+                ("pickle", "marshal", "dill", "shelve", "jsonpickle"), description=DESER_DESC, remediation=DESER_FIX),
+    PatternRule("CIA-SEC-DESER-YAML", "yaml.load without a safe loader", "deserialization", "vulnerability", Severity.HIGH, Confidence.HIGH,
+                Verification.POTENTIAL, "CWE-502", _r(r"\byaml\.(?:load|load_all|unsafe_load|full_load)\s*\("), PY, ("yaml.",),
+                negative=_r(r"Loader\s*=\s*(?:yaml\.)?(?:C?SafeLoader|BaseLoader)|safe_load"),
+                description="yaml.load without SafeLoader can construct arbitrary Python objects. " + DESER_DESC, remediation="Use yaml.safe_load (or Loader=yaml.SafeLoader)."),
+    PatternRule("CIA-SEC-DESER-DOTNET", "Dangerous .NET serializer / type handling", "deserialization", "vulnerability", Severity.HIGH, Confidence.HIGH,
+                Verification.POTENTIAL, "CWE-502",
+                _r(r"new\s+(?:BinaryFormatter|NetDataContractSerializer|LosFormatter|ObjectStateFormatter|SoapFormatter)\s*\(|"
+                   r"TypeNameHandling\s*=\s*TypeNameHandling\.(?:All|Auto|Objects|Arrays)|new\s+JavaScriptSerializer\s*\(\s*new\s+SimpleTypeResolver"),
+                CS, ("formatter", "typenamehandling", "serializer"), description=DESER_DESC, remediation=DESER_FIX),
+    PatternRule("CIA-SEC-DESER-JAVA", "Java native deserialisation (ObjectInputStream/XMLDecoder)", "deserialization", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-502", _r(r"new\s+(?:ObjectInputStream|XMLDecoder)\s*\(|\.readObject\s*\(\s*\)|xstream\.fromXML\s*\(", I),
+                JAVA, ("objectinputstream", "xmldecoder", "readobject", "fromxml"), description=DESER_DESC, remediation=DESER_FIX),
+    PatternRule("CIA-SEC-DESER-PHP", "unserialize() on request data", "deserialization", "vulnerability", Severity.CRITICAL, Confidence.HIGH,
+                Verification.POTENTIAL, "CWE-502", _r(r"\bunserialize\s*\([^;]*\$_(?:GET|POST|REQUEST|COOKIE)"), PHP, ("unserialize",),
+                description=DESER_DESC, remediation=DESER_FIX),
+    PatternRule("CIA-SEC-DESER-PHP-VAR", "unserialize() on a variable", "deserialization", "weakness", Severity.MEDIUM, Confidence.LOW,
+                Verification.HEURISTIC, "CWE-502", _r(r"\bunserialize\s*\(\s*\$"), PHP, ("unserialize",),
+                negative=_r(r"\$_(?:GET|POST|REQUEST|COOKIE)|allowed_classes\s*=>\s*false"), description=DESER_DESC, remediation=DESER_FIX),
+    PatternRule("CIA-SEC-DESER-NODE", "node-serialize unserialize", "deserialization", "vulnerability", Severity.CRITICAL, Confidence.HIGH,
+                Verification.POTENTIAL, "CWE-502", _r(r"require\s*\(\s*[\"']node-serialize[\"']\s*\)|\bserialize\.unserialize\s*\("), JS, ("serialize",),
+                description="node-serialize evaluates functions embedded in serialised data (CVE-2017-5941).", remediation=DESER_FIX),
+    # ---------------------------------------------------------------- crypto
+    PatternRule("CIA-SEC-CRYPTO-WEAK-PWHASH", "MD5/SHA-1 used for password hashing", "insecure_crypto", "weakness", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-916",
+                _r(r"(?:md5|sha1|sha-1)\b.{0,60}pass(?:word|wd)?|pass(?:word|wd)?\b.{0,60}(?:md5|sha1|sha-1)\b", I), CODE, ("md5", "sha1", "sha-1"),
+                description="A fast, broken hash (MD5/SHA-1) appears to be used for passwords; these can be brute-forced quickly.",
+                remediation="Use a password hashing function: Argon2id, scrypt, bcrypt or PBKDF2 with a high work factor and per-user salt."),
+    PatternRule("CIA-SEC-CRYPTO-WEAK-CIPHER", "Weak cipher or ECB mode", "insecure_crypto", "weakness", Severity.MEDIUM, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-327",
+                _r(r"Cipher\.getInstance\s*\(\s*\"(?:DES|DESede|RC2|RC4|ARCFOUR|Blowfish|AES)(?:/ECB[^\"]*)?\"|/ECB/|\b(?:DES|ARC4|Blowfish|DES3)\.new\s*\(|MODE_ECB|modes\.ECB\s*\(|"
+                   r"new\s+(?:DESCryptoServiceProvider|TripleDESCryptoServiceProvider|RC2CryptoServiceProvider)|\b(?:DES|TripleDES|RC2)\.Create\s*\(|CipherMode\.ECB|"
+                   r"createCipher(?:iv)?\s*\(\s*[\"'](?:des|des-ede3?|rc4|rc2|bf|aes-\d+-ecb)", I),
+                CODE, ("cipher", "des", "rc4", "rc2", "ecb", "blowfish", "arc4", "crypto"),
+                negative=_r(r"AES/(?:GCM|CBC|CTR)", I),
+                description="DES/3DES/RC2/RC4/Blowfish or ECB mode do not provide adequate confidentiality today (Cipher.getInstance(\"AES\") defaults to ECB).",
+                remediation="Use AES-GCM or ChaCha20-Poly1305 from a vetted library with random nonces."),
+    PatternRule("CIA-SEC-CRYPTO-WEAK-RANDOM", "Non-cryptographic random used for a security value", "insecure_crypto", "weakness", Severity.MEDIUM,
+                Confidence.LOW, Verification.HEURISTIC, "CWE-338",
+                _r(r"(?:token|secret|password|passwd|nonce|salt|otp|session|csrf|apikey|api_key)\w*\s*[:=].{0,80}?(?:\brandom\.(?:random|randint|choice|choices|getrandbits)\s*\(|Math\.random\s*\(|new\s+Random\s*\(|\bmt_rand\s*\(|\brand\s*\()", I),
+                CODE, ("random", "rand("),
+                description="A security-sensitive value (token/password/salt) appears to be generated with a non-cryptographic PRNG.",
+                remediation="Use a CSPRNG: secrets (Python), crypto.randomBytes / crypto.getRandomValues (JS), RandomNumberGenerator (.NET), SecureRandom (Java), random_bytes (PHP)."),
+    # ---------------------------------------------------------------- TLS
+    PatternRule("CIA-SEC-TLS-PY-VERIFY", "TLS certificate verification disabled (verify=False)", "insecure_transport", "vulnerability", Severity.HIGH,
+                Confidence.HIGH, Verification.POTENTIAL, "CWE-295",
+                _r(r"\bverify\s*=\s*False\b|ssl\._create_unverified_context|cert_reqs\s*=\s*(?:ssl\.)?CERT_NONE|check_hostname\s*=\s*False"), PY,
+                ("verify", "unverified", "cert_none", "check_hostname"), description="TLS certificate validation is disabled; traffic can be intercepted (MITM).", remediation=TLS_FIX),
+    PatternRule("CIA-SEC-TLS-NODE", "TLS certificate verification disabled (Node.js)", "insecure_transport", "vulnerability", Severity.HIGH, Confidence.HIGH,
+                Verification.POTENTIAL, "CWE-295", _r(r"rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED[\"']?\s*[:=]?\s*[\"']?0\b"), None,
+                ("rejectunauthorized", "node_tls_reject_unauthorized"), description="TLS certificate validation is disabled; traffic can be intercepted (MITM).", remediation=TLS_FIX),
+    PatternRule("CIA-SEC-TLS-DOTNET", "Server certificate validation callback accepts everything", "insecure_transport", "vulnerability", Severity.HIGH,
+                Confidence.HIGH, Verification.POTENTIAL, "CWE-295",
+                _r(r"(?:ServerCertificateValidationCallback|ServerCertificateCustomValidationCallback|RemoteCertificateValidationCallback)\s*(?:\+?=)\s*"
+                   r"(?:\([^)]*\)\s*=>\s*true|delegate\s*\{\s*return\s+true|\w+\s*=>\s*true|HttpClientHandler\.DangerousAcceptAnyServerCertificateValidator)"),
+                CS, ("validationcallback",), description="Every server certificate is accepted; TLS no longer authenticates the server.", remediation=TLS_FIX),
+    PatternRule("CIA-SEC-TLS-JAVA", "Trust-all certificate / host-name verification disabled", "insecure_transport", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-295",
+                _r(r"ALLOW_ALL_HOSTNAME_VERIFIER|NoopHostnameVerifier|TrustAllStrategy|TrustSelfSignedStrategy|setHostnameVerifier\s*\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*->\s*true|"
+                   r"class\s+\w*TrustAll\w*|new\s+X509TrustManager\s*\(\s*\)"),
+                JAVA, ("hostname", "trust", "x509trustmanager"), description="Certificate or host-name validation is disabled or trivially overridden.", remediation=TLS_FIX),
+    PatternRule("CIA-SEC-TLS-PHP-CURL", "cURL TLS verification disabled", "insecure_transport", "vulnerability", Severity.HIGH, Confidence.HIGH,
+                Verification.POTENTIAL, "CWE-295", _r(r"CURLOPT_SSL_VERIFY(?:PEER\s*,\s*(?:false|0)|HOST\s*,\s*(?:false|0))", I), PHP, ("curlopt_ssl",),
+                description="cURL TLS peer/host verification is disabled.", remediation=TLS_FIX),
+    PatternRule("CIA-SEC-HTTP-PLAINTEXT", "Plain-text HTTP endpoint in configuration", "insecure_transport", "weakness", Severity.LOW, Confidence.LOW,
+                Verification.HEURISTIC, "CWE-319",
+                _r(r"(?i)(?:url|uri|endpoint|host|api|base|server|address|callback)[\w.\-]*[\"']?\s*[:=]\s*[\"']?http://(?!localhost|127\.|0\.0\.0\.0|\[::1\]|(?:www\.)?example\.|schemas\.|www\.w3\.org)"),
+                CONFIG, ("http://",),
+                description="A service endpoint is configured with unencrypted HTTP.", remediation="Use HTTPS (TLS) for all non-local endpoints."),
+    # ---------------------------------------------------------------- debug / exposure
+    PatternRule("CIA-SEC-DEBUG-DJANGO", "Django DEBUG = True in a settings module", "debug_exposure", "misconfiguration", Severity.MEDIUM, Confidence.HIGH,
+                Verification.CONFIRMED, "CWE-489", _r(r"^\s*DEBUG\s*=\s*True\b"), PY, ("debug",), filename=_r(r"(^|/)settings(/[^/]+)?\.py$|(^|/)settings_?\w*\.py$"),
+                description="DEBUG is literally set to True in a Django settings module; in production this leaks stack traces, settings and SQL.",
+                remediation="Set DEBUG from the environment and default to False; use separate settings per environment."),
+    PatternRule("CIA-SEC-DEBUG-FLASK", "Flask/Werkzeug debug server enabled", "debug_exposure", "misconfiguration", Severity.MEDIUM, Confidence.HIGH,
+                Verification.CONFIRMED, "CWE-489", _r(r"\.run\s*\([^)]*debug\s*=\s*True"), PY, ("debug",),
+                description="The application starts with debug=True. The Werkzeug debugger allows code execution if reachable.",
+                remediation="Never enable the debugger outside local development; drive it from configuration."),
+    PatternRule("CIA-SEC-DEBUG-ASPNET-ERRORS", "customErrors mode Off", "debug_exposure", "misconfiguration", Severity.MEDIUM, Confidence.HIGH,
+                Verification.CONFIRMED, "CWE-209", _r(r"<customErrors\b[^>]*mode\s*=\s*\"Off\"", I), XMLISH, ("customerrors",),
+                description="Detailed ASP.NET error pages are shown to remote users.", remediation="Use mode=\"RemoteOnly\" or \"On\" with a generic error page."),
+    PatternRule("CIA-SEC-DEBUG-ASPNET-COMPILATION", "ASP.NET compilation debug=true", "debug_exposure", "misconfiguration", Severity.LOW, Confidence.HIGH,
+                Verification.CONFIRMED, "CWE-489", _r(r"<compilation\b[^>]*debug\s*=\s*\"true\"", I), XMLISH, ("compilation",),
+                description="Debug compilation is enabled in web.config (performance and information exposure).", remediation="Set debug=\"false\" for deployed configurations (use config transforms)."),
+    PatternRule("CIA-SEC-DEBUG-ASPNET-TRACE", "ASP.NET tracing enabled", "debug_exposure", "misconfiguration", Severity.MEDIUM, Confidence.HIGH,
+                Verification.CONFIRMED, "CWE-489", _r(r"<trace\b[^>]*enabled\s*=\s*\"true\"", I), XMLISH, ("trace",),
+                description="Request tracing is enabled and may expose request details.", remediation="Disable tracing in deployed configurations."),
+    PatternRule("CIA-SEC-DEBUG-DEVEXCEPTION", "Developer exception page without environment guard", "debug_exposure", "misconfiguration", Severity.LOW,
+                Confidence.LOW, Verification.HEURISTIC, "CWE-209", _r(r"UseDeveloperExceptionPage\s*\("), CS, ("usedeveloperexceptionpage",),
+                file_negative=_r(r"IsDevelopment|IsEnvironment\s*\("),
+                description="UseDeveloperExceptionPage() is called and no environment check was found in the same file.", remediation="Wrap it in if (env.IsDevelopment())."),
+    PatternRule("CIA-SEC-DEBUG-PHP-DISPLAY-ERRORS", "PHP display_errors enabled", "debug_exposure", "misconfiguration", Severity.LOW, Confidence.MEDIUM,
+                Verification.CONFIRMED, "CWE-209", _r(r"display_errors[\"']?\s*(?:,|=)\s*[\"']?(?:1|on|true)\b", I), PHP | frozenset({"INI", "Config"}),
+                ("display_errors",), description="PHP errors are displayed to users.", remediation="Set display_errors=Off in production and log errors instead."),
+    PatternRule("CIA-SEC-DEBUG-SPRING-ACTUATOR", "All Spring Boot actuator endpoints exposed", "debug_exposure", "misconfiguration", Severity.MEDIUM,
+                Confidence.HIGH, Verification.CONFIRMED, "CWE-200", _r(r"management\.endpoints\.web\.exposure\.include\s*[:=]\s*[\"']?\*|include\s*:\s*[\"']\*[\"']"),
+                frozenset({"Properties", "YAML"}), ("include",), negative=_r(r"^\s*#"),
+                description="Every actuator endpoint (env, heapdump, ...) is exposed over HTTP.", remediation="Expose only health/info, and protect the rest with authentication."),
+    # ---------------------------------------------------------------- authentication / authorization
+    PatternRule("CIA-SEC-AUTH-JWT-NOVERIFY", "JWT signature verification disabled", "weak_authentication", "vulnerability", Severity.HIGH, Confidence.HIGH,
+                Verification.POTENTIAL, "CWE-347",
+                _r(r"verify_signature[\"']?\s*:\s*False|jwt\.decode\s*\([^)]*verify\s*=\s*False|algorithms\s*[=:]\s*\[\s*[\"']none[\"']|"
+                   r"parseUnsecuredClaims|ignoreExpiration\s*:\s*true|(?:ValidateIssuerSigningKey|RequireSignedTokens|RequireExpirationTime)\s*=\s*false", I),
+                None, ("verify", "algorithms", "unsecured", "ignoreexpiration", "validateissuersigningkey", "requiresignedtokens", "requireexpirationtime"),
+                description="Token signature or expiry validation is disabled, so forged or expired tokens may be accepted.",
+                remediation="Always verify signature, algorithm (allow-list) and expiry of JWTs."),
+    PatternRule("CIA-SEC-AUTH-CORS-CREDENTIALS", "CORS allows any origin together with credentials", "weak_authorization", "misconfiguration", Severity.MEDIUM,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-942",
+                _r(r"origin\s*:\s*(?:true|[\"']\*[\"'])[^}\n]*credentials\s*:\s*true|credentials\s*:\s*true[^}\n]*origin\s*:\s*(?:true|[\"']\*[\"'])|"
+                   r"AllowAnyOrigin\(\)[^;\n]*AllowCredentials\(\)|AllowCredentials\(\)[^;\n]*AllowAnyOrigin\(\)|CORS_(?:ORIGIN_ALLOW_ALL|ALLOW_ALL_ORIGINS)\s*=\s*True", I),
+                None, ("origin", "cors"), description="Any web origin may call the API (with credentials in some configurations).",
+                remediation="Restrict allowed origins to an explicit list; never combine wildcard origins with credentials."),
+    PatternRule("CIA-SEC-AUTH-CSRF-EXEMPT", "CSRF protection disabled", "weak_authorization", "weakness", Severity.LOW, Confidence.MEDIUM,
+                Verification.HEURISTIC, "CWE-352", _r(r"@csrf_exempt|\.csrf\(\)\.disable\(\)|csrf\s*\(\s*\w*\s*->\s*\w*\.disable\(\)|\[IgnoreAntiforgeryToken\]|csrf\s*:\s*false", I),
+                None, ("csrf", "antiforgery"), description="CSRF protection is disabled for a view/controller or globally.",
+                remediation="Keep CSRF protection on for cookie-authenticated, state-changing endpoints."),
+    PatternRule("CIA-SEC-AUTH-ALLOW-ANONYMOUS", "[AllowAnonymous] endpoint", "weak_authorization", "weakness", Severity.INFO, Confidence.HIGH,
+                Verification.HEURISTIC, "CWE-284", _r(r"\[AllowAnonymous\]"), CS, ("allowanonymous",),
+                description="The action/controller is reachable without authentication (often intended - review).", remediation="Confirm the endpoint must be public."),
+    PatternRule("CIA-SEC-AUTH-PERMITALL", "All requests permitted (Spring Security)", "weak_authorization", "misconfiguration", Severity.MEDIUM,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-284", _r(r"anyRequest\(\)\s*\.\s*permitAll\(\)"), JAVA, ("permitall",),
+                description="The security configuration permits every request without authentication.", remediation="Require authentication by default and open specific paths explicitly."),
+    # ---------------------------------------------------------------- XSS / output encoding
+    PatternRule("CIA-SEC-XSS-RAW-HTML", "Unencoded HTML output", "xss", "weakness", Severity.MEDIUM, Confidence.LOW, Verification.HEURISTIC, "CWE-79",
+                _r(r"\.innerHTML\s*=\s*(?![\"'`]\s*[;\"'`]|[\"'][^\"'+$`]*[\"']\s*;)|dangerouslySetInnerHTML|document\.write\s*\(|@Html\.Raw\s*\(|\{!!\s*\$|\|\s*safe\b|mark_safe\s*\(|v-html\s*="),
+                JS | CS | PHP | PY | frozenset({"Razor", "Twig", "HTML", "Handlebars"}), ("innerhtml", "dangerouslysetinnerhtml", "document.write", "html.raw", "{!!", "safe", "v-html"),
+                description="Data is written into HTML without automatic encoding; if it contains user input this is an XSS candidate.",
+                remediation="Use the framework's auto-escaping, or sanitise with a vetted HTML sanitiser."),
+    # ---------------------------------------------------------------- XML
+    PatternRule("CIA-SEC-XXE", "XML parser configured to resolve external entities / DTDs", "xxe", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-611",
+                _r(r"DtdProcessing\s*=\s*DtdProcessing\.Parse|XmlResolver\s*=\s*new\s+XmlUrlResolver|resolve_entities\s*=\s*True|LIBXML_NOENT|setExpandEntityReferences\s*\(\s*true", I),
+                CODE, ("dtdprocessing", "xmlresolver", "resolve_entities", "libxml_noent", "expandentity"),
+                description="The XML parser resolves external entities or processes DTDs; untrusted XML can read local files or trigger SSRF.",
+                remediation="Disable DTD processing and external entity resolution (or use defusedxml/secure defaults)."),
+    # ---------------------------------------------------------------- Dockerfile
+    PatternRule("CIA-SEC-DOCKER-USER-ROOT", "Container runs as root (USER root)", "container", "misconfiguration", Severity.MEDIUM, Confidence.HIGH,
+                Verification.CONFIRMED, "CWE-250", _r(r"^\s*USER\s+(?:root|0)(?::\S+)?\s*$", I), DOCKERFILE, ("user",),
+                description="The image explicitly switches to the root user.", remediation="Create and switch to an unprivileged user for the final stage."),
+    PatternRule("CIA-SEC-DOCKER-ADD-URL", "ADD with a remote URL", "container", "weakness", Severity.MEDIUM, Confidence.HIGH, Verification.POTENTIAL, "CWE-829",
+                _r(r"^\s*ADD\s+(?:--\S+\s+)*https?://", I), DOCKERFILE, ("add",),
+                description="Remote content is downloaded at build time without integrity verification.", remediation="Download with a pinned checksum (RUN curl + sha256sum) or COPY a vetted artifact."),
+    PatternRule("CIA-SEC-DOCKER-CURL-PIPE-SH", "Remote script piped into a shell", "container", "weakness", Severity.MEDIUM, Confidence.HIGH,
+                Verification.POTENTIAL, "CWE-494", _r(r"(?:curl|wget)\b[^|;&]*\|\s*(?:sudo\s+)?(?:ba|z|k)?sh\b", I), DOCKERFILE | frozenset({"Shell", "PowerShell"}),
+                ("curl", "wget"), description="A downloaded script is executed without integrity verification.", remediation="Download, verify a checksum/signature, then execute."),
+    PatternRule("CIA-SEC-DOCKER-SECRET-ENV", "Secret passed through ENV/ARG", "container", "secret", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-538",
+                _r(r"^\s*(?:ENV|ARG)\s+\w*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY)\w*(?:\s*=\s*|\s+)(?![\"']?\$)[\"']?[^\s\"'$]{4,}", I),
+                DOCKERFILE, ("env", "arg"), description="A secret-like value is baked into the image (ENV/ARG values persist in image metadata/layers).",
+                remediation="Use BuildKit secrets (RUN --mount=type=secret) or runtime secret injection."),
+    PatternRule("CIA-SEC-DOCKER-CHMOD-777", "World-writable permissions", "container", "weakness", Severity.LOW, Confidence.HIGH, Verification.CONFIRMED,
+                "CWE-732", _r(r"\bchmod\s+(?:-R\s+)?0?777\b"), DOCKERFILE | frozenset({"Shell"}), ("chmod",),
+                description="Files are made world-writable.", remediation="Grant the minimal permissions required."),
+    # ---------------------------------------------------------------- Compose / Kubernetes
+    PatternRule("CIA-SEC-CONTAINER-PRIVILEGED", "Privileged container", "container", "misconfiguration", Severity.HIGH, Confidence.HIGH,
+                Verification.CONFIRMED, "CWE-250", _r(r"^\s*-?\s*privileged\s*:\s*true\b", I), YAML, ("privileged",),
+                description="The container runs privileged, i.e. with near-host-level access.", remediation="Remove privileged mode; grant only the specific capabilities needed."),
+    PatternRule("CIA-SEC-CONTAINER-DOCKER-SOCK", "Docker socket mounted into a container", "container", "misconfiguration", Severity.HIGH, Confidence.HIGH,
+                Verification.CONFIRMED, "CWE-250", _r(r"/var/run/docker\.sock"), YAML, ("docker.sock",),
+                description="Mounting the Docker socket gives the container control of the host's Docker daemon (root-equivalent).",
+                remediation="Avoid mounting docker.sock; use a restricted API proxy if unavoidable."),
+    PatternRule("CIA-SEC-CONTAINER-HOST-NAMESPACE", "Host network/PID namespace shared", "container", "misconfiguration", Severity.MEDIUM, Confidence.HIGH,
+                Verification.CONFIRMED, "CWE-250", _r(r"^\s*(?:network_mode\s*:\s*[\"']?host|pid\s*:\s*[\"']?host|hostNetwork\s*:\s*true|hostPID\s*:\s*true)\b", I), YAML,
+                ("host",), description="The container shares the host's network or process namespace.", remediation="Use isolated namespaces unless strictly required."),
+    PatternRule("CIA-SEC-CONTAINER-PRIV-ESC", "Privilege escalation / root user allowed (Kubernetes)", "container", "misconfiguration", Severity.MEDIUM,
+                Confidence.HIGH, Verification.CONFIRMED, "CWE-250", _r(r"^\s*(?:allowPrivilegeEscalation\s*:\s*true|runAsUser\s*:\s*0|runAsNonRoot\s*:\s*false)\b", I), YAML,
+                ("allowprivilegeescalation", "runasuser", "runasnonroot"), description="The pod security context allows root or privilege escalation.",
+                remediation="Set runAsNonRoot: true and allowPrivilegeEscalation: false."),
+    PatternRule("CIA-SEC-CONTAINER-SYS-ADMIN", "SYS_ADMIN capability added", "container", "misconfiguration", Severity.MEDIUM, Confidence.HIGH,
+                Verification.CONFIRMED, "CWE-250", _r(r"\bSYS_ADMIN\b"), YAML, ("sys_admin",),
+                description="CAP_SYS_ADMIN is close to full root on the host.", remediation="Drop SYS_ADMIN; add only narrowly scoped capabilities."),
+]
+
+RULES_BY_ID = {r.rule_id: r for r in RULES}
+
+
+def rules_for(language: str | None, rel_path_lower: str) -> list[PatternRule]:
+    out = []
+    for r in RULES:
+        if r.languages is not None and (language is None or language not in r.languages):
+            continue
+        if r.filename is not None and not r.filename.search(rel_path_lower):
+            continue
+        out.append(r)
+    return out
+
+
+# Procedural Dockerfile checks (implemented in cia.security.scanner, metadata kept here).
+DOCKER_UNPINNED_BASE = PatternRule(
+    "CIA-SEC-DOCKER-UNPINNED-BASE", "Base image not pinned (latest / no tag)", "container", "weakness", Severity.LOW, Confidence.HIGH,
+    Verification.CONFIRMED, "CWE-1357", _r(r"$^"), DOCKERFILE,
+    description="The base image uses ':latest' or no tag, so builds are not reproducible and may pull unexpected versions.",
+    remediation="Pin base images to a version tag and preferably a digest.",
+)
+
+DOCKER_NO_USER = PatternRule(
+    "CIA-SEC-DOCKER-NO-USER", "Container image has no USER instruction (runs as root)", "container", "misconfiguration", Severity.LOW, Confidence.MEDIUM,
+    Verification.HEURISTIC, "CWE-250", _r(r"$^"), DOCKERFILE,
+    description="No USER instruction was found, so the container process runs as root unless the base image sets a user.",
+    remediation="Add a non-root USER to the final build stage.",
+)

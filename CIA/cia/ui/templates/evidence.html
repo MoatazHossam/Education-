@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="h5 mb-1">Evidence</h1>
+<div class="small text-body-secondary mb-2 text-break" id="ev-path"></div>
+<p class="small text-body-secondary">Read-only excerpt. Credential-like values are redacted and lines that carry a secret finding are masked.</p>
+<div id="ev-error" class="alert alert-warning d-none" role="alert"></div>
+<pre class="evidence card p-0" id="ev-code" tabindex="0" aria-label="File excerpt"></pre>
+{% endblock %}

@@ -1,0 +1,450 @@
+"""Command-line interface: ``cia <command>`` (Typer).
+
+Examples (PowerShell):
+    cia init
+    cia analyze "D:\\Archives\\software_portfolio.zip"
+    cia runs
+    cia resume RUN-20261202-101500-ab12cd
+    cia report RUN-20261202-101500-ab12cd
+    cia serve            # dashboard on http://127.0.0.1:8000
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import sys
+from pathlib import Path
+from typing import Optional
+
+import typer
+
+from cia import APP_NAME, __version__
+from cia.core.config import load_settings, write_default_config
+from cia.core.errors import CIAError
+
+app = typer.Typer(add_completion=False, help=f"{APP_NAME} (CIA) {__version__} - local-first software portfolio auditing.")
+db_app = typer.Typer(help="Database maintenance: backup, restore, integrity check.")
+ai_app = typer.Typer(help="Optional AI-assisted analysis (off by default; nothing is sent without explicit confirmation).")
+app.add_typer(db_app, name="db")
+app.add_typer(ai_app, name="ai")
+
+ConfigOpt = typer.Option(None, "--config", "-c", help="Path to a cia.yaml configuration file.")
+
+
+def _settings(config: Optional[Path], overrides: dict | None = None):
+    try:
+        s = load_settings(config, overrides=overrides)
+    except (ValueError, OSError) as exc:
+        typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(2)
+    s.ensure_dirs()
+    from cia.core.logging_setup import setup_logging
+
+    setup_logging(s.logs_dir, console=False)  # the CLI prints its own progress; details go to logs/cia.log
+    from cia.database.session import init_db
+
+    init_db(s.database_path)
+    return s
+
+
+def _fail(msg: str, code: int = 1) -> None:
+    typer.secho(msg, fg=typer.colors.RED, err=True)
+    raise typer.Exit(code)
+
+
+@app.command()
+def version() -> None:
+    """Print the CIA version."""
+    typer.echo(f"{APP_NAME} {__version__} (Python {sys.version.split()[0]})")
+
+
+@app.command()
+def init(config: Optional[Path] = ConfigOpt) -> None:
+    """Create data/report/log folders, the SQLite database and a default config/cia.yaml."""
+    s = _settings(config)
+    cfg = s.home_path / "config" / "cia.yaml"
+    write_default_config(cfg)
+    typer.echo(f"CIA home:     {s.home_path}")
+    typer.echo(f"Database:     {s.database_path}")
+    typer.echo(f"Workspaces:   {s.workspace_dir}")
+    typer.echo(f"Reports:      {s.reports_dir}")
+    typer.echo(f"Config file:  {cfg}")
+    typer.secho("Initialised.", fg=typer.colors.GREEN)
+
+
+def _print_final(s, run_id: str, status: str) -> None:
+    from cia.database.models import AnalysisRun
+    from cia.database.session import session_scope
+
+    with session_scope(s.database_path) as ses:
+        run = ses.get(AnalysisRun, run_id)
+        cov = json.loads(run.coverage_json) if run.coverage_json else {}
+        err = run.error
+    color = typer.colors.GREEN if status == "completed" else typer.colors.YELLOW if status in ("cancelled", "interrupted") else typer.colors.RED
+    typer.secho(f"\nRun {run_id}: {status}", fg=color, bold=True)
+    if err:
+        typer.secho(f"Error: {err}", fg=typer.colors.RED)
+    if cov:
+        typer.secho(cov.get("banner", ""), fg=typer.colors.GREEN if cov.get("complete") else typer.colors.YELLOW, bold=True)
+        typer.echo(
+            f"  files discovered {cov['files_discovered']}, inventoried {cov['files_inventoried']} "
+            f"(inventory coverage {cov['inventory_coverage_pct']}%)\n"
+            f"  eligible {cov['eligible_files']}, fully analysed {cov['fully_analyzed']}, partial {cov['partially_analyzed']}, "
+            f"failed {cov['failed']}, pending {cov['pending']} (content coverage {cov['content_analysis_coverage_pct']}%)\n"
+            f"  metadata-only {cov['metadata_only']}, excluded by policy {cov['excluded']}"
+        )
+        for c in cov.get("conditions", []):
+            if not c["satisfied"]:
+                typer.echo(f"  - unmet: {c['condition']}: {c['detail']}")
+    rep_dir = s.reports_dir / run_id
+    if rep_dir.exists():
+        typer.echo(f"Reports: {rep_dir}")
+    if status in ("cancelled", "interrupted", "failed"):
+        typer.echo(f"Resume with:  cia resume {run_id}")
+
+
+@app.command()
+def analyze(
+    source: Path = typer.Argument(..., help="ZIP archive (or an already-extracted directory) to analyse."),
+    workspace: Optional[Path] = typer.Option(None, "--workspace", "-w", help="Folder for extraction and working files."),
+    workers: Optional[int] = typer.Option(None, "--workers", help="Analysis worker processes (default 2)."),
+    label: Optional[str] = typer.Option(None, "--label", help="Free-text label for this run."),
+    expected_projects: Optional[Path] = typer.Option(None, "--expected-projects", help="Text file with known project roots (one per line) to measure discovery coverage."),
+    skip: list[str] = typer.Option([], "--skip-phase", help="Skip a phase (repeatable), e.g. --skip-phase security_scan."),
+    no_nested: bool = typer.Option(False, "--no-nested", help="Do not expand nested ZIP archives."),
+    background: bool = typer.Option(False, "--background", help="Start a detached worker and return immediately."),
+    config: Optional[Path] = ConfigOpt,
+) -> None:
+    """Analyse a ZIP archive end to end (validation -> extraction -> ... -> reports)."""
+    overrides: dict = {}
+    if workers:
+        overrides.setdefault("analysis", {})["workers"] = workers
+    if no_nested:
+        overrides.setdefault("limits", {})["process_nested_archives"] = False
+    s = _settings(config, overrides)
+    from cia.services.runs import create_run, launch_worker
+
+    exp = None
+    if expected_projects:
+        exp = [ln.strip() for ln in expected_projects.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.startswith("#")]
+    try:
+        run_id = create_run(s, source, workspace=workspace, label=label, expected_projects=exp)
+    except CIAError as exc:
+        _fail(str(exc))
+    typer.secho(f"Run {run_id} created for {source}", fg=typer.colors.CYAN)
+    if background:
+        pid = launch_worker(s, run_id, str(config) if config else None)
+        typer.echo(f"Worker started (pid {pid}). Follow it with: cia status {run_id}  or in the dashboard.")
+        return
+    _run_foreground(s, run_id, skip)
+
+
+def _run_foreground(s, run_id: str, skip: list[str] | None = None) -> None:
+    from cia.core.cancel import CancelToken
+    from cia.services.pipeline import run_pipeline
+
+    token = CancelToken()
+
+    def _sigint(_sig, _frm):
+        typer.secho("\nCancellation requested - finishing the current unit of work...", fg=typer.colors.YELLOW)
+        token.cancel("cancelled by user (Ctrl+C)")
+
+    old = signal.signal(signal.SIGINT, _sigint)
+    try:
+        from cia.database.models import AnalysisRun
+        from cia.database.session import session_scope
+        from sqlalchemy import select
+
+        def _db_flag() -> bool:
+            with session_scope(s.database_path) as ses:
+                return bool(ses.execute(select(AnalysisRun.cancel_requested).where(AnalysisRun.id == run_id)).scalar_one_or_none())
+
+        token._db_check = _db_flag  # also honour 'cia cancel' / dashboard cancel
+        status = run_pipeline(s, run_id, cancel=token, echo=True, skip_phases=skip)
+    finally:
+        signal.signal(signal.SIGINT, old)
+    _print_final(s, run_id, status)
+    if status == "failed":
+        raise typer.Exit(1)
+
+
+@app.command(hidden=True)
+def worker(run_id: str, config: Optional[Path] = ConfigOpt) -> None:
+    """Internal: execute a run in this process (used by the dashboard's background worker)."""
+    s = _settings(config)
+    from cia.services.pipeline import run_pipeline
+
+    status = run_pipeline(s, run_id, echo=True)
+    raise typer.Exit(0 if status != "failed" else 1)
+
+
+@app.command()
+def resume(run_id: str, background: bool = typer.Option(False, "--background"), config: Optional[Path] = ConfigOpt) -> None:
+    """Resume an interrupted, cancelled or failed run; completed work is not repeated."""
+    s = _settings(config)
+    from cia.services.runs import launch_worker, prepare_resume, reconcile_stale_runs
+
+    reconcile_stale_runs(s)
+    try:
+        prepare_resume(s, run_id)
+    except CIAError as exc:
+        _fail(str(exc))
+    if background:
+        pid = launch_worker(s, run_id, str(config) if config else None)
+        typer.echo(f"Resumed in background (pid {pid}).")
+        return
+    _run_foreground(s, run_id)
+
+
+@app.command()
+def cancel(run_id: str, config: Optional[Path] = ConfigOpt) -> None:
+    """Request graceful cancellation of a running analysis (it stays resumable)."""
+    s = _settings(config)
+    from cia.services.runs import request_cancel
+
+    try:
+        ok = request_cancel(s, run_id)
+    except CIAError as exc:
+        _fail(str(exc))
+    typer.echo("Cancellation requested." if ok else "Run is not active.")
+
+
+@app.command()
+def runs(limit: int = typer.Option(30, "--limit"), config: Optional[Path] = ConfigOpt) -> None:
+    """List analysis runs."""
+    s = _settings(config)
+    from cia.services.runs import list_runs, reconcile_stale_runs
+
+    reconcile_stale_runs(s)
+    rows = list_runs(s, limit)
+    if not rows:
+        typer.echo("No runs yet. Start one with: cia analyze <archive.zip>")
+        return
+    for r in rows:
+        cov = "complete" if r["complete"] else ("INCOMPLETE" if r["complete"] is False else "-")
+        typer.echo(f"{r['id']}  {r['status']:<11} {cov:<10} {r['created_at'] or '':<20} {r['source_filename'] or r['source']}")
+
+
+@app.command()
+def status(run_id: str, config: Optional[Path] = ConfigOpt) -> None:
+    """Show phase progress, coverage and recent errors of a run."""
+    s = _settings(config)
+    from sqlalchemy import select
+
+    from cia.core.coverage import compute_coverage
+    from cia.database.models import AnalysisRun, RunEvent
+    from cia.database.session import session_scope
+
+    with session_scope(s.database_path) as ses:
+        run = ses.get(AnalysisRun, run_id)
+        if run is None:
+            _fail(f"unknown run {run_id}")
+        typer.echo(f"Run {run.id}  status={run.status}  phase={run.current_phase or '-'}  source={run.source_path}")
+        for ph in run.phases:
+            pct = f"{100.0 * ph.items_done / ph.items_total:.1f}%" if ph.items_total else ""
+            typer.echo(f"  {ph.phase:<16} {ph.status:<10} {ph.items_done or 0:>9}/{ph.items_total or '-':<9} {pct:>7}  "
+                       f"warn={ph.warnings} err={ph.errors}  {ph.message or ''}")
+        cov = compute_coverage(ses, run_id)
+        typer.echo(cov["banner"])
+        errs = ses.execute(select(RunEvent).where(RunEvent.run_id == run_id, RunEvent.level == "error").order_by(RunEvent.id.desc()).limit(10)).scalars().all()
+        for e in errs:
+            typer.echo(f"  ERROR [{e.phase}] {e.message} {e.path or ''}")
+
+
+@app.command()
+def validate(archive: Path, config: Optional[Path] = ConfigOpt) -> None:
+    """Validate a ZIP archive without extracting it (safety limits, encryption, traversal, zip bombs)."""
+    s = _settings(config)
+    from cia.archive.validator import validate_zip
+
+    summary, decisions = validate_zip(archive, s.limits, dest_dir=s.workspace_dir)
+    typer.echo(json.dumps(summary.to_dict(), indent=2))
+    problems = [d for d in decisions if d.status not in ("pending",)]
+    for d in problems[:50]:
+        typer.echo(f"  {d.status:<15} {d.name[:120]}  - {d.reason}")
+    if len(problems) > 50:
+        typer.echo(f"  ... {len(problems) - 50} more")
+    raise typer.Exit(0 if summary.status != "invalid" else 1)
+
+
+@app.command()
+def report(
+    run_id: str,
+    formats: Optional[str] = typer.Option(None, "--formats", help="Comma list: pdf,docx,xlsx,html,json,sbom"),
+    config: Optional[Path] = ConfigOpt,
+) -> None:
+    """(Re)generate reports for a run."""
+    s = _settings(config)
+    from cia.reporting.generate import generate_reports
+
+    fmts = [f.strip() for f in formats.split(",")] if formats else None
+    outputs = generate_reports(s, run_id, formats=fmts)
+    for kind, path in outputs:
+        typer.echo(f"{kind:<6} {path}")
+
+
+@app.command()
+def compare(run_a: str, run_b: str, config: Optional[Path] = ConfigOpt) -> None:
+    """Compare two runs (projects, coverage, findings added/resolved) and write an HTML + JSON comparison."""
+    s = _settings(config)
+    from cia.reporting.compare import compare_runs_to_files
+
+    paths = compare_runs_to_files(s, run_a, run_b)
+    for p in paths:
+        typer.echo(str(p))
+
+
+@app.command()
+def tools(config: Optional[Path] = ConfigOpt) -> None:
+    """Show which optional external tools (ruff, eslint, semgrep, gitleaks, trivy, syft, D365 xppc) are installed."""
+    s = _settings(config)
+    from cia.services.toolcheck import detect_all
+
+    for row in detect_all(s):
+        typer.echo(f"{row['tool']:<10} {row['status']:<9} {row.get('version') or '':<30} {row.get('path') or row.get('note') or ''}")
+
+
+@app.command()
+def delete(run_id: str, yes: bool = typer.Option(False, "--yes", help="Do not ask for confirmation."), config: Optional[Path] = ConfigOpt) -> None:
+    """Delete a run (database rows and its workspace folder; the original archive is never touched)."""
+    s = _settings(config)
+    if not yes and not typer.confirm(f"Delete run {run_id} and its workspace?"):
+        raise typer.Exit(1)
+    from cia.services.runs import delete_run
+
+    try:
+        delete_run(s, run_id)
+    except CIAError as exc:
+        _fail(str(exc))
+    typer.echo("Deleted.")
+
+
+@app.command()
+def serve(
+    host: Optional[str] = typer.Option(None, "--host"),
+    port: Optional[int] = typer.Option(None, "--port"),
+    open_browser: bool = typer.Option(False, "--open", help="Open the dashboard in the default browser."),
+    config: Optional[Path] = ConfigOpt,
+) -> None:
+    """Start the local dashboard (default http://127.0.0.1:8000, localhost only)."""
+    overrides: dict = {}
+    if host:
+        overrides.setdefault("server", {})["host"] = host
+    if port:
+        overrides.setdefault("server", {})["port"] = port
+    s = _settings(config, overrides)
+    from cia.services.server import run_server
+
+    run_server(s, open_browser=open_browser, config_path=str(config) if config else None)
+
+
+@app.command()
+def stop(
+    keep_analyses: bool = typer.Option(False, "--keep-analyses", help="Do not cancel running analyses."),
+    config: Optional[Path] = ConfigOpt,
+) -> None:
+    """Stop the dashboard server and (unless --keep-analyses) gracefully cancel running analyses."""
+    s = _settings(config)
+    from cia.services.server import stop_server
+
+    msgs = stop_server(s, cancel_analyses=not keep_analyses)
+    for m in msgs:
+        typer.echo(m)
+
+
+@db_app.command("backup")
+def db_backup(config: Optional[Path] = ConfigOpt) -> None:
+    """Consistent online backup of the SQLite database into data/backups."""
+    s = _settings(config)
+    from cia.database.session import backup_database
+
+    typer.echo(str(backup_database(s.database_path, s.backups_dir)))
+
+
+@db_app.command("check")
+def db_check(config: Optional[Path] = ConfigOpt) -> None:
+    """Run SQLite integrity and foreign-key checks."""
+    s = _settings(config)
+    from cia.database.session import integrity_check
+
+    res = integrity_check(s.database_path)
+    typer.echo(json.dumps(res, indent=2))
+    raise typer.Exit(0 if res["ok"] else 1)
+
+
+@db_app.command("restore")
+def db_restore(backup: Path, yes: bool = typer.Option(False, "--yes"), config: Optional[Path] = ConfigOpt) -> None:
+    """Restore a backup (the current database is kept as *.pre-restore). Stop CIA first."""
+    s = _settings(config)
+    if not yes and not typer.confirm(f"Replace {s.database_path} with {backup}?"):
+        raise typer.Exit(1)
+    from cia.database.session import restore_database
+
+    try:
+        typer.echo(str(restore_database(backup, s.database_path)))
+    except (ValueError, FileNotFoundError) as exc:
+        _fail(str(exc))
+
+
+@ai_app.command("packets")
+def ai_packets(run_id: str, config: Optional[Path] = ConfigOpt) -> None:
+    """(Re)build the per-project AI analysis packets and CLAUDE_ANALYSIS_GUIDE.md (local files only, nothing sent)."""
+    s = _settings(config)
+    from cia.ai.packets import build_all_packets
+
+    out = build_all_packets(s, run_id)
+    typer.echo(f"Packets written to {out}")
+
+
+@ai_app.command("run")
+def ai_run(
+    run_id: str,
+    project: str = typer.Option(..., "--project", help="Project UID, e.g. P0003."),
+    confirm: bool = typer.Option(False, "--confirm-send", help="Required: confirms you reviewed the disclosure and allow sending."),
+    config: Optional[Path] = ConfigOpt,
+) -> None:
+    """Send ONE project's packet to the configured AI provider (requires ai.enabled and --confirm-send)."""
+    s = _settings(config)
+    from cia.ai.service import disclose, send_project
+
+    info = disclose(s, run_id, project)
+    typer.echo(info["text"])
+    if not confirm:
+        typer.secho("Nothing was sent. Re-run with --confirm-send to send exactly the content listed above.", fg=typer.colors.YELLOW)
+        raise typer.Exit(0)
+    res = send_project(s, run_id, project, user_confirmed=True)
+    typer.echo(json.dumps(res, indent=2))
+
+
+@app.command("make-sample")
+def make_sample(out: Path = typer.Argument(Path("samples/sample_portfolio.zip"))) -> None:
+    """Build the synthetic sample portfolio archive (no real code, no real secrets)."""
+    from cia.services.sample import build_sample_archive
+
+    p = build_sample_archive(out)
+    typer.echo(f"Sample archive: {p} ({p.stat().st_size} bytes)")
+
+
+@app.command()
+def doctor(config: Optional[Path] = ConfigOpt) -> None:
+    """Check the environment: Python, packages, disk space, database, port, external tools."""
+    s = _settings(config)
+    from cia.services.toolcheck import doctor_report
+
+    for line in doctor_report(s):
+        typer.echo(line)
+
+
+def main() -> None:
+    try:
+        app()
+    except CIAError as exc:  # pragma: no cover - top-level guard
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        sys.exit(1)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    main()

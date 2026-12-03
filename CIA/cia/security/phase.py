@@ -1,0 +1,242 @@
+"""Pipeline phase: security scanning beyond the per-file text scan done during static analysis.
+
+1. File-name based findings over ALL inventoried files (also binary / excluded ones): key stores,
+   private keys, committed .env files, credential files, Terraform state.
+2. Dependency advisory matching against the embedded curated list (cia.security.advisories).
+3. Optional external tools (gitleaks, semgrep, trivy, syft) - see cia.security.external.
+4. Per-project risk summary (Project.risk_json).
+
+Idempotent: only rows created by this phase (scanners below) are deleted before re-running; the
+content findings of the static-analysis phase (scanner "cia") are left untouched.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+from collections import Counter, defaultdict
+from typing import Any
+
+from sqlalchemy import delete, select, update
+
+from cia.core.constants import Confidence, Severity, Verification
+from cia.database.models import Dependency, FileRecord, Project, SecurityFinding, ToolRun
+from cia.security.advisories import CURATED_ON, DISCLAIMER, match_dependency
+from cia.security.external import EXTERNAL_SCANNERS, EXTERNAL_TOOLS, run_external_tools
+from cia.services.context import PipelineContext
+
+FILE_SCANNER = "cia-files"
+ADVISORY_SCANNER = "cia-advisories"
+PHASE_SCANNERS = (FILE_SCANNER, ADVISORY_SCANNER, *EXTERNAL_SCANNERS)
+
+SEVERITY_WEIGHT = {Severity.CRITICAL: 10.0, Severity.HIGH: 5.0, Severity.MEDIUM: 2.0, Severity.LOW: 0.5, Severity.INFO: 0.0}
+CONFIDENCE_FACTOR = {Confidence.HIGH: 1.0, Confidence.MEDIUM: 0.6, Confidence.LOW: 0.3}
+RISK_SCALE = 25.0
+NOT_EVIDENCE_OF_SECURITY = (
+    "Absence of findings is not evidence of security: CIA performs static pattern matching, optional tool scans and an "
+    "embedded advisory lookup; it does not prove that a project is free of vulnerabilities."
+)
+
+_KEYSTORE_EXT = {".pfx", ".p12", ".jks", ".keystore", ".kdbx", ".ppk", ".p8", ".bks", ".pkcs12"}
+_PRIVATE_KEY_NAMES = {"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
+_CREDENTIAL_NAMES = {
+    "credentials", "credentials.json", "credentials.xml", "credentials.yml", "credentials.yaml", ".git-credentials", ".netrc", "_netrc",
+    ".pgpass", "secrets.yml", "secrets.yaml", "secrets.json", ".s3cfg", ".boto", ".dockercfg", "client_secret.json",
+    "service-account.json", "serviceaccount.json", ".htpasswd", "htpasswd",
+}
+_ENV_TEMPLATE = re.compile(r"\.(?:example|sample|template|dist|defaults?|tmpl|tpl)$|example|sample|template", re.IGNORECASE)
+
+
+def _fp(*parts: Any) -> str:
+    return hashlib.sha256("|".join(str(p) for p in parts).encode("utf-8", "replace")).hexdigest()[:32]
+
+
+def classify_filename(rel_path: str, filename: str, extension: str) -> dict[str, Any] | None:
+    """Return a finding template for sensitive file names, or None."""
+    low = filename.lower()
+    ext = (extension or "").lower()
+    if ext in _KEYSTORE_EXT:
+        return {"rule_id": "CIA-SEC-FILE-KEYSTORE", "title": f"Key store / credential container committed ({ext})", "severity": Severity.HIGH,
+                "confidence": Confidence.MEDIUM, "verification_status": Verification.POTENTIAL, "cwe": "CWE-312",
+                "description": "A file type that normally stores private keys or credentials is part of the source tree. Its content was not "
+                               "inspected (binary or protected); whether it holds live keys is unknown.",
+                "remediation": "Remove it from the repository and history, rotate the contained keys, and store key material in a key vault."}
+    if low in _PRIVATE_KEY_NAMES or ext == ".key":
+        return {"rule_id": "CIA-SEC-FILE-PRIVATE-KEY", "title": "Private key file committed", "severity": Severity.HIGH,
+                "confidence": Confidence.MEDIUM, "verification_status": Verification.POTENTIAL, "cwe": "CWE-321",
+                "description": "A file named like a private key is present. Content-based detection reports key material separately when the "
+                               "file could be scanned.",
+                "remediation": "Remove the key, rotate it and use a secret manager or SSH agent."}
+    if (low == ".env" or low.startswith(".env.") or low.endswith(".env")) and not _ENV_TEMPLATE.search(low):
+        return {"rule_id": "CIA-SEC-FILE-DOTENV", "title": "Environment file committed to source control", "severity": Severity.MEDIUM,
+                "confidence": Confidence.MEDIUM, "verification_status": Verification.HEURISTIC, "cwe": "CWE-538",
+                "description": "A .env file is part of the source tree. Such files usually hold environment-specific secrets; concrete secret "
+                               "values found in it are reported as separate findings.",
+                "remediation": "Commit only a template (.env.example) and keep real .env files out of version control."}
+    if low in _CREDENTIAL_NAMES:
+        sev = Severity.HIGH
+        return {"rule_id": "CIA-SEC-FILE-CREDENTIALS", "title": f"Credential file committed ({filename})", "severity": sev,
+                "confidence": Confidence.MEDIUM, "verification_status": Verification.POTENTIAL, "cwe": "CWE-312",
+                "description": "A file whose name is used for stored credentials (password files, cloud CLI credentials, git credentials, ...) "
+                               "is present.",
+                "remediation": "Remove it from the repository and history and rotate any credentials it contains."}
+    if low in ("terraform.tfstate", "terraform.tfstate.backup") or low.endswith(".tfstate"):
+        return {"rule_id": "CIA-SEC-FILE-TFSTATE", "title": "Terraform state file committed", "severity": Severity.HIGH,
+                "confidence": Confidence.HIGH, "verification_status": Verification.POTENTIAL, "cwe": "CWE-312",
+                "description": "Terraform state stores resource attributes, often including passwords and keys, in plain text.",
+                "remediation": "Use a remote, encrypted state backend and remove state files from the repository."}
+    if low in (".bash_history", ".zsh_history", ".psql_history", ".mysql_history"):
+        return {"rule_id": "CIA-SEC-FILE-SHELL-HISTORY", "title": "Shell history file committed", "severity": Severity.MEDIUM,
+                "confidence": Confidence.MEDIUM, "verification_status": Verification.HEURISTIC, "cwe": "CWE-532",
+                "description": "Shell/database client history frequently contains credentials typed on the command line.",
+                "remediation": "Remove history files from the repository and review them for secrets."}
+    return None
+
+
+def _filename_findings(ctx: PipelineContext) -> int:
+    with ctx.session() as s:
+        content_hits = {
+            (fid, rid)
+            for fid, rid in s.execute(
+                select(SecurityFinding.file_id, SecurityFinding.rule_id).where(
+                    SecurityFinding.run_id == ctx.run_id, SecurityFinding.scanner == "cia", SecurityFinding.file_id.is_not(None)
+                )
+            ).all()
+        }
+        files_with_key_material = {fid for fid, rid in content_hits if rid == "CIA-SEC-SECRET-PRIVATE-KEY"}
+        rows = s.execute(
+            select(FileRecord.id, FileRecord.rel_path, FileRecord.filename, FileRecord.extension, FileRecord.project_id, FileRecord.is_vendor,
+                   FileRecord.analysis_status)
+            .where(FileRecord.run_id == ctx.run_id)
+        ).all()
+    out = []
+    for fid, rel, filename, ext, pid, is_vendor, status in rows:
+        if is_vendor:
+            continue
+        tpl = classify_filename(rel, filename, ext)
+        if tpl is None:
+            continue
+        if tpl["rule_id"] == "CIA-SEC-FILE-PRIVATE-KEY" and fid in files_with_key_material:
+            continue  # content scan already confirmed key material in this file
+        meta = {"analysis_status": status}
+        out.append({**tpl, "run_id": ctx.run_id, "project_id": pid, "file_id": fid, "path": rel, "line": None, "category": "sensitive_file",
+                    "finding_class": "secret", "evidence": f"file present: {rel}", "scanner": FILE_SCANNER,
+                    "fingerprint": _fp(tpl["rule_id"], rel), "metadata_json": json.dumps(meta)})
+    with ctx.session() as s:
+        ctx.bulk_insert(s, SecurityFinding, out)
+    return len(out)
+
+
+def _advisory_findings(ctx: PipelineContext) -> int:
+    with ctx.session() as s:
+        deps = s.execute(
+            select(Dependency).where(Dependency.run_id == ctx.run_id, Dependency.ecosystem.in_(["npm", "pypi", "maven", "nuget"]))
+        ).scalars().all()
+        s.expunge_all()
+    out = []
+    seen: set[tuple] = set()
+    for d in deps:
+        for m in match_dependency(d.ecosystem, d.name, d.version_spec, d.resolved_version):
+            adv = m.advisory
+            key = (d.project_id, adv.id, d.name.lower(), m.version)
+            if key in seen:
+                continue
+            seen.add(key)
+            exact = m.exact
+            sev = adv.severity
+            if not exact:
+                sev = {Severity.CRITICAL: Severity.HIGH, Severity.HIGH: Severity.MEDIUM, Severity.MEDIUM: Severity.LOW}.get(sev, sev)
+            version_note = (f"resolved/pinned version {m.version}" if exact else
+                            f"declared range '{d.version_spec}' allows {m.version} (lower bound); the installed version is unknown (no lockfile)")
+            desc = (f"{adv.summary} Affected component: {d.name} ({version_note}). Advisory: {adv.id}"
+                    + (f" (also {', '.join(adv.aliases)})" if adv.aliases else "") + f". {DISCLAIMER}")
+            out.append({
+                "run_id": ctx.run_id, "project_id": d.project_id, "file_id": d.manifest_file_id, "path": d.manifest_path, "line": d.line,
+                "rule_id": f"CIA-ADV-{adv.id}", "category": "malicious_package" if adv.kind == "malicious" else "vulnerable_dependency",
+                "finding_class": "dependency", "severity": sev, "confidence": Confidence.HIGH if exact else Confidence.LOW,
+                "verification_status": Verification.POTENTIAL if exact else Verification.HEURISTIC,
+                "title": f"{d.name} {m.version}: {adv.title}"[:300], "description": desc[:3000],
+                "evidence": f"{d.manifest_path}: {d.name} {d.version_spec or ''}{' -> ' + d.resolved_version if d.resolved_version else ''}".strip()[:300],
+                "remediation": (f"Upgrade {d.name} to {adv.fixed_in} or later." if adv.fixed_in else
+                                "Remove or replace this package; no fixed version exists." if adv.all_versions else
+                                f"Remove the affected version of {d.name} and verify the integrity of systems that installed it."),
+                "scanner": ADVISORY_SCANNER, "cwe": None, "fingerprint": _fp(adv.id, d.project_id, d.name, m.version),
+                "metadata_json": json.dumps({"advisory": adv.id, "aliases": list(adv.aliases), "curated_on": CURATED_ON, "exact_version": exact,
+                                             "ecosystem": d.ecosystem}),
+            })
+    with ctx.session() as s:
+        ctx.bulk_insert(s, SecurityFinding, out)
+    return len(out)
+
+
+def risk_summary(findings: list[tuple[str, str, str, str, str]]) -> dict[str, Any]:
+    """findings: list of (severity, confidence, verification_status, finding_class, rule_id)."""
+    sev = Counter(f[0] for f in findings)
+    conf = Counter(f[1] for f in findings)
+    ver = Counter(f[2] for f in findings)
+    cls = Counter(f[3] for f in findings)
+    rules = Counter(f[4] for f in findings)
+    raw = sum(SEVERITY_WEIGHT.get(f[0], 0.0) * CONFIDENCE_FACTOR.get(f[1], 0.3) for f in findings)
+    index = round(100.0 * (1.0 - math.exp(-raw / RISK_SCALE)), 1)
+    return {
+        "total_findings": len(findings),
+        "by_severity": {k: sev.get(k, 0) for k in Severity.ORDER},
+        "by_confidence": dict(conf),
+        "by_verification": dict(ver),
+        "by_class": dict(cls),
+        "top_rules": rules.most_common(5),
+        "security_risk_index": index,
+        "risk_index_basis": "heuristic",
+        "risk_index_formula": (
+            "raw = sum(severity_weight x confidence_factor) with severity weights critical=10, high=5, medium=2, low=0.5, info=0 and "
+            f"confidence factors high=1.0, medium=0.6, low=0.3; index = 100 x (1 - exp(-raw / {RISK_SCALE:g})), 0-100"
+        ),
+        "risk_index_inputs": {"raw_score": round(raw, 2)},
+        "statement": NOT_EVIDENCE_OF_SECURITY,
+    }
+
+
+def _project_risk(ctx: PipelineContext) -> None:
+    with ctx.session() as s:
+        rows = s.execute(
+            select(SecurityFinding.project_id, SecurityFinding.severity, SecurityFinding.confidence, SecurityFinding.verification_status,
+                   SecurityFinding.finding_class, SecurityFinding.rule_id).where(SecurityFinding.run_id == ctx.run_id)
+        ).all()
+        pids = [p for (p,) in s.execute(select(Project.id).where(Project.run_id == ctx.run_id)).all()]
+        tools = {t: st for t, st in s.execute(select(ToolRun.tool, ToolRun.status).where(ToolRun.run_id == ctx.run_id)).all()}
+    per: dict[int | None, list] = defaultdict(list)
+    for pid, *rest in rows:
+        if rest[4] == "CIA-SEC-SCAN-LIMITED":
+            continue
+        per[pid].append(tuple(rest))
+    coverage_note = {
+        "external_tools": {t: tools.get(t, "not run") for t in EXTERNAL_TOOLS},
+        "advisory_list": f"embedded list curated {CURATED_ON} (not a vulnerability database)",
+    }
+    with ctx.session() as s:
+        for pid in pids:
+            summary = risk_summary(per.get(pid, []))
+            summary["scan_coverage"] = coverage_note
+            s.execute(update(Project).where(Project.id == pid).values(risk_json=json.dumps(summary)))
+
+
+def run_security_scan(ctx: PipelineContext) -> None:
+    with ctx.session() as s:
+        s.execute(delete(SecurityFinding).where(SecurityFinding.run_id == ctx.run_id, SecurityFinding.scanner.in_(PHASE_SCANNERS)))
+        s.execute(delete(ToolRun).where(ToolRun.run_id == ctx.run_id, ToolRun.tool.in_(EXTERNAL_TOOLS)))
+    ctx.progress(total=4, done=0, message="file-name checks", force=True)
+    n_files = _filename_findings(ctx)
+    ctx.cancel.check()
+    ctx.progress(done=1, message="dependency advisories", force=True)
+    n_adv = _advisory_findings(ctx)
+    ctx.cancel.check()
+    ctx.progress(done=2, message="external tools", force=True)
+    statuses = run_external_tools(ctx)
+    ctx.cancel.check()
+    ctx.progress(done=3, message="risk summaries", force=True)
+    _project_risk(ctx)
+    ran = [t for t, st in statuses.items() if st == "ok"]
+    ctx.progress(done=4, message=f"{n_files} sensitive-file findings, {n_adv} advisory matches; external tools run: {', '.join(ran) or 'none'}",
+                 force=True)

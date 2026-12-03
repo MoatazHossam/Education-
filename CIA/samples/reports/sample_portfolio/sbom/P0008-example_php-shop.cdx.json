@@ -1,0 +1,106 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:c7ea5df9-2d20-537f-a508-90e8f58efa8e",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-02T18:01:31Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "Codebase Intelligence Auditor (CIA)",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "example/php-shop",
+      "bom-ref": "cia-project:P0008"
+    },
+    "properties": [
+      {
+        "name": "cia:run_id",
+        "value": "RUN-20261202-180127-74064d"
+      },
+      {
+        "name": "cia:archive_sha256",
+        "value": "d84b78e436e043fdc393b18479866afcc75108cdb099a8c85d0046d3f8d9599c"
+      },
+      {
+        "name": "cia:note",
+        "value": "Generated from declared manifests and lockfiles; not verified against installed artefacts. Components without a version were declared with a range and no lockfile resolution."
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/guzzlehttp/guzzle",
+      "name": "guzzlehttp/guzzle",
+      "purl": "pkg:composer/guzzlehttp/guzzle",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "composer"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "^7.0"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/php-shop/composer.json"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/monolog/monolog",
+      "name": "monolog/monolog",
+      "purl": "pkg:composer/monolog/monolog",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cia:ecosystem",
+          "value": "composer"
+        },
+        {
+          "name": "cia:direct",
+          "value": "true"
+        },
+        {
+          "name": "cia:source",
+          "value": "manifest"
+        },
+        {
+          "name": "cia:version_spec",
+          "value": "2.*"
+        },
+        {
+          "name": "cia:manifest",
+          "value": "portfolio/php-shop/composer.json"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "cia-project:P0008",
+      "dependsOn": [
+        "pkg:composer/guzzlehttp/guzzle",
+        "pkg:composer/monolog/monolog"
+      ]
+    }
+  ]
+}

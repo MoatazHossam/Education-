@@ -1,0 +1,191 @@
+"""Run management shared by the CLI and the dashboard: create, launch, cancel, resume, list, delete."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import delete, select
+
+from cia.core.config import CIASettings
+from cia.core.constants import PHASE_NAMES, PhaseState, RunStatus
+from cia.core.errors import CIAError
+from cia.core.ids import new_run_id
+from cia.core.resources import pid_alive
+from cia.core.timeutil import utcnow
+from cia.database.models import AnalysisRun, PhaseStatus
+from cia.database.session import init_db, session_scope
+
+
+def create_run(
+    settings: CIASettings,
+    source: str | Path,
+    workspace: str | Path | None = None,
+    label: str | None = None,
+    expected_projects: list[str] | None = None,
+    parent_run_id: str | None = None,
+) -> str:
+    """Register a new run for a ZIP archive or an already-extracted directory."""
+    src = Path(source).expanduser()
+    if not src.exists():
+        raise CIAError(f"input not found: {src}")
+    src = src.resolve()
+    if src.is_dir():
+        kind = "directory"
+    elif src.is_file():
+        kind = "zip"
+    else:
+        raise CIAError(f"input is neither a file nor a directory: {src}")
+    init_db(settings.database_path)
+    run_id = new_run_id()
+    ws_root = Path(workspace).expanduser().resolve() if workspace else settings.workspace_dir
+    ws = ws_root / run_id
+    ws.mkdir(parents=True, exist_ok=True)
+    extraction = (ws / "extracted") if kind == "zip" else src
+    with session_scope(settings.database_path) as s:
+        s.add(
+            AnalysisRun(
+                id=run_id,
+                label=label,
+                source_path=str(src),
+                source_kind=kind,
+                source_filename=src.name,
+                source_size_bytes=src.stat().st_size if kind == "zip" else None,
+                workspace_path=str(ws),
+                extraction_path=str(extraction),
+                status=RunStatus.QUEUED,
+                expected_projects_json=json.dumps(expected_projects) if expected_projects else None,
+                parent_run_id=parent_run_id,
+                config_json=json.dumps(settings.snapshot(), default=str),
+            )
+        )
+        for i, name in enumerate(PHASE_NAMES):
+            s.add(PhaseStatus(run_id=run_id, phase=name, order=i, status=PhaseState.PENDING))
+    return run_id
+
+
+def launch_worker(settings: CIASettings, run_id: str, config_path: str | None = None) -> int:
+    """Start the analysis in a separate, detached Python process. Returns its PID.
+
+    The worker is ``python -m cia worker <run_id>``; it records progress in SQLite, so the dashboard and
+    CLI can follow it, cancel it and resume it after an interruption.
+    """
+    logs = settings.logs_dir
+    logs.mkdir(parents=True, exist_ok=True)
+    out = open(logs / f"worker-{run_id}.log", "ab")
+    cmd = [sys.executable, "-m", "cia", "worker", run_id]
+    if config_path:
+        cmd += ["--config", str(config_path)]
+    env = dict(os.environ)
+    env["CIA_HOME"] = str(settings.home_path)
+    # Make the worker import THIS copy of CIA regardless of the working directory and of whether the package
+    # is pip-installed into the interpreter (source checkouts, portable copies).
+    pkg_parent = str(Path(__file__).resolve().parents[2])
+    env["PYTHONPATH"] = pkg_parent + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    kwargs: dict[str, Any] = {"stdout": out, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL, "env": env, "cwd": str(settings.home_path)}
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    else:
+        kwargs["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **kwargs)
+    with session_scope(settings.database_path) as s:
+        run = s.get(AnalysisRun, run_id)
+        run.worker_pid = proc.pid
+        run.status = RunStatus.RUNNING if run.status == RunStatus.QUEUED else run.status
+    return proc.pid
+
+
+def request_cancel(settings: CIASettings, run_id: str) -> bool:
+    with session_scope(settings.database_path) as s:
+        run = s.get(AnalysisRun, run_id)
+        if run is None:
+            raise CIAError(f"unknown run {run_id}")
+        if run.status not in RunStatus.ACTIVE:
+            return False
+        run.cancel_requested = True
+        if run.status == RunStatus.QUEUED and not pid_alive(run.worker_pid):
+            run.status = RunStatus.CANCELLED
+            run.finished_at = utcnow()
+        return True
+
+
+def reconcile_stale_runs(settings: CIASettings) -> list[str]:
+    """Runs marked running whose worker process is gone become ``interrupted`` (resumable)."""
+    changed = []
+    with session_scope(settings.database_path) as s:
+        for run in s.execute(select(AnalysisRun).where(AnalysisRun.status == RunStatus.RUNNING)).scalars():
+            if not pid_alive(run.worker_pid):
+                run.status = RunStatus.INTERRUPTED
+                run.error = (run.error or "") + " worker process ended unexpectedly; resume with 'cia resume'"
+                run.worker_pid = None
+                for ph in run.phases:
+                    if ph.status == PhaseState.RUNNING:
+                        ph.status = PhaseState.PENDING
+                changed.append(run.id)
+    return changed
+
+
+def prepare_resume(settings: CIASettings, run_id: str) -> None:
+    with session_scope(settings.database_path) as s:
+        run = s.get(AnalysisRun, run_id)
+        if run is None:
+            raise CIAError(f"unknown run {run_id}")
+        if run.status in RunStatus.ACTIVE and pid_alive(run.worker_pid):
+            raise CIAError(f"run {run_id} is still running (pid {run.worker_pid})")
+        if run.status == RunStatus.COMPLETED:
+            # Allow re-running phases that failed in a completed run (e.g. a report phase).
+            failed = [p for p in run.phases if p.status in (PhaseState.FAILED, PhaseState.CANCELLED, PhaseState.PENDING)]
+            if not failed:
+                raise CIAError(f"run {run_id} is already completed; nothing to resume")
+        for ph in run.phases:
+            if ph.status in (PhaseState.RUNNING, PhaseState.FAILED, PhaseState.CANCELLED):
+                ph.status = PhaseState.PENDING
+        run.status = RunStatus.QUEUED
+        run.cancel_requested = False
+
+
+def list_runs(settings: CIASettings, limit: int = 100) -> list[dict[str, Any]]:
+    init_db(settings.database_path)
+    with session_scope(settings.database_path) as s:
+        rows = s.execute(select(AnalysisRun).order_by(AnalysisRun.created_at.desc()).limit(limit)).scalars().all()
+        return [run_summary(r) for r in rows]
+
+
+def run_summary(r: AnalysisRun) -> dict[str, Any]:
+    cov = json.loads(r.coverage_json) if r.coverage_json else None
+    return {
+        "id": r.id,
+        "label": r.label,
+        "status": r.status,
+        "current_phase": r.current_phase,
+        "source": r.source_path,
+        "source_kind": r.source_kind,
+        "source_filename": r.source_filename,
+        "source_sha256": r.source_sha256,
+        "created_at": r.created_at.isoformat() if r.created_at else None,
+        "started_at": r.started_at.isoformat() if r.started_at else None,
+        "finished_at": r.finished_at.isoformat() if r.finished_at else None,
+        "error": r.error,
+        "complete": cov.get("complete") if cov else None,
+        "banner": cov.get("banner") if cov else None,
+        "workspace": r.workspace_path,
+    }
+
+
+def delete_run(settings: CIASettings, run_id: str, delete_files: bool = True) -> None:
+    with session_scope(settings.database_path) as s:
+        run = s.get(AnalysisRun, run_id)
+        if run is None:
+            raise CIAError(f"unknown run {run_id}")
+        if run.status in RunStatus.ACTIVE and pid_alive(run.worker_pid):
+            raise CIAError("cancel the run before deleting it")
+        ws = Path(run.workspace_path)
+        s.execute(delete(AnalysisRun).where(AnalysisRun.id == run_id))
+    # Only ever delete CIA's own workspace directory (never a user-supplied input directory).
+    if delete_files and ws.exists() and ws.name == run_id:
+        shutil.rmtree(ws, ignore_errors=True)

@@ -169,7 +169,22 @@ def test_long_lines_are_truncated_and_reported():
 
 
 def test_performance_50k_lines():
-    lines = [f"    result_{i} = self.service.process(item, options={{'retry': 3}})  # token handling" for i in range(50_000)]
-    t0 = time.monotonic()
-    scan("big.py", "Python", "\n".join(lines))
-    assert time.monotonic() - t0 < 3.0
+    """Guards against catastrophic regex backtracking without depending on the machine's speed.
+
+    A fixed wall-clock limit measured the hardware instead (3.47 s for this file on a 2016 4-core laptop,
+    about 1-2 s on CI). Backtracking blow-ups are super-linear, so check that 5x the lines costs about 5x the
+    time, and that the full scan stays inside CIA's own per-file time budget without being cut short.
+    """
+
+    def timed(n: int):
+        text = "\n".join(f"    result_{i} = self.service.process(item, options={{'retry': 3}})  # token handling" for i in range(n))
+        t0 = time.monotonic()
+        findings = scan("big.py", "Python", text)
+        return time.monotonic() - t0, findings
+
+    timed(2_000)  # warm-up: regex compilation, imports
+    small = min(timed(10_000)[0] for _ in range(2))
+    big, findings = timed(50_000)
+    assert big <= 12 * max(small, 0.05), f"super-linear scan time: 10k lines {small:.2f}s, 50k lines {big:.2f}s"
+    assert big < CIASettings().analysis.per_file_time_budget_seconds
+    assert not any(f.rule_id == LIMITED_RULE_ID for f in findings)  # scanned completely, not cut short by the budget

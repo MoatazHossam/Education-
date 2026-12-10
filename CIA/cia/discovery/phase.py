@@ -11,7 +11,7 @@ import json
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from sqlalchemy import case, delete, func, select, update
@@ -246,6 +246,18 @@ def _add_unmarked(ctx: PipelineContext, cands: dict[str, Candidate], dirs_with_s
             c.markers.append({"marker": "source files without manifest", "path": key or "."})
 
 
+def _find_readme(directory: Path) -> Path | None:
+    """The project's README with its real on-disk name (priority order of README_NAMES, case-insensitive)."""
+    try:
+        entries = {p.name.lower(): p for p in sorted(directory.iterdir()) if p.is_file()}
+    except OSError:
+        return None
+    for name in README_NAMES:
+        if name in entries:
+            return entries[name]
+    return None
+
+
 def _project_name(ctx: PipelineContext, c: Candidate) -> str:
     name = c.manifest.get("name")
     if not name and c.d365:
@@ -265,25 +277,15 @@ def _persist(ctx: PipelineContext, cands: dict[str, Candidate]) -> None:
             readme = None
             desc = c.manifest.get("description")
             desc_src = f"{c.manifest['_path']} (manifest description)" if desc else None
-            for rn in README_NAMES:
-                rp = f"{r}/{rn}" if r else rn
-                path = ctx.abs_path(rp)
-                if not path.exists():
-                    # case-insensitive match
-                    parent = path.parent
-                    if parent.exists():
-                        match = next((p for p in parent.iterdir() if p.name.lower() == rn and p.is_file()), None)
-                        if match is None:
-                            continue
-                        path = match
-                        rp = f"{r}/{match.name}" if r else match.name
-                    else:
-                        continue
+            path = _find_readme(ctx.abs_path(r))
+            if path is not None:
+                # Use the file's real name: on case-insensitive filesystems (Windows) a guessed name such as
+                # "readme.md" would also "exist" and end up in the evidence instead of "README.md".
+                rp = f"{r}/{path.name}" if r else path.name
                 readme = rp
                 summ = readme_summary(path)
                 if summ and not desc:
                     desc, desc_src = summ[0], f"{rp}:{summ[1]}-{summ[2]}"
-                break
             git = c.git or {}
             last = None
             if git.get("last_activity"):

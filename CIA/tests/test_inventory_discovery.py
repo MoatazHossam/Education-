@@ -271,3 +271,32 @@ def test_d365_package_detected(cia_home, run_pipeline_for, make_zip):
     models = json.loads(pkg.entry_points_json)["d365"]["models"]
     assert models[0]["Name"] == "CiaxModel" and models[0]["ModuleReferences"] == ["ApplicationSuite"]
     assert _files(cia_home, run_id)["Metadata/CiaxPkg/CiaxModel/AxClass/CiaxHelper.xml"].language == "X++"
+
+
+def test_readme_source_uses_real_file_name_on_case_insensitive_filesystems(cia_home, run_pipeline_for, make_zip, monkeypatch):
+    """Windows regression: Path('readme.md').exists() is True for README.md there, and the guessed lowercase name
+    must not end up in the evidence (it would not match the inventoried path)."""
+    import pathlib
+
+    real_exists = pathlib.Path.exists
+
+    def case_insensitive_exists(self, *a, **kw):
+        if real_exists(self, *a, **kw):
+            return True
+        parent = self.parent
+        return real_exists(parent) and parent.is_dir() and any(c.name.lower() == self.name.lower() for c in parent.iterdir())
+
+    files = {
+        "x/setup.py": "from setuptools import setup\nsetup(name='xpkg')\n",
+        "x/README.md": "# X\n\nX converts invoices to PDF.\n",
+        "y/package.json": '{"name": "y"}',
+        "y/ReadMe.Md": "# Y\n\nY sends reminders.\n",
+    }
+    archive = make_zip(files)
+    monkeypatch.setattr(pathlib.Path, "exists", case_insensitive_exists)
+    run_id = run_pipeline_for(archive, phases=PHASES)
+    p = _projects(cia_home, run_id)
+    assert p["x"].readme_path == "x/README.md" and p["x"].description_source == "x/README.md:3-3"
+    assert p["y"].readme_path == "y/ReadMe.Md" and p["y"].description_source == "y/ReadMe.Md:3-3"
+    inventoried = set(_files(cia_home, run_id))
+    assert p["x"].readme_path in inventoried and p["y"].readme_path in inventoried

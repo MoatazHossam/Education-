@@ -16,18 +16,23 @@ Gitleaks/Semgrep/Trivy/Syft parsers with synthetic tool output.
 
 | Interpreter | Result |
 |---|---|
-| Python 3.11.18 (pinned `requirements-dev.txt`) | **382 passed**, 0 failed (about 33 s) |
-| Python 3.13.18 (fresh venv from the same pins) | **382 passed**, 0 failed (about 31 s) |
+| Python 3.11.18 on Linux (pinned `requirements-dev.txt`) | **383 passed**, 0 failed (about 35 s) |
+| Python 3.13.18 on Linux (fresh venv from the same pins) | **383 passed**, 0 failed (about 31 s) |
 
 Static check: `ruff check --isolated --select F,E9 cia tests scripts` - no findings.
-Not run on Windows (see [LIMITATIONS.md](LIMITATIONS.md)).
+| Windows 10, Python 3.13.5 (`test_cia.bat`, 2026-12-10, before the fixes below) | 375 passed, 2 skipped (Ruff/ESLint not installed), 5 failed |
+
+The 5 Windows failures were a README file-name case bug on case-insensitive filesystems (4 tests; fixed, with a
+regression test that simulates Windows path behaviour) and a fixed 3-second timing limit that a 2016 laptop missed
+(the test now checks linear scaling instead). A Windows rerun with the fixes is pending; an end-to-end dashboard run of
+the sample portfolio on Windows was verified - see [ACCEPTANCE_TEST_REPORT.md](ACCEPTANCE_TEST_REPORT.md).
 
 ## Coverage of the specification (section 20)
 
 | Area | Test files (tests) | What is verified |
 |---|---|---|
 | A. Archive | `test_archive.py` (31) | valid ZIP, ZIP64 (65,600 entries), corrupted central directory, corrupted entry data (CRC) recorded as failed, empty and zero-byte files, not-a-zip, nested ZIP and depth limit, duplicate entries (second hashed, not written), Unicode/Arabic names, case collisions, Windows reserved/invalid names, 48 MB streamed entry with SHA-256 check, Zip Slip `../`, absolute/UNC/drive paths, symlink entries, per-entry and whole-archive zip-bomb limits, overlapping entries, encrypted entries, unsupported compression, file-size and file-count limits, invalid archive fails the run cleanly |
-| B. Inventory | `test_inventory_discovery.py` (13) | type/language detection incl. D365, test-file detection, binary/text, UTF-8/UTF-8-BOM/UTF-16/cp1252 detection across chunk boundaries, empty files, duplicate content, SHA-256 equality, Git index parsing and tracked/untracked status, eligibility policy reasons (vendor, generated, size, binary, unknown), directory input and symlinks |
+| B. Inventory | `test_inventory_discovery.py` (14) | type/language detection incl. D365, test-file detection, binary/text, UTF-8/UTF-8-BOM/UTF-16/cp1252 detection across chunk boundaries, empty files, duplicate content, SHA-256 equality, Git index parsing and tracked/untracked status, eligibility policy reasons (vendor, generated, size, binary, unknown), directory input and symlinks |
 | C. Discovery | `test_inventory_discovery.py` | Python, Node, .NET solution + modules, Java (Maven), nested CMake, vendor manifests ignored, monorepo workspaces, nested Git repositories, unmarked low-confidence groups, quoted README purpose with source lines, D365 package detection |
 | D. Analysis | `test_analyzers_*.py` (100), `test_quality_*.py` (10) | function/class/method detection with line numbers per language, exact Python complexity (equal to radon), routes per framework, imports, SQL tables and foreign keys, configuration parsing incl. invalid files (partial), config values never stored, generic analyser robustness, quality thresholds, Ruff/ESLint integration with CIA's own config |
 | E. Security | `test_security_*.py` (89) | synthetic secrets per provider, masking (raw values never in any field), placeholder and false-positive handling, test-directory confidence downgrade, injection/deserialisation/crypto/TLS/debug/Docker fixtures per language, advisory version ranges, external tool output parsers |

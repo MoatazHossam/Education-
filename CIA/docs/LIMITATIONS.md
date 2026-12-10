@@ -4,10 +4,12 @@ CIA reports its own limitations in every report (standing limitations plus run-s
 tools or partially analysed files). This page lists the standing ones.
 
 ## Verification status of this release
-- **Not run on Windows.** CIA was developed and tested on Linux (Python 3.11 and 3.13) with the Windows start
-  method for worker processes (`spawn`) and Windows path rules unit-tested. The batch files (`install.bat`,
-  `run_cia.bat`, `stop_cia.bat`, `test_cia.bat`, `analyze_zip.bat`) were written for Windows but could not be
-  executed in the development environment. Treat the first Windows run as an acceptance step.
+- **Windows: partly verified.** CIA was developed and tested on Linux (Python 3.11 and 3.13) with the Windows start
+  method for worker processes (`spawn`) and Windows path rules unit-tested. On 2026-12-10 `install.bat` and
+  `run_cia.bat` were run on Windows 10 (Python 3.13.5) and the sample portfolio was analysed end to end through the
+  dashboard with results identical to the reference run. The automated suite ran there too (375 passed; its 5
+  failures - a README file-name case bug and a hardware-dependent timing test - are fixed, rerun pending).
+  `stop_cia.bat` and `analyze_zip.bat` have not yet been run on Windows.
 - **No 5 GB production archive was analysed.** The largest test was a synthetic 1.4 GB archive with about 61,000
   entries (see [ACCEPTANCE_TEST_REPORT.md](ACCEPTANCE_TEST_REPORT.md) for measured times and memory).
 - External scanners Semgrep, Gitleaks, Trivy and Syft were not installed in the development environment; their

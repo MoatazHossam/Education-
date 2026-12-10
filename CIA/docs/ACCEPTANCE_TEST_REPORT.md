@@ -24,14 +24,15 @@ installed), 5 failed. Causes, both fixed:
   2016 laptop. The test now checks linear scaling (5x the lines in about 5x the time) and completion within CIA's
   per-file time budget, which catches catastrophic regex backtracking on any hardware.
 
-A rerun of `test_cia.bat` on Windows with these fixes is pending. Not yet run on Windows: `stop_cia.bat`,
+**Rerun on the same Windows PC after the fixes (2026-12-10, `main` at the merge of PR #113):** `test_cia.bat` -
+381 passed, 2 skipped (Ruff and ESLint not installed), 0 failed, in 87.6 s. Not yet run on Windows: `stop_cia.bat`,
 `analyze_zip.bat`.
 
 ## Section 21 criteria
 
 | # | Criterion | Result | Evidence |
 |---|---|---|---|
-| 1 | Starts successfully on Windows | **PASS** (2026-12-10) | On the user's Windows 10 PC (Python 3.13.5): `install.bat` completed, `run_cia.bat` started the dashboard, and the sample portfolio was analysed end to end through it with results identical to the reference run (see the update above). Before that, Windows-specific behaviour was covered off-Windows: `spawn` worker start method, Windows path sanitisation (reserved names, invalid characters, case collisions, drive/UNC paths), long-path prefix code path. `test_cia.bat` ran there (375 passed; 5 failures fixed, see above; rerun pending); `stop_cia.bat` and `analyze_zip.bat` have not yet been run on Windows. |
+| 1 | Starts successfully on Windows | **PASS** (2026-12-10) | On the user's Windows 10 PC (Python 3.13.5): `install.bat` completed, `run_cia.bat` started the dashboard, and the sample portfolio was analysed end to end through it with results identical to the reference run (see the update above). Before that, Windows-specific behaviour was covered off-Windows: `spawn` worker start method, Windows path sanitisation (reserved names, invalid characters, case collisions, drive/UNC paths), long-path prefix code path. `test_cia.bat` ran there: first 375 passed / 5 failed, then after the fixes 381 passed, 2 skipped, 0 failed; `stop_cia.bat` and `analyze_zip.bat` have not yet been run on Windows. |
 | 2 | Accepts a manually supplied ZIP file | **PASS** | CLI `cia analyze <zip>`; dashboard: path field, folder browser, upload (API tests); the dashboard accepted a ZIP on Windows (2026-12-10); `analyze_zip.bat` drag-and-drop not yet executed. |
 | 3 | Safely extracts a representative large archive | **PASS (synthetic 1.4 GB)** | Synthetic archive 1,393,476,068 bytes, 61,158 entries (`scripts/make_large_archive.py`): validation 4.0 s, extraction 21.4 s, 1.6 GB extracted, SHA-256 of every file recorded. Safety behaviour on hostile entries: 31 archive tests + edge-case sample. A 5 GB production archive was **not** tested. |
 | 4 | Creates a complete file inventory | **PASS** | Inventory coverage 100.0 % in every run (61,158/61,158 on the large archive; 136/136 sample; 13/13 edge cases incl. blocked/encrypted/duplicate entries, each with a reason). |
@@ -41,7 +42,7 @@ A rerun of `test_cia.bat` on Windows with these fixes is pending. Not yet run on
 | 8 | Calculates analysis coverage correctly | **PASS** | Coverage unit tests with seeded states; end-to-end runs: COMPLETE for sample and large archive, INCOMPLETE for the edge-case archive with the exact unmet conditions (1 encrypted entry, 2 blocked entries). |
 | 9 | Supports interrupted-run recovery | **PASS** | Large archive: background worker killed with `kill -9` at 15,330/52,027 files of static analysis -> run shown as `interrupted` -> `cia resume` continued with the remaining 36,427 files -> COMPLETE, 658,632 symbols (identical to the uninterrupted run, no duplicates). Cancel/resume during extraction covered by tests. |
 | 10 | Produces valid DOCX, PDF, XLSX, HTML and JSON outputs | **PASS** | All five per run (plus SBOMs, D365 DOCX/XLSX/JSON, AI guide); validated by tests and visually (PDF rendered, DOCX converted, HTML opened in Chromium); samples in `samples/reports/`. |
-| 11 | Passes automated tests | **PASS** (Linux); Windows rerun pending | 383 passed, 0 failed on Linux with Python 3.11 and 3.13. Windows 10 / Python 3.13.5 first run: 375 passed, 2 skipped, 5 failed - causes fixed (see the update above), rerun pending. |
+| 11 | Passes automated tests | **PASS** (Linux and Windows) | 383 passed, 0 failed on Linux with Python 3.11 and 3.13. Windows 10 / Python 3.13.5: first run 375 passed, 2 skipped, 5 failed; after the fixes (see the update above) 381 passed, 2 skipped (Ruff/ESLint not installed), 0 failed. |
 | 12 | Provides usable documentation | **PASS** | README, INSTALLATION, USER_GUIDE, ARCHITECTURE, SECURITY, CONFIGURATION, ANALYSIS_METHODOLOGY, TROUBLESHOOTING, TESTING, LIMITATIONS, CHANGELOG, D365_FO, CLAUDE_ANALYSIS_GUIDE. Usability by end users not yet confirmed by them. |
 | 13 | Does not execute untrusted source code | **PASS** | Parsers only (ast, defusedxml, safe YAML, tomllib, regex for setup.py); Git metadata parsed without `git`; Ruff `--isolated`, ESLint only with CIA's config (test confirms a project's `eslint.config.js` is ignored); D365 compiler never executed without explicit authorisation (tests). |
 | 14 | Does not send source code externally by default | **PASS** | AI layer disabled by default; pipeline only builds local packets (test asserts `chars_sent = 0`); sending requires enablement, provider, credential and explicit confirmation (tests); external tools run with offline flags. |
@@ -79,6 +80,6 @@ Throughput on a 4-core Windows laptop with antivirus scanning extracted files wi
 
 ## Outstanding acceptance steps for the user
 1. ~~Run `install.bat` and `run_cia.bat` on the target Windows PC~~ - done 2026-12-10. Still to try there:
-   `stop_cia.bat`, a rerun of `test_cia.bat` with the fixes above, and dragging a ZIP onto `analyze_zip.bat`.
+   `stop_cia.bat` and dragging a ZIP onto `analyze_zip.bat` (`test_cia.bat` passed there after the fixes).
 2. Analyse the real ~5 GB archive and review the coverage section and limitations of the reports.
 3. Optionally install Semgrep/Gitleaks/Trivy/Syft (and on a D365 dev VM, configure `xppc.exe`) and re-run.

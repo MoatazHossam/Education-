@@ -21,10 +21,11 @@ Gitleaks/Semgrep/Trivy/Syft parsers with synthetic tool output.
 
 Static check: `ruff check --isolated --select F,E9 cia tests scripts` - no findings.
 | Windows 10, Python 3.13.5 (`test_cia.bat`, 2026-12-10, before the fixes below) | 375 passed, 2 skipped (Ruff/ESLint not installed), 5 failed |
+| Windows 10, Python 3.13.5 (`test_cia.bat`, 2026-12-10, after the fixes) | **381 passed**, 2 skipped (Ruff/ESLint not installed), 0 failed (about 88 s) |
 
 The 5 Windows failures were a README file-name case bug on case-insensitive filesystems (4 tests; fixed, with a
 regression test that simulates Windows path behaviour) and a fixed 3-second timing limit that a 2016 laptop missed
-(the test now checks linear scaling instead). A Windows rerun with the fixes is pending; an end-to-end dashboard run of
+(the test now checks linear scaling instead). The Windows rerun with the fixes passed; an end-to-end dashboard run of
 the sample portfolio on Windows was verified - see [ACCEPTANCE_TEST_REPORT.md](ACCEPTANCE_TEST_REPORT.md).
 
 ## Coverage of the specification (section 20)

@@ -2,15 +2,24 @@
 
 Date: 2026-12-02. Environment: Linux container, 4 logical CPUs, 15 GB RAM, Python 3.11.18 and 3.13.18,
 Ruff 0.16.9 and ESLint 10.1.0 installed; Semgrep, Gitleaks, Trivy, Syft and Microsoft D365 tooling not installed.
-**No Windows machine was available**, and **no 5 GB production archive was analysed** - criteria depending on them
-are marked accordingly.
+**No 5 GB production archive was analysed** - criteria depending on it are marked accordingly.
+
+**Update 2026-12-10 - first Windows run (by the user):** Windows 10 (build 19045), Python 3.13.5, 4 cores / 8
+logical, 32 GB RAM. `install.bat` completed (dependencies from the pins, `cia init`, `cia doctor`: database OK, port
+8000 free; optional tools not installed except radon). `run_cia.bat` started the dashboard on
+`http://127.0.0.1:8000`, and `samples\sample_portfolio.zip` was analysed from the dashboard: **COMPLETE**, 0 errors /
+0 warnings, 136 files discovered and inventoried, 126/126 eligible files fully analysed (2 metadata only, 8 excluded),
+16 projects, 28 dependency records, 5 advisory matches, D365 3 models / 52 elements / 46 CIA findings / 8 integrations,
+17 report files - identical to the reference run. The static-analysis phase reported 126 cache hits, i.e. a repeat run
+served from the content-addressed cache. Not yet run on Windows: `stop_cia.bat`, `test_cia.bat`, `analyze_zip.bat`
+and the automated test suite.
 
 ## Section 21 criteria
 
 | # | Criterion | Result | Evidence |
 |---|---|---|---|
-| 1 | Starts successfully on Windows | **NOT TESTED** | No Windows host was available. CIA starts on Linux (`cia serve`, dashboard pages and API verified with a browser, no console errors). Windows-specific behaviour that could be tested off-Windows was: `spawn` worker start method, Windows path sanitisation (reserved names, invalid characters, case collisions, drive/UNC paths), long-path prefix code path, batch files written with CRLF via `.gitattributes`. The `.bat` scripts were not executed. |
-| 2 | Accepts a manually supplied ZIP file | **PASS** | CLI `cia analyze <zip>`; dashboard: path field, folder browser, upload (API tests); `analyze_zip.bat` drag-and-drop (not executed - Windows). |
+| 1 | Starts successfully on Windows | **PASS** (2026-12-10) | On the user's Windows 10 PC (Python 3.13.5): `install.bat` completed, `run_cia.bat` started the dashboard, and the sample portfolio was analysed end to end through it with results identical to the reference run (see the update above). Before that, Windows-specific behaviour was covered off-Windows: `spawn` worker start method, Windows path sanitisation (reserved names, invalid characters, case collisions, drive/UNC paths), long-path prefix code path. `stop_cia.bat`, `test_cia.bat` and `analyze_zip.bat` have not yet been run on Windows. |
+| 2 | Accepts a manually supplied ZIP file | **PASS** | CLI `cia analyze <zip>`; dashboard: path field, folder browser, upload (API tests); the dashboard accepted a ZIP on Windows (2026-12-10); `analyze_zip.bat` drag-and-drop not yet executed. |
 | 3 | Safely extracts a representative large archive | **PASS (synthetic 1.4 GB)** | Synthetic archive 1,393,476,068 bytes, 61,158 entries (`scripts/make_large_archive.py`): validation 4.0 s, extraction 21.4 s, 1.6 GB extracted, SHA-256 of every file recorded. Safety behaviour on hostile entries: 31 archive tests + edge-case sample. A 5 GB production archive was **not** tested. |
 | 4 | Creates a complete file inventory | **PASS** | Inventory coverage 100.0 % in every run (61,158/61,158 on the large archive; 136/136 sample; 13/13 edge cases incl. blocked/encrypted/duplicate entries, each with a reason). |
 | 5 | Discovers representative software projects | **PASS** | Sample: 16 projects incl. a .NET solution with modules, Maven, npm, Composer, unmarked scripts, infrastructure, 3 D365 F&O packages + a VS project, nested archive; large archive: 229 projects. Monorepo/nested-repository cases in tests. |
@@ -56,6 +65,7 @@ Throughput on a 4-core Windows laptop with antivirus scanning extracted files wi
 5 GB archive is an estimate, not a measurement.
 
 ## Outstanding acceptance steps for the user
-1. Run `install.bat`, `run_cia.bat`, `stop_cia.bat`, `test_cia.bat` on the target Windows 10/11 PC.
+1. ~~Run `install.bat` and `run_cia.bat` on the target Windows PC~~ - done 2026-12-10. Still to try there:
+   `stop_cia.bat`, `test_cia.bat` (automated suite) and dragging a ZIP onto `analyze_zip.bat`.
 2. Analyse the real ~5 GB archive and review the coverage section and limitations of the reports.
 3. Optionally install Semgrep/Gitleaks/Trivy/Syft (and on a D365 dev VM, configure `xppc.exe`) and re-run.

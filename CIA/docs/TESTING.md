@@ -20,7 +20,8 @@ Gitleaks/Semgrep/Trivy/Syft parsers with synthetic tool output.
 | Python 3.13.18 (fresh venv from the same pins) | **382 passed**, 0 failed (about 31 s) |
 
 Static check: `ruff check --isolated --select F,E9 cia tests scripts` - no findings.
-Not run on Windows (see [LIMITATIONS.md](LIMITATIONS.md)).
+The automated suite has not yet been run on Windows. An end-to-end dashboard run of the sample portfolio on
+Windows 10 (Python 3.13.5) was verified on 2026-12-10 - see [ACCEPTANCE_TEST_REPORT.md](ACCEPTANCE_TEST_REPORT.md).
 
 ## Coverage of the specification (section 20)
 

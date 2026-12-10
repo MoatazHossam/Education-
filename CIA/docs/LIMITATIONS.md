@@ -10,7 +10,7 @@ tools or partially analysed files). This page lists the standing ones.
   dashboard with results identical to the reference run. The automated suite ran there too (375 passed; its 5
   failures - a README file-name case bug and a hardware-dependent timing test - were fixed, and the rerun gave
   381 passed, 2 skipped, 0 failed).
-  `stop_cia.bat` and `analyze_zip.bat` have not yet been run on Windows.
+  `stop_cia.bat` stopped the dashboard there; `analyze_zip.bat` has not yet been run on Windows.
 - **No 5 GB production archive was analysed.** The largest test was a synthetic 1.4 GB archive with about 61,000
   entries (see [ACCEPTANCE_TEST_REPORT.md](ACCEPTANCE_TEST_REPORT.md) for measured times and memory).
 - External scanners Semgrep, Gitleaks, Trivy and Syft were not installed in the development environment; their

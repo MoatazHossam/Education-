@@ -140,35 +140,53 @@ def _glob_any(value: str | None, patterns: list[str]) -> bool:
 # ----------------------------------------------------------------------------- loading
 
 
+@dataclass
+class YamlDocument:
+    sha256: str | None = None
+    text: str | None = None  # decoded text, kept for the audit copy (also when the YAML is invalid)
+    data: Any = None
+    error: str | None = None
+
+
+def read_yaml_document(path: Path, noun: str, max_bytes: int = MAX_FILE_BYTES) -> YamlDocument:
+    """Read a small organisation YAML file safely (size limit, UTF-8, ``yaml.safe_load``). Never raises."""
+    doc = YamlDocument()
+    try:
+        size = path.stat().st_size
+        if size > max_bytes:
+            doc.error = f"{noun} is {size:,} bytes; the limit is {max_bytes:,}"
+            return doc
+        raw = path.read_bytes()
+    except OSError as exc:
+        doc.error = f"{noun} cannot be read: {exc.strerror or exc}"
+        return doc
+    doc.sha256 = hashlib.sha256(raw).hexdigest()
+    try:
+        doc.text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        doc.error = f"{noun} is not UTF-8 text"
+        return doc
+    import yaml
+
+    try:
+        doc.data = yaml.safe_load(doc.text)
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        where = f" (line {mark.line + 1}, column {mark.column + 1})" if mark is not None else ""
+        doc.error = f"{noun} is not valid YAML{where}: {getattr(exc, 'problem', None) or exc}"
+    return doc
+
+
 def load_custom_rules(path: str | Path | None) -> CustomRuleSet:
     """Read and validate a rules file. Never raises for bad content: problems are returned in ``errors``."""
     if not path or not str(path).strip():
         return CustomRuleSet()
     p = Path(path)
     rs = CustomRuleSet(path=str(p), status="failed")
-    try:
-        size = p.stat().st_size
-        if size > MAX_FILE_BYTES:
-            rs.errors.append(f"rules file is {size:,} bytes; the limit is {MAX_FILE_BYTES:,}")
-            return rs
-        raw = p.read_bytes()
-    except OSError as exc:
-        rs.errors.append(f"rules file cannot be read: {exc.strerror or exc}")
-        return rs
-    rs.sha256 = hashlib.sha256(raw).hexdigest()
-    try:
-        rs.text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        rs.errors.append("rules file is not UTF-8 text")
-        return rs
-    import yaml
-
-    try:
-        data = yaml.safe_load(rs.text)
-    except yaml.YAMLError as exc:
-        mark = getattr(exc, "problem_mark", None)
-        where = f" (line {mark.line + 1}, column {mark.column + 1})" if mark is not None else ""
-        rs.errors.append(f"rules file is not valid YAML{where}: {getattr(exc, 'problem', None) or exc}")
+    doc = read_yaml_document(p, "rules file")
+    rs.sha256, rs.text, data = doc.sha256, doc.text, doc.data
+    if doc.error:
+        rs.errors.append(doc.error)
         return rs
     if isinstance(data, list):
         data = {"rules": data}

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -45,9 +45,9 @@ from cia.d365.metadata import (
     parse_rnrproj,
     read_xml_text,
 )
+from cia.d365.process_catalog import ProcessCatalog, load_process_catalog
 from cia.d365.rules import (
     CODE_REF_KINDS,
-    PROCESS_INDEX,
     STRONG_REF_KINDS,
     DiagSink,
     Elem,
@@ -122,6 +122,12 @@ def run_d365(ctx) -> None:
     if custom.status == "failed":
         events.append({"level": "warning", "code": "d365_custom_rules_failed", "path": custom.path,
                        "message": "No organisational D365 rule ran: the custom_rules_file could not be used (see the previous messages)."})
+    catalog = load_process_catalog(ctx.settings.resolve(st.process_catalog_file) if st.process_catalog_file.strip() else None)
+    for err in catalog.errors:
+        events.append({"level": "warning", "code": "d365_process_catalog", "message": f"process_catalog_file: {err}", "path": catalog.path})
+    if catalog.status == "failed":
+        events.append({"level": "warning", "code": "d365_process_catalog_failed", "path": catalog.path,
+                       "message": "The process_catalog_file could not be used; only the built-in process list was applied (see the previous messages)."})
     code_rules = [r for r in custom.rules if r.kind == "code_pattern"]
     wanted_properties = {r.prop.lower() for r in custom.rules if r.kind == "metadata_property"}
     code_rules_custom_only = all(r.custom_only for r in code_rules)
@@ -305,9 +311,9 @@ def run_d365(ctx) -> None:
                            f"custom rule {r.id} was stopped ({r.stop_reason}); its findings are incomplete"})
 
     # ------------------------------------------------------------- references
-    refs = _references(ctx.run_id, elems, by_any)
+    refs = _references(ctx.run_id, elems, by_any, catalog)
     integrations = _integrations(ctx.run_id, elems)
-    processes = _business_processes(ctx.run_id, elems, refs)
+    processes = _business_processes(ctx.run_id, elems, refs, catalog)
 
     # ------------------------------------------------------------- compiler
     from cia.d365.compiler import detect_d365_tooling, run_compiler
@@ -397,12 +403,18 @@ def run_d365(ctx) -> None:
         "reports": report_rows,
         "tooling": tooling,
         "custom_rules": custom.summary(org_findings),
+        "process_catalog": catalog.summary(Counter(p["process"] for p in processes)),
     }
     rules_copy = ctx.outputs_dir / "d365_custom_rules.yaml"  # the rules file exactly as read (also when invalid), for audit
     if custom.text is not None:
         rules_copy.write_text(custom.text, encoding="utf-8")
     elif rules_copy.exists():
         rules_copy.unlink()  # a re-run without rules must not keep an earlier attempt's copy
+    catalog_copy = ctx.outputs_dir / "d365_process_catalog.yaml"  # the catalog file exactly as read, for audit
+    if catalog.text is not None:
+        catalog_copy.write_text(catalog.text, encoding="utf-8")
+    elif catalog_copy.exists():
+        catalog_copy.unlink()
     (ctx.outputs_dir / "d365_summary.json").write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
     ctx.progress(done=total, total=total, message=f"D365: {len(elems)} elements, {len(all_models)} models, {len(sink.rows) - sum(org_findings.values())} CIA findings, "
                                                     + (f"{sum(org_findings.values())} organisation-rule findings ({len(custom.rules)} rules), " if custom.status != "not_configured" else "")
@@ -445,7 +457,7 @@ def _ref(run_id: str, e: Elem, source_type: str, source: str, target_type: str |
             "metadata_json": json.dumps(meta, default=str) if meta else None}
 
 
-def _references(run_id: str, elems: list[Elem], by_any: dict[str, list[Elem]]) -> list[dict[str, Any]]:
+def _references(run_id: str, elems: list[Elem], by_any: dict[str, list[Elem]], catalog: ProcessCatalog) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     seen: set[tuple] = set()
 
@@ -486,20 +498,20 @@ def _references(run_id: str, elems: list[Elem], by_any: dict[str, list[Elem]]) -
             for s in m.statements:
                 if s.kind in ("select", "update_recordset", "insert_recordset", "delete_from"):
                     t = s.data.get("table")
-                    if t and (t.lower() in by_any or t.lower() in PROCESS_INDEX):
+                    if t and (t.lower() in by_any or catalog.lookup(t)):
                         tgt = by_any.get(t.lower())
                         add(_ref(run_id, e, e.etype, owner, tgt[0].etype if tgt else "AxTable", t, "select_table", s.line, basis="static_analysis",
                                  meta={"statement": s.kind, "while": s.data.get("is_while")}))
                     for j in s.data.get("joins") or []:
                         jt = j.get("table")
-                        if jt and (jt.lower() in by_any or jt.lower() in PROCESS_INDEX):
+                        if jt and (jt.lower() in by_any or catalog.lookup(jt)):
                             add(_ref(run_id, e, e.etype, owner, "AxTable", jt, "select_table", s.line, basis="static_analysis", meta={"join": j.get("type")}))
             for rtype, target, ln in m.references:
                 tl = target.split(".")[-1].lower() if "." in target and not target.lower().startswith("system.") else target.lower()
                 if tl in by_any and by_any[tl][0] is not e:
                     tgt = by_any[tl][0]
                     add(_ref(run_id, e, e.etype, owner, rtype or tgt.etype, by_any[tl][0].name, "code_reference", ln, basis="static_analysis"))
-                elif tl in PROCESS_INDEX:
+                elif catalog.lookup(tl):
                     add(_ref(run_id, e, e.etype, owner, rtype or "StandardElement", target, "code_reference", ln, basis="static_analysis"))
     return out
 
@@ -602,12 +614,15 @@ def _role(kind: str, target: str, src: Elem | None, meta: dict[str, Any]) -> str
     return "customization"
 
 
-def _business_processes(run_id: str, elems: list[Elem], refs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+DECLARED_ROLES = {"AxTable": "data_model", "AxView": "data_model", "AxEdt": "data_model", "AxEnum": "data_model", "AxMap": "data_model",
+                  "AxForm": "user_interface", "AxMenuItemDisplay": "user_interface", "AxMenu": "user_interface"}
+
+
+def _business_processes(run_id: str, elems: list[Elem], refs: list[dict[str, Any]], catalog: ProcessCatalog) -> list[dict[str, Any]]:
     by_path: dict[str, Elem] = {e.path: e for e in elems}
     agg: dict[tuple[str, str, str], dict[str, Any]] = {}
     for r in refs:
-        tgt = (r["target_name"] or "").lower()
-        proc = PROCESS_INDEX.get(tgt)
+        proc = catalog.lookup(r["target_name"])
         if not proc or r["kind"] not in STRONG_REF_KINDS | CODE_REF_KINDS:
             continue
         src = by_path.get(r["path"])
@@ -618,17 +633,33 @@ def _business_processes(run_id: str, elems: list[Elem], refs: list[dict[str, Any
         key = (proc, r["source_type"], comp)
         rec = agg.setdefault(key, {"run_id": run_id, "project_id": r["project_id"], "process": proc, "component_type": r["source_type"],
                                    "component_name": comp, "role": _role(r["kind"], r["target_name"], src, meta), "evidence": [],
-                                   "strong": False})
+                                   "strong": False, "static": False})
         rec["evidence"].append({"path": r["path"], "line": r["line"], "reference": r["kind"], "target": r["target_name"]})
+        rec["static"] = True
         if r["kind"] in STRONG_REF_KINDS:
+            rec["strong"] = True
+    if catalog.has_declarations:
+        # custom elements that the organisation's process catalog names itself (basis: declared, not code evidence)
+        for e in elems:
+            if not e.custom or e.info.is_extension:
+                continue
+            hit = catalog.declared(e.name)
+            if not hit:
+                continue
+            proc, entry = hit
+            rec = agg.setdefault((proc, e.etype, e.name), {
+                "run_id": run_id, "project_id": e.project_id, "process": proc, "component_type": e.etype, "component_name": e.name,
+                "role": DECLARED_ROLES.get(e.etype) or _role("process_catalog", e.name, e, {}), "evidence": [], "strong": False, "static": False})
+            rec["evidence"].insert(0, {"path": e.path, "line": e.info.name_line, "reference": "process_catalog", "target": entry})
             rec["strong"] = True
     out = []
     for rec in agg.values():
         ev = rec.pop("evidence")
         strong = rec.pop("strong")
+        static = rec.pop("static")
         rec["evidence_json"] = json.dumps(ev[:20])
         rec["confidence"] = "high" if strong else "medium"
-        rec["basis"] = "static_analysis"
+        rec["basis"] = "static_analysis" if static else "declared"
         out.append(rec)
     return out
 
@@ -675,10 +706,14 @@ def _insights(ctx, s, elems, models, ext_rows, graph, dep, ovl, integrations, pr
         for i in integrations:
             kinds[i["kind"]] += 1
         add(None, "d365_integrations", "Integration catalog: " + ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())) + ".", "static_analysis")
-    procs = sorted({p["process"] for p in processes})
+    procs = sorted({p["process"] for p in processes if p["basis"] != "declared"})
     if procs:
         add(None, "d365_business_processes", "Business processes with implementation evidence (extensions, handlers, relations, data access "
             "on process elements): " + ", ".join(procs) + ".", "hypothesis", confidence="medium")
+    declared_only = sorted({p["process"] for p in processes if p["basis"] == "declared"} - set(procs))
+    if declared_only:
+        add(None, "d365_business_processes", "Business processes with components named only in the organisation's process catalog "
+            "(d365.process_catalog_file), without implementation evidence in the code: " + ", ".join(declared_only) + ".", "declared")
     add(None, "d365_limitations", "X++ was analysed by a tokenizer and declaration-level parser with statement pattern detection; "
         "this is not compiler-level semantic analysis. " + ("Microsoft compiler/Best Practice diagnostics were not produced (" + (tooling.get("note") or "tooling unavailable") + ")."
                                                             if not tooling.get("xppc") or not ctx.settings.d365.allow_compiler_runs else ""),

@@ -20,6 +20,15 @@
   closing, Fund accounting, Requests for quotation and tendering, and Billing codes. They hold 57 standard tables,
   each checked against Microsoft's Common Data Model reference. Existing categories and their names are unchanged.
   A customisation is mapped only with implementation evidence, as before.
+- **D365 organisation process catalog**: new setting `d365.process_catalog_file`, a YAML file that adds business
+  processes, adds names to built-in processes and names the organisation's own elements (exact names or patterns
+  such as `XYZLoan*`).
+  - Custom elements named in the file are listed with the new basis `declared` ("declared by the organisation"),
+    separate from mappings found in the code.
+  - An exact name in the file moves a standard name from its built-in process; every move is shown.
+  - Invalid entries are skipped and reported; an unusable file leaves the built-in list unchanged.
+  - New command `cia check-processes` (`--show` prints every process and its names); example in
+    `config/d365_processes.example.yaml`. The business-process tables in the reports have a new Basis column.
 
 ## 1.0.0 - 2026-12-02
 

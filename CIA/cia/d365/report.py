@@ -43,8 +43,9 @@ LIMITATIONS = [
     "folder containing an element of the same type and name).",
     "Elements of standard Microsoft packages are generally not in a customisation archive; references to them cannot be validated.",
     "Business processes are mapped only when an element is extended, handled, related to or accessed structurally; names in strings "
-    "or comments are not evidence.",
+    "or comments are not evidence. Components that the organisation's process catalog names itself are listed with basis 'declared'.",
 ]
+BASIS_LABELS = {"static_analysis": "static analysis", "declared": "declared by the organisation"}
 
 
 def effort_for(rule_id: str) -> str:
@@ -73,6 +74,39 @@ def custom_rules_line(summary_json: dict[str, Any]) -> str | None:
     if stopped:
         text += f" Stopped before the end (findings incomplete): {', '.join(stopped)}."
     return text
+
+
+def process_catalog_line(summary_json: dict[str, Any]) -> str | None:
+    """One sentence about the organisation process catalog (d365.process_catalog_file), or None when none was configured."""
+    pc = summary_json.get("process_catalog") or {}
+    status = pc.get("status")
+    if not status or status == "not_configured":
+        return None
+    name = Path(pc.get("file") or "").name or "process_catalog_file"
+    if status == "failed":
+        first = (pc.get("errors") or ["unknown problem"])[0]
+        return f"Process catalog: {name} could not be used, so only the built-in process list was applied ({first})."
+    procs = pc.get("processes") or []
+    new = sum(1 for p in procs if p.get("origin") == "new")
+    moved = sum(len(p.get("moved") or {}) for p in procs)
+    text = (f"Process catalog: {name} (SHA-256 {(pc.get('sha256') or '')[:12]}) adds {new} process(es) and extends "
+            f"{len(procs) - new} built-in process(es) with {sum(p.get('names', 0) for p in procs)} name(s) and "
+            f"{sum(len(p.get('patterns') or []) for p in procs)} pattern(s)")
+    text += f"; {moved} standard name(s) moved from their built-in process." if moved else "."
+    if status == "partial":
+        text += f" {len(pc.get('errors') or [])} problem(s) in the file: those entries were not used."
+    return text
+
+
+def _process_rows(c: dict[str, Any], evidence: bool = False) -> list[list[Any]]:
+    rows = []
+    for p in sorted(c["processes"], key=lambda p: (p.process, p.component_name)):
+        row = [p.process, p.component_name, p.component_type, p.role or "", p.confidence, BASIS_LABELS.get(p.basis, p.basis or "")]
+        if evidence:
+            row.append("; ".join(f"{e.get('path')}:{e.get('line')} ({e.get('reference')} {e.get('target')})"
+                                 for e in json.loads(p.evidence_json or "[]")[:4]))
+        rows.append(row)
+    return rows
 
 
 # ------------------------------------------------------------------------------- collection
@@ -185,6 +219,9 @@ def build_d365_section(session: Session, run_id: str) -> dict[str, Any] | None:
     org_line = custom_rules_line(c["summary"])
     if org_line:
         summary.insert(2, org_line)
+    catalog_line = process_catalog_line(c["summary"])
+    if catalog_line:
+        summary.append(catalog_line)
     for ins in c["insights"]:
         if ins.category in ("d365_overlayering", "d365_business_processes"):
             summary.append(f"[{ins.basis}] {ins.statement}")
@@ -198,7 +235,7 @@ def build_d365_section(session: Session, run_id: str) -> dict[str, Any] | None:
         {"label": "Organisation-rule findings", "value": by_src.get("org_rule", 0)},
         {"label": "Microsoft diagnostics", "value": ms_ran},
         {"label": "Integrations catalogued", "value": len(c["integrations"])},
-        {"label": "Business processes with evidence", "value": len({p.process for p in c["processes"]})},
+        {"label": "Business processes with evidence", "value": len({p.process for p in c["processes"] if p.basis != "declared"})},
     ]
     tables = [
         {"title": "D365 packages and models (comparison)", "columns": PKG_COLUMNS, "rows": package_comparison(c), "note": "Per package/model metrics side by side."},
@@ -211,8 +248,8 @@ def build_d365_section(session: Session, run_id: str) -> dict[str, Any] | None:
         {"title": "Integration catalog", "columns": ["Name", "Kind", "Protocol", "Direction", "Destination", "Authentication", "Source component"],
          "rows": [[i.name, i.kind, i.protocol or "", i.direction or "", i.destination or "", i.authentication or "", i.source_component or ""]
                   for i in c["integrations"]][:40]},
-        {"title": "ERP business logic map (implementation evidence required)", "columns": ["Process", "Component", "Type", "Role", "Confidence"],
-         "rows": [[p.process, p.component_name, p.component_type, p.role or "", p.confidence] for p in sorted(c["processes"], key=lambda p: (p.process, p.component_name))][:60]},
+        {"title": "ERP business logic map (implementation evidence or organisation declaration)",
+         "columns": ["Process", "Component", "Type", "Role", "Confidence", "Basis"], "rows": _process_rows(c)[:60]},
     ]
     return {"title": "Microsoft Dynamics 365 Finance & Operations", "summary": summary, "kpis": kpis, "tables": tables, "limitations": list(LIMITATIONS)}
 
@@ -514,11 +551,12 @@ def _docx(c: dict[str, Any], path: Path, settings) -> Path:
     # 10
     doc.add_heading(DOCX_SECTIONS[9], 1)
     doc.add_paragraph("A process is listed only with implementation evidence (extension, event handler, relation, data source or data access "
-                      "to an element of that process). This mapping is an inference (basis: static analysis) and should be confirmed by functional experts.")
-    table(["Process", "Component", "Component type", "Role", "Confidence", "Evidence"],
-          [[p.process, p.component_name, p.component_type, p.role or "", p.confidence,
-            "; ".join(f"{e.get('path')}:{e.get('line')} ({e.get('reference')} {e.get('target')})" for e in json.loads(p.evidence_json or "[]")[:4])]
-           for p in sorted(c["processes"], key=lambda p: (p.process, p.component_name))])
+                      "to an element of that process). This mapping is an inference (basis: static analysis) and should be confirmed by functional experts. "
+                      "A component that the organisation's process catalog (d365.process_catalog_file) names itself is listed with basis "
+                      "'declared by the organisation': that row records the organisation's statement, not evidence found in the code.")
+    if process_catalog_line(c["summary"]):
+        doc.add_paragraph(process_catalog_line(c["summary"]))
+    table(["Process", "Component", "Component type", "Role", "Confidence", "Basis", "Evidence"], _process_rows(c, evidence=True))
     # 11
     doc.add_heading(DOCX_SECTIONS[10], 1)
     ms = [d for d in c["diags"] if d.source in ("ms_compiler", "ms_best_practice")]
@@ -552,7 +590,8 @@ def build_d365_section_from(c: dict[str, Any]) -> dict[str, Any]:
         (f"Microsoft compiler / Best Practice diagnostics: {ms_ran}." if ms_ran else
          f"Microsoft compiler / Best Practice diagnostics: not available ({'tooling not found' if not tool or tool.status == 'missing' else 'tooling not authorised'})."),
         "AI-assisted observations: none in this report.",
-    ] + ([custom_rules_line(c["summary"])] if custom_rules_line(c["summary"]) else []) + [f"[{i.basis}] {i.statement}" for i in c["insights"] if i.category in ("d365_overlayering", "d365_business_processes", "d365_security")]
+    ] + [line for line in (custom_rules_line(c["summary"]), process_catalog_line(c["summary"])) if line] + [
+        f"[{i.basis}] {i.statement}" for i in c["insights"] if i.category in ("d365_overlayering", "d365_business_processes", "d365_security")]
     kpis = [
         {"label": "Packages", "value": len({m.package_name for m in c["models"]})},
         {"label": "Models", "value": len(c["models"])},
@@ -563,7 +602,7 @@ def build_d365_section_from(c: dict[str, Any]) -> dict[str, Any]:
         {"label": "Organisation-rule findings", "value": by_src.get("org_rule", 0)},
         {"label": "Microsoft diagnostics", "value": ms_ran},
         {"label": "Integrations", "value": len(c["integrations"])},
-        {"label": "Business processes (evidence)", "value": len({p.process for p in c["processes"]})},
+        {"label": "Business processes (evidence)", "value": len({p.process for p in c["processes"] if p.basis != "declared"})},
     ]
     return {"summary": summary, "kpis": kpis}
 

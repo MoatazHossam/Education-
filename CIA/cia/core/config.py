@@ -252,6 +252,10 @@ class D365Settings(BaseModel):
     # Organisational D365 rules: a YAML file of declarative rules (see docs/D365_FO.md and
     # config/d365_custom_rules.example.yaml). Empty = only CIA's built-in rules. Check a file with `cia check-rules`.
     custom_rules_file: str = ""
+    # Organisation business-process catalog: a YAML file that adds processes, adds names to built-in processes and
+    # names the organisation's own elements (see docs/D365_FO.md and config/d365_processes.example.yaml).
+    # Empty = only the built-in process list. Check a file with `cia check-processes`.
+    process_catalog_file: str = ""
     # Languages every D365 label file must provide, e.g. ["ar"] (any Arabic variant) or ["ar-EG"] (exactly ar-EG).
     # Empty by default: then only gaps between languages that a label file already has are reported (MD-LBL-002).
     required_label_languages: list[str] = Field(default_factory=list)

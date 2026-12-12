@@ -53,6 +53,8 @@ tools or partially analysed files). This page lists the standing ones.
 - Segregation-of-duties results are candidates; a complete SoD assessment needs business rules and user-role
   assignments, which are not part of a source archive.
 - Microsoft compiler/BP diagnostics appear only when the tooling is installed, configured and explicitly authorised.
+- Organisational custom rules are not implemented: the `d365.custom_rules_file` setting exists but is ignored, and
+  only CIA's built-in D365 rules run.
 
 ## Cross-project intelligence
 - Near-duplicate detection uses 32-bin MinHash signatures: similarity values are estimates (resolution ~0.03);

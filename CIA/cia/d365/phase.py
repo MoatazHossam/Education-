@@ -28,6 +28,7 @@ from cia.database.models_d365 import (
     D365Reference,
 )
 from cia.d365 import MODULE_VERSION
+from cia.d365.labels import LabelFile, evaluate_label_coverage, parse_label_entries, split_label_filename
 from cia.d365.metadata import (
     LAYER_NAMES,
     ElementInfo,
@@ -154,6 +155,7 @@ def run_d365(ctx) -> None:
     implied_models: dict[tuple[str, str], dict[str, Any]] = {}
     elems: list[Elem] = []
     label_stats: list[dict[str, Any]] = []
+    label_files: list[LabelFile] = []
     projects_vs: list[dict[str, Any]] = []
     thresholds = {
         "high_complexity": ctx.settings.analysis.high_complexity,
@@ -177,6 +179,10 @@ def run_d365(ctx) -> None:
                 pkg, mdl, _ = locate(rel)
                 lang = low[: -len(".label.txt")].rsplit(".", 1)[-1] if low.count(".") >= 3 else None
                 label_stats.append({"path": rel, "package": pkg, "model": mdl, "language": lang, **parse_label_txt(txt), "project_id": f.project_id, "file_id": f.id})
+                parts = split_label_filename(f.filename)
+                if parts:
+                    label_files.append(LabelFile(path=rel, package=pkg, model=mdl, project_id=f.project_id, label_file=parts[0],
+                                                 language=parts[1], entries=parse_label_entries(txt)))
                 continue
             text = read_xml_text(path)
         except (OSError, ValueError) as exc:
@@ -256,6 +262,9 @@ def run_d365(ctx) -> None:
     dep = dependency_analysis(models, sink, std_packages, elems, by_name)
     std_index = _standard_index(st, elems)
     ovl = evaluate_overlayering(models, elems, sink, std_packages, std_publishers, std_index)
+    label_coverage = evaluate_label_coverage(label_files, sink, ctx.settings.d365.required_label_languages)
+    for row in label_stats:
+        row.update(label_coverage.get(row["path"], {"missing_translations": None}))
 
     # ------------------------------------------------------------- references
     refs = _references(ctx.run_id, elems, by_any)

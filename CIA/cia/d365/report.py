@@ -424,7 +424,9 @@ def _docx(c: dict[str, Any], path: Path, settings) -> Path:
     labels = c["summary"].get("labels") or []
     if labels:
         doc.add_heading("Label files", 2)
-        table(["Path", "Package", "Model", "Language", "Labels"], [[x.get("path"), x.get("package"), x.get("model"), x.get("language"), x.get("label_count")] for x in labels])
+        table(["Path", "Package", "Model", "Language", "Labels", "Missing vs. other languages"],
+              [[x.get("path"), x.get("package"), x.get("model"), x.get("language"), x.get("label_count"),
+                "-" if x.get("missing_translations") is None else x.get("missing_translations")] for x in labels])
     # 4
     doc.add_heading(DOCX_SECTIONS[3], 1)
     table(["Package", "Model", "Display name", "Publisher", "Layer", "Version", "Module references", "Descriptor"],

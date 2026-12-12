@@ -249,8 +249,8 @@ class D365Settings(BaseModel):
     # deployment and package deployment are never executed by CIA.
     allow_compiler_runs: bool = False
     compiler_timeout_seconds: int = 3600
-    # Reserved for organisational D365 rules. NOT IMPLEMENTED: CIA does not read this file yet; only the
-    # built-in CIA rules run (see docs/LIMITATIONS.md).
+    # Organisational D365 rules: a YAML file of declarative rules (see docs/D365_FO.md and
+    # config/d365_custom_rules.example.yaml). Empty = only CIA's built-in rules. Check a file with `cia check-rules`.
     custom_rules_file: str = ""
     # Languages every D365 label file must provide, e.g. ["ar"] (any Arabic variant) or ["ar-EG"] (exactly ar-EG).
     # Empty by default: then only gaps between languages that a label file already has are reported (MD-LBL-002).

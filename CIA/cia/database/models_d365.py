@@ -82,7 +82,7 @@ class D365Reference(Base):
 class D365Diagnostic(Base):
     """D365 diagnostic with full provenance.
 
-    source: ms_compiler | ms_best_practice | cia_static | ai
+    source: ms_compiler | ms_best_practice | cia_static | org_rule | ai
     classification: confirmed_metadata_issue | static_risk_indicator | runtime_verification_required | observation
     """
 

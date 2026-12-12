@@ -57,8 +57,13 @@ tools or partially analysed files). This page lists the standing ones.
   does not notice English text copied into an Arabic file, and does not check that label IDs used in code or
   metadata exist in any label file. A label file that exists in a single language is not reported unless
   `d365.required_label_languages` is set.
-- Organisational custom rules are not implemented: the `d365.custom_rules_file` setting exists but is ignored, and
-  only CIA's built-in D365 rules run.
+- Organisational rules (`d365.custom_rules_file`) are only as precise as their patterns. `code_pattern` matches
+  text in the code (comments removed), not compiled semantics. `forbidden_reference` sees only references CIA's
+  X++ parser and metadata reader extract, and misses dynamic access (names in strings, `DictTable` by id ...).
+  `metadata_property` reads only top-level simple properties of the element XML, not nested ones such as field
+  properties.
+- A slow regular expression in an organisational rule is stopped after 120 s in total, but a single pathological
+  match cannot be interrupted; check new patterns on a small archive first.
 
 ## Cross-project intelligence
 - Near-duplicate detection uses 32-bin MinHash signatures: similarity values are estimates (resolution ~0.03);

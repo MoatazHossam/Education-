@@ -54,6 +54,27 @@ def effort_for(rule_id: str) -> str:
     return "M"
 
 
+def custom_rules_line(summary_json: dict[str, Any]) -> str | None:
+    """One sentence about the organisational rules (d365.custom_rules_file), or None when none were configured."""
+    cr = summary_json.get("custom_rules") or {}
+    status = cr.get("status")
+    if not status or status == "not_configured":
+        return None
+    name = Path(cr.get("file") or "").name or "custom_rules_file"
+    if status == "failed":
+        first = (cr.get("errors") or ["unknown problem"])[0]
+        return f"Organisation rules: {name} could not be used, so no organisational rule ran ({first})."
+    found = sum(r.get("findings", 0) for r in cr.get("rules", []))
+    text = (f"Organisation rules: {cr.get('rules_loaded', 0)} rule(s) from {name} (SHA-256 {(cr.get('sha256') or '')[:12]}) "
+            f"produced {found} finding(s), labelled 'Organisation rule'.")
+    if status == "partial":
+        text += f" {len(cr.get('errors') or [])} problem(s) in the file: those rules did not run (see the D365 assessment)."
+    stopped = [r["id"] for r in cr.get("rules", []) if r.get("stopped")]
+    if stopped:
+        text += f" Stopped before the end (findings incomplete): {', '.join(stopped)}."
+    return text
+
+
 # ------------------------------------------------------------------------------- collection
 
 
@@ -161,6 +182,9 @@ def build_d365_section(session: Session, run_id: str) -> dict[str, Any] | None:
          f"{'not found' if not tool or tool.status == 'missing' else 'not authorised to run'} (no compilation was simulated)."),
         "AI-assisted observations: none (the AI layer is separate and off by default).",
     ]
+    org_line = custom_rules_line(c["summary"])
+    if org_line:
+        summary.insert(2, org_line)
     for ins in c["insights"]:
         if ins.category in ("d365_overlayering", "d365_business_processes"):
             summary.append(f"[{ins.basis}] {ins.statement}")
@@ -171,6 +195,7 @@ def build_d365_section(session: Session, run_id: str) -> dict[str, Any] | None:
         {"label": "X++ code lines", "value": sum(e.code_lines or 0 for e in c["elements"])},
         {"label": "Extensions / CoC / handlers", "value": sum(1 for r in c["refs"] if r.kind in EXT_KINDS)},
         {"label": "CIA static findings", "value": by_src.get("cia_static", 0)},
+        {"label": "Organisation-rule findings", "value": by_src.get("org_rule", 0)},
         {"label": "Microsoft diagnostics", "value": ms_ran},
         {"label": "Integrations catalogued", "value": len(c["integrations"])},
         {"label": "Business processes with evidence", "value": len({p.process for p in c["processes"]})},
@@ -404,6 +429,18 @@ def _docx(c: dict[str, Any], path: Path, settings) -> Path:
     table(PKG_COLUMNS, package_comparison(c))
     doc.add_heading("Highest-severity findings", 2)
     table(DIAG_COLUMNS, [_diag_row(d) for d in c["diags"] if d.severity in ("critical", "high")][:30])
+    cr = c["summary"].get("custom_rules") or {}
+    if cr.get("status") and cr["status"] != "not_configured":
+        doc.add_heading("Organisation rules (d365.custom_rules_file)", 2)
+        doc.add_paragraph(custom_rules_line(c["summary"]) or "")
+        if cr.get("rules"):
+            table(["Rule", "Kind", "Title", "Severity", "Classification", "Findings", "Note"],
+                  [[r["id"], r["kind"], r["title"], r["severity"], CLASSIFICATION_LABELS.get(r["classification"], r["classification"]), r["findings"],
+                    f"stopped - incomplete ({r.get('stop_reason')})" if r.get("stopped") else (f"capped in {r['truncated']} element(s)" if r.get("truncated") else "")]
+                   for r in cr["rules"]])
+        for err in cr.get("errors") or []:
+            doc.add_paragraph(f"Not applied: {err}", style="List Bullet")
+        table(DIAG_COLUMNS, [_diag_row(d) for d in c["diags"] if d.source == "org_rule"])
     doc.add_heading("Limitations", 2)
     for lim in LIMITATIONS:
         doc.add_paragraph(lim, style="List Bullet")
@@ -515,7 +552,7 @@ def build_d365_section_from(c: dict[str, Any]) -> dict[str, Any]:
         (f"Microsoft compiler / Best Practice diagnostics: {ms_ran}." if ms_ran else
          f"Microsoft compiler / Best Practice diagnostics: not available ({'tooling not found' if not tool or tool.status == 'missing' else 'tooling not authorised'})."),
         "AI-assisted observations: none in this report.",
-    ] + [f"[{i.basis}] {i.statement}" for i in c["insights"] if i.category in ("d365_overlayering", "d365_business_processes", "d365_security")]
+    ] + ([custom_rules_line(c["summary"])] if custom_rules_line(c["summary"]) else []) + [f"[{i.basis}] {i.statement}" for i in c["insights"] if i.category in ("d365_overlayering", "d365_business_processes", "d365_security")]
     kpis = [
         {"label": "Packages", "value": len({m.package_name for m in c["models"]})},
         {"label": "Models", "value": len(c["models"])},
@@ -523,6 +560,7 @@ def build_d365_section_from(c: dict[str, Any]) -> dict[str, Any]:
         {"label": "X++ code lines", "value": sum(e.code_lines or 0 for e in c["elements"])},
         {"label": "Extensions / CoC / handlers", "value": sum(1 for r in c["refs"] if r.kind in EXT_KINDS)},
         {"label": "CIA static findings", "value": by_src.get("cia_static", 0)},
+        {"label": "Organisation-rule findings", "value": by_src.get("org_rule", 0)},
         {"label": "Microsoft diagnostics", "value": ms_ran},
         {"label": "Integrations", "value": len(c["integrations"])},
         {"label": "Business processes (evidence)", "value": len({p.process for p in c["processes"]})},

@@ -1,0 +1,92 @@
+# Organisational Dynamics 365 F&O rules for CIA (d365.custom_rules_file).
+#
+# 1. Copy this file (for example to config/d365_custom_rules.yaml) and adapt the rules: replace the XYZ prefix and
+#    the element names with your own.
+# 2. Point CIA at it in config/cia.yaml:
+#        d365:
+#          custom_rules_file: config/d365_custom_rules.yaml
+# 3. Check it before a long run:
+#        .\.venv\Scripts\cia.exe check-rules config\d365_custom_rules.yaml
+#
+# The file is declarative: CIA never runs code from it. Findings are labelled "Organisation rule"
+# (source org_rule) in every report, separate from CIA's built-in rules and Microsoft diagnostics.
+#
+# Every rule needs: id (your own prefix such as ORG-; XPP-, MD-, PKG-, SEC-, RPT- are reserved), title, kind.
+# Optional for every rule:
+#   severity        critical | high | medium | low | info              (default medium)
+#   category        best_practice, code_quality, naming, security, performance, ... (default by kind)
+#   classification  confirmed_metadata_issue | static_risk_indicator | runtime_verification_required | observation
+#   remediation     what the developer should do
+#   element_types   e.g. [AxTable, AxClass]          packages / models   glob patterns, e.g. [XYZ*]
+#   exclude_elements  element names (glob) the rule does not apply to, e.g. approved framework classes
+#   custom_only     true (default): skip models whose publisher is listed in d365.standard_publishers
+#   include_extensions  default true (false for naming rules)
+#   enabled         false switches a rule off without deleting it
+# Regular expressions use Python syntax; in single quotes a backslash needs no escaping ('\bTtsAbort\b').
+
+version: 1
+rules:
+  # ---------------------------------------------------------------- naming
+  - id: ORG-NAME-001
+    kind: naming
+    title: New objects must start with the organisation prefix
+    pattern: '^XYZ'
+    element_types: [AxClass, AxTable, AxForm, AxEdt, AxEnum, AxDataEntityView, AxQuery, AxReport,
+                    AxMenuItemDisplay, AxMenuItemAction, AxMenuItemOutput,
+                    AxSecurityRole, AxSecurityDuty, AxSecurityPrivilege]
+    severity: low
+    remediation: Rename the object with the XYZ prefix (naming convention).
+
+  # ---------------------------------------------------------------- metadata properties
+  - id: ORG-MD-001
+    kind: metadata_property
+    title: Custom tables must have a configuration key
+    element_types: [AxTable]
+    property: ConfigurationKey
+    required: true
+    remediation: Assign the module's configuration key so the table can be licensed and switched off.
+
+  - id: ORG-MD-002
+    kind: metadata_property
+    title: Table labels must be label references, not fixed text
+    element_types: [AxTable]
+    property: Label
+    matches: '^@'
+    severity: low
+
+  - id: ORG-MD-003
+    kind: metadata_property
+    title: Data entities are public (OData) only when approved
+    element_types: [AxDataEntityView]
+    property: IsPublic
+    not_equals: 'Yes'          # quoted: an unquoted Yes is read as true, which CIA also accepts
+    exclude_elements: ['XYZApproved*']
+    category: security
+    remediation: Set IsPublic to No, or record the approval and add the entity to exclude_elements.
+
+  # ---------------------------------------------------------------- X++ code patterns
+  - id: ORG-XPP-001
+    kind: code_pattern
+    title: Budget checks must go through the organisation's budget check class
+    pattern: '\bBudgetControl\w*::'
+    exclude_elements: ['XYZBudgetCheck*']
+    severity: high
+    category: best_practice
+    remediation: Call XYZBudgetCheck instead of the budget control API directly.
+
+  - id: ORG-XPP-002
+    kind: code_pattern
+    title: Messages must not be cleared in business logic
+    pattern: '\binfolog\s*\.\s*clear\s*\('
+    ignore_case: true
+    severity: low
+
+  # ---------------------------------------------------------------- forbidden references
+  - id: ORG-REF-001
+    kind: forbidden_reference
+    title: Vendor transactions are changed only by the approved posting classes
+    targets: [VendTrans, VendSettlement]
+    exclude_elements: ['XYZVendPosting*']
+    category: security
+    severity: medium
+    remediation: Move the logic into an XYZVendPosting* class or call its public methods.

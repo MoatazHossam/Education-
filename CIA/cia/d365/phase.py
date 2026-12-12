@@ -28,6 +28,13 @@ from cia.database.models_d365 import (
     D365Reference,
 )
 from cia.d365 import MODULE_VERSION
+from cia.d365.custom_rules import (
+    CodeHit,
+    evaluate_custom_rules,
+    load_custom_rules,
+    report_code_hits,
+    scan_code,
+)
 from cia.d365.labels import LabelFile, evaluate_label_coverage, parse_label_entries, split_label_filename
 from cia.d365.metadata import (
     LAYER_NAMES,
@@ -54,7 +61,7 @@ from cia.d365.rules import (
     evaluate_security,
     security_graph,
 )
-from cia.d365.xpp import extension_target, extract_xpo_blocks, handler_targets, parse_code, shift_unit_lines
+from cia.d365.xpp import extension_target, extract_source_blocks, extract_xpo_blocks, handler_targets, parse_code, shift_unit_lines
 from cia.d365.xpp_analyzer import CODE_ELEMENT_TYPES, parse_xml_code
 from cia.inventory.filetypes import d365_folder
 
@@ -108,12 +115,23 @@ def run_d365(ctx) -> None:
     std_publishers = set(st.standard_publishers)
     total = len(files)
     ctx.progress(done=0, total=total, message=f"{total} D365 F&O artifacts", force=True)
+    events: list[dict[str, Any]] = []
+    custom = load_custom_rules(ctx.settings.resolve(st.custom_rules_file) if st.custom_rules_file.strip() else None)
+    for err in custom.errors:
+        events.append({"level": "warning", "code": "d365_custom_rules", "message": f"custom_rules_file: {err}", "path": custom.path})
+    if custom.status == "failed":
+        events.append({"level": "warning", "code": "d365_custom_rules_failed", "path": custom.path,
+                       "message": "No organisational D365 rule ran: the custom_rules_file could not be used (see the previous messages)."})
+    code_rules = [r for r in custom.rules if r.kind == "code_pattern"]
+    wanted_properties = {r.prop.lower() for r in custom.rules if r.kind == "metadata_property"}
+    code_rules_custom_only = all(r.custom_only for r in code_rules)
+    pub_lower = {p.lower() for p in std_publishers}
+    code_hits: list[tuple[Elem, list[CodeHit]]] = []
 
     # ---------------------------------------------------------------- descriptors / layout
     models: list[dict[str, Any]] = []
     package_roots: dict[str, str] = {}  # rel dir of package root -> package name
     model_by_folder: dict[tuple[str, str], dict[str, Any]] = {}
-    events: list[dict[str, Any]] = []
     for f in files:
         if f.filename.lower().endswith(".xml") and _parent(f.rel_path).endswith("Descriptor") and d365_folder(f.rel_path) == "Descriptor":
             try:
@@ -200,7 +218,9 @@ def run_d365(ctx) -> None:
         if mrec is None and pkg and mdl:
             implied_models.setdefault((pkg, mdl), {"package": pkg, "model": mdl, "references": [], "path": None,
                                                     "project_id": f.project_id, "publisher": None, "implied": True})
+        segments: list[tuple[str, int]] = []
         if low.endswith(".xpp"):
+            segments = [(text, 1)]
             unit = parse_code(text)
             name = unit.classes[0].name if unit.classes else Path(f.filename).stem
             info = ElementInfo(element_type="AxClass" if unit.classes else "XppSource", name=name)
@@ -208,6 +228,7 @@ def run_d365(ctx) -> None:
         elif low.endswith(".xpo"):
             etype, ename, blocks = extract_xpo_blocks(text)
             units = []
+            segments = [(b.text, b.base_line) for b in blocks]
             for b in blocks:
                 u = parse_code(b.text, owner=ename)
                 shift_unit_lines(u, b.base_line - 1)
@@ -216,7 +237,7 @@ def run_d365(ctx) -> None:
             info.parse_error = "AX 2012 XPO export (legacy, best-effort)"
             elem = Elem(f.id, f.project_id, rel, pkg, mdl, None, info, units)
         else:
-            info = parse_element(text, d365_folder(rel))
+            info = parse_element(text, d365_folder(rel), wanted_properties)
             units = []
             if info.element_type in CODE_ELEMENT_TYPES and "<![CDATA[" in text:
                 units, notes = parse_xml_code(text, info.element_type, info.name)
@@ -231,11 +252,17 @@ def run_d365(ctx) -> None:
                 info.target_type, info.extends_target = ext[0], ext[1]
             elif c.extends and elem.etype in ("AxClass", "XppSource") and not info.extends_target:
                 info.extends_target = c.extends
+        standard_model = mrec is not None and (mrec.get("publisher") or "").lower() in pub_lower
+        if code_rules and not (standard_model and code_rules_custom_only):
+            if not segments and info.element_type in CODE_ELEMENT_TYPES and "<![CDATA[" in text:
+                segments = [(b.text, b.base_line) for b in extract_source_blocks(text)]
+            hits = scan_code(code_rules, elem, segments)
+            if hits:
+                code_hits.append((elem, hits))
         elems.append(elem)
     ctx.progress(done=done, message="cross-referencing", force=True)
 
     all_models = models + list(implied_models.values())
-    pub_lower = {p.lower() for p in std_publishers}
     model_custom = {(m["package"], m["model"]): not ((m.get("publisher") or "").lower() in pub_lower) for m in all_models}
     for e in elems:
         e.custom = model_custom.get((e.package, e.model), True)
@@ -250,7 +277,7 @@ def run_d365(ctx) -> None:
     archive_names = set(by_any)
 
     # ------------------------------------------------------------------ rules
-    sink = DiagSink(ctx.run_id)
+    sink = DiagSink(ctx.run_id, extra_rules=custom.catalog)
     for e in elems:
         evaluate_metadata(e, sink)
         evaluate_code(e, sink, tables, thresholds)
@@ -265,6 +292,17 @@ def run_d365(ctx) -> None:
     label_coverage = evaluate_label_coverage(label_files, sink, ctx.settings.d365.required_label_languages)
     for row in label_stats:
         row.update(label_coverage.get(row["path"], {"missing_translations": None}))
+    evaluate_custom_rules(custom.rules, elems, sink)
+    for e, hits in code_hits:
+        report_code_hits(sink, e, hits)
+    org_findings: dict[str, int] = defaultdict(int)
+    for row in sink.rows:
+        if row["source"] == "org_rule":
+            org_findings[row["rule_id"]] += 1
+    for r in custom.rules:
+        if r.stopped:
+            events.append({"level": "warning", "code": "d365_custom_rule_stopped", "path": custom.path, "message":
+                           f"custom rule {r.id} was stopped ({r.stop_reason}); its findings are incomplete"})
 
     # ------------------------------------------------------------- references
     refs = _references(ctx.run_id, elems, by_any)
@@ -358,10 +396,17 @@ def run_d365(ctx) -> None:
         "overlayering": ovl,
         "reports": report_rows,
         "tooling": tooling,
+        "custom_rules": custom.summary(org_findings),
     }
+    rules_copy = ctx.outputs_dir / "d365_custom_rules.yaml"  # the rules file exactly as read (also when invalid), for audit
+    if custom.text is not None:
+        rules_copy.write_text(custom.text, encoding="utf-8")
+    elif rules_copy.exists():
+        rules_copy.unlink()  # a re-run without rules must not keep an earlier attempt's copy
     (ctx.outputs_dir / "d365_summary.json").write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
-    ctx.progress(done=total, total=total, message=f"D365: {len(elems)} elements, {len(all_models)} models, {len(sink.rows)} CIA findings, "
-                                                    f"{len(integrations)} integrations", force=True)
+    ctx.progress(done=total, total=total, message=f"D365: {len(elems)} elements, {len(all_models)} models, {len(sink.rows) - sum(org_findings.values())} CIA findings, "
+                                                    + (f"{sum(org_findings.values())} organisation-rule findings ({len(custom.rules)} rules), " if custom.status != "not_configured" else "")
+                                                    + f"{len(integrations)} integrations", force=True)
 
 
 # ------------------------------------------------------------------------------------ helpers

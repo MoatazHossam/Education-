@@ -15,6 +15,11 @@
     the D365 assessment.
   - Invalid rules are skipped and reported; an unusable file never stops the run.
   - New command `cia check-rules` validates a rules file; example in `config/d365_custom_rules.example.yaml`.
+- **D365 public-sector business processes**: seven new categories in the business-process map, named by function:
+  Budget control and encumbrances, Budget reservations, Grants and project funding, Fiscal periods and year-end
+  closing, Fund accounting, Requests for quotation and tendering, and Billing codes. They hold 57 standard tables,
+  each checked against Microsoft's Common Data Model reference. Existing categories and their names are unchanged.
+  A customisation is mapped only with implementation evidence, as before.
 
 ## 1.0.0 - 2026-12-02
 

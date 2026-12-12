@@ -1,0 +1,49 @@
+# Organisation business-process catalog for CIA (d365.process_catalog_file).
+#
+# CIA maps D365 F&O customisations to business processes with a built-in list of standard element names per
+# process (General Ledger, Accounts Payable, Budget reservations, ...). This file adds your own:
+#   - new processes, with standard and/or your own custom element names;
+#   - more names for a built-in process (write the built-in process name exactly, in any letter case);
+#   - patterns for your own elements: * = any characters, ? = one character (at least 3 letters or digits in a row).
+#
+# 1. Copy this file (for example to config/d365_processes.yaml) and replace the XYZ names with your own.
+# 2. Point CIA at it in config/cia.yaml:
+#        d365:
+#          process_catalog_file: config/d365_processes.yaml
+# 3. Check it before a long run (--show also lists every process with its names):
+#        .\.venv\Scripts\cia.exe check-processes config\d365_processes.yaml --show
+#
+# How the names are used:
+#   - A custom element that extends, handles, relates to or reads/writes a listed element is mapped to the
+#     process (basis "static analysis", as for the built-in list).
+#   - A custom element whose own name is listed here (exact or pattern) is mapped to the process with basis
+#     "declared by the organisation": the reports show it as your statement, not as evidence found in the code.
+#   - An exact name here wins over the built-in list: a standard name listed under another process moves here
+#     (check-processes shows every move). An exact name always wins over a pattern.
+# The file is declarative: CIA never runs anything from it. Process names may be in any language, but Arabic text
+# is not shaped in the PDF report; English names display correctly everywhere.
+
+version: 1
+processes:
+  # ------------------------------------------------ add names to a built-in process
+  - name: Budget control and encumbrances
+    elements:
+      - XYZBudgetCheckLog        # your own table
+      - "XYZBudgetCheck*"        # your own budget-check classes, forms, ...
+
+  # ------------------------------------------------ new processes
+  - name: Employee loans
+    description: Staff loans and their monthly salary deductions
+    elements:
+      - XYZLoanTable
+      - XYZLoanTrans
+      - "XYZLoan*"
+
+  - name: Government fees collection
+    description: Fees charged to citizens and companies, and their receipts
+    elements:
+      - XYZFeeSchedule
+      - XYZFeeReceipt
+      - "XYZFee*"
+      # A standard name moves here from its built-in process when it is listed exactly, for example:
+      # - CustBillingCode        # built-in process "Billing codes"

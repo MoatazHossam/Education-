@@ -69,7 +69,10 @@ tools or partially analysed files). This page lists the standing ones.
   billing codes) list standard **tables** only, checked against Microsoft's Common Data Model reference for F&O;
   standard classes of those features are not in the list yet, so a customisation that only extends or calls such
   a class is not mapped to the process. Each standard name belongs to one process only, and a customisation that
-  touches none of the listed names appears under no process. Processes and names cannot be configured.
+  touches none of the listed names appears under no process. An organisation can add processes and names in
+  `d365.process_catalog_file`.
+- Rows with basis `declared` come from the organisation's process catalog: CIA records the statement and checks only
+  that the element exists in the archive, not that its code belongs to that process.
 
 ## Cross-project intelligence
 - Near-duplicate detection uses 32-bin MinHash signatures: similarity values are estimates (resolution ~0.03);

@@ -126,6 +126,7 @@ class Basis:
     AI = "ai_interpretation"
     HYPOTHESIS = "hypothesis"  # inferred, needs confirmation
     RECOMMENDATION = "recommendation"
+    DECLARED = "declared"  # stated by the organisation in a configuration file (e.g. d365.process_catalog_file)
 
     LABELS = {
         OBSERVED: "Observed fact",
@@ -133,6 +134,7 @@ class Basis:
         AI: "AI interpretation",
         HYPOTHESIS: "Hypothesis (inferred)",
         RECOMMENDATION: "Recommendation",
+        DECLARED: "Declared by the organisation",
     }
 
 

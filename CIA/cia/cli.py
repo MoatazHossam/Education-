@@ -337,6 +337,49 @@ def check_rules(
         raise typer.Exit(1)
 
 
+@app.command("check-processes")
+def check_processes(
+    catalog_file: Optional[Path] = typer.Argument(None, help="Process catalog file to check (default: d365.process_catalog_file from the configuration)."),
+    show: bool = typer.Option(False, "--show", help="Also print every process with its names and patterns, as a run would use them."),
+    config: Optional[Path] = ConfigOpt,
+) -> None:
+    """Check an organisation D365 process catalog (d365.process_catalog_file) without running an analysis."""
+    from cia.d365.process_catalog import builtin_catalog, load_process_catalog
+
+    if catalog_file is None:
+        s = _settings(config)
+        if s.d365.process_catalog_file.strip():
+            catalog_file = s.resolve(s.d365.process_catalog_file)
+        elif not show:
+            _fail("No process catalog file given and d365.process_catalog_file is empty in the configuration "
+                  "(use --show to list the built-in processes).")
+    cat = load_process_catalog(catalog_file) if catalog_file is not None else builtin_catalog()
+    if cat.path:
+        typer.echo(f"Process catalog file: {cat.path}")
+    if cat.sha256:
+        typer.echo(f"SHA-256:              {cat.sha256}")
+    for cp in cat.processes:
+        origin = "adds to built-in process" if cp.extends_builtin else "new process"
+        typer.echo(f"  OK    {cp.name}  [{origin}]  {len(cp.names)} name(s), {len(cp.patterns)} pattern(s)")
+        for name, previous in cp.moved.items():
+            typer.echo(f"        {name} moves here from built-in process '{previous}'")
+    for err in cat.errors:
+        typer.secho(f"  ERROR {err}", fg=typer.colors.RED)
+    if show:
+        typer.echo("")
+        for proc, entry in cat.effective().items():
+            typer.echo(f"{proc} ({len(entry['names'])} name(s){', ' + str(len(entry['patterns'])) + ' pattern(s)' if entry['patterns'] else ''})")
+            typer.echo("    " + ", ".join(entry["names"] + entry["patterns"]))
+    if cat.status == "not_configured":
+        typer.echo(f"No process catalog file: the {len(cat.effective())} built-in processes are used.")
+        return
+    verdict = {"loaded": "all entries are valid", "partial": "some entries are invalid and will NOT be used",
+               "failed": "the file cannot be used; only the built-in process list will be applied"}[cat.status]
+    typer.echo(f"{len(cat.processes)} process(es) ready: {verdict}.")
+    if cat.status != "loaded":
+        raise typer.Exit(1)
+
+
 @app.command()
 def delete(run_id: str, yes: bool = typer.Option(False, "--yes", help="Do not ask for confirmation."), config: Optional[Path] = ConfigOpt) -> None:
     """Delete a run (database rows and its workspace folder; the original archive is never touched)."""

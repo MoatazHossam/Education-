@@ -306,6 +306,37 @@ def tools(config: Optional[Path] = ConfigOpt) -> None:
         typer.echo(f"{row['tool']:<10} {row['status']:<9} {row.get('version') or '':<30} {row.get('path') or row.get('note') or ''}")
 
 
+@app.command("check-rules")
+def check_rules(
+    rules_file: Optional[Path] = typer.Argument(None, help="Rules file to check (default: d365.custom_rules_file from the configuration)."),
+    config: Optional[Path] = ConfigOpt,
+) -> None:
+    """Check an organisational D365 rules file (d365.custom_rules_file) without running an analysis."""
+    from cia.d365.custom_rules import load_custom_rules
+
+    if rules_file is None:
+        s = _settings(config)
+        if not s.d365.custom_rules_file.strip():
+            _fail("No rules file given and d365.custom_rules_file is empty in the configuration.")
+        rules_file = s.resolve(s.d365.custom_rules_file)
+    rs = load_custom_rules(rules_file)
+    typer.echo(f"Rules file: {rs.path}")
+    if rs.sha256:
+        typer.echo(f"SHA-256:    {rs.sha256}")
+    for r in rs.rules:
+        scope = "custom models only" if r.custom_only else "all models"
+        typer.echo(f"  OK    {r.id:<20} {r.kind:<20} {r.severity:<8} {r.title}  [{scope}]")
+    for rid in rs.disabled:
+        typer.echo(f"  OFF   {rid} (enabled: false)")
+    for err in rs.errors:
+        typer.secho(f"  ERROR {err}", fg=typer.colors.RED)
+    verdict = {"loaded": "all rules are valid", "partial": "some rules are invalid and will NOT run",
+               "failed": "the file cannot be used; NO organisational rule will run"}[rs.status]
+    typer.echo(f"{len(rs.rules)} rule(s) ready: {verdict}.")
+    if rs.status != "loaded":
+        raise typer.Exit(1)
+
+
 @app.command()
 def delete(run_id: str, yes: bool = typer.Option(False, "--yes", help="Do not ask for confirmation."), config: Optional[Path] = ConfigOpt) -> None:
     """Delete a run (database rows and its workspace folder; the original archive is never touched)."""

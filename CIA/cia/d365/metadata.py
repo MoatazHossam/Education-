@@ -76,6 +76,8 @@ class ElementInfo:
     refs: list[tuple[str, str, str, dict[str, Any]]] = field(default_factory=list)  # (target_type, target, kind, meta)
     name_line: int | None = None
     parse_error: str | None = None
+    # top-level metadata properties requested by organisational rules (lower-case name -> text); not persisted
+    top_properties: dict[str, str] = field(default_factory=dict)
 
 
 EXTENSION_BASE = {
@@ -137,8 +139,11 @@ def _line_of(text: str, needle: str) -> int | None:
     return text.count("\n", 0, idx) + 1
 
 
-def parse_element(xml_text: str, folder: str | None = None) -> ElementInfo:
-    """Parse one Ax* element XML. Never raises: errors are reported in ``parse_error``."""
+def parse_element(xml_text: str, folder: str | None = None, wanted_properties: set[str] | None = None) -> ElementInfo:
+    """Parse one Ax* element XML. Never raises: errors are reported in ``parse_error``.
+
+    ``wanted_properties`` (lower-case names) are additionally read from the element's top-level children into
+    ``info.top_properties`` - used by organisational ``metadata_property`` rules."""
     try:
         root = DET.fromstring(_xml_bytes(xml_text))
     except Exception as exc:  # malformed XML, forbidden constructs
@@ -152,6 +157,11 @@ def parse_element(xml_text: str, folder: str | None = None) -> ElementInfo:
     name = text_of(root, "Name") or "(unnamed)"
     info = ElementInfo(element_type=etype, name=name)
     info.name_line = _line_of(xml_text, f"<Name>{name}</Name>")
+    if wanted_properties:
+        for child in root:
+            tag = strip_ns(child.tag) if isinstance(child.tag, str) else ""
+            if tag.lower() in wanted_properties and len(child) == 0 and child.text and child.text.strip():
+                info.top_properties[tag.lower()] = child.text.strip()[:1000]
     label = text_of(root, "Label")
     if label:
         info.properties["Label"] = label

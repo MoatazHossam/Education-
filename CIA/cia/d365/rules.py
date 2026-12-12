@@ -199,16 +199,17 @@ def fingerprint(*parts: Any) -> str:
 
 
 class DiagSink:
-    def __init__(self, run_id: str) -> None:
+    def __init__(self, run_id: str, extra_rules: dict[str, tuple[str, str, str, str, str]] | None = None) -> None:
         self.run_id = run_id
         self.rows: list[dict[str, Any]] = []
         self._seen: set[str] = set()
+        self.extra_rules = extra_rules or {}  # organisational rules (d365.custom_rules_file), same tuple shape as RULES
 
     def add(self, e: Elem | None, rule_id: str, message: str, line: int | None = None, evidence: str | None = None,
             severity: str | None = None, classification: str | None = None, meta: dict[str, Any] | None = None,
             artifact_type: str | None = None, artifact_name: str | None = None, package: str | None = None,
-            model: str | None = None, path: str | None = None, project_id: int | None = None) -> None:
-        cat, sev, cls, title, remediation = RULES[rule_id]
+            model: str | None = None, path: str | None = None, project_id: int | None = None, source: str = "cia_static") -> None:
+        cat, sev, cls, title, remediation = self.extra_rules[rule_id] if rule_id in self.extra_rules else RULES[rule_id]
         a_type = artifact_type or (e.etype if e else None)
         a_name = artifact_name or (e.name if e else None)
         p = path or (e.path if e else None)
@@ -228,7 +229,7 @@ class DiagSink:
             "rule_id": rule_id,
             "category": cat,
             "severity": severity or sev,
-            "source": "cia_static",
+            "source": source,
             "classification": classification or cls,
             "message": f"{title}: {message}" if message else title,
             "evidence": redact_line(evidence)[:600] if evidence else None,

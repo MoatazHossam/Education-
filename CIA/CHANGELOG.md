@@ -7,6 +7,14 @@
   are reported per language file (MD-LBL-002). New setting `d365.required_label_languages` (empty by default)
   reports label files that lack a required language such as Arabic (MD-LBL-003). The D365 assessment's
   "Label files" table shows the number of missing translations per file.
+- **D365 organisation rules**: `d365.custom_rules_file` now works (it was reserved and ignored before). It is a
+  declarative YAML file with four rule kinds: `code_pattern`, `naming`, `metadata_property` and
+  `forbidden_reference`. Filters cover element types, packages, models and exclusions; by default only custom
+  models are checked.
+  - Findings carry `source = org_rule` and appear in every report and in a new "Organisation rules" sub-section of
+    the D365 assessment.
+  - Invalid rules are skipped and reported; an unusable file never stops the run.
+  - New command `cia check-rules` validates a rules file; example in `config/d365_custom_rules.example.yaml`.
 
 ## 1.0.0 - 2026-12-02
 

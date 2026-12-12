@@ -8,6 +8,8 @@ Components:
   phase.py        pipeline phase ``d365``: inventory, cross-reference graph, audits, catalogs
   compiler.py     optional Microsoft tooling detection / explicitly authorised compiler runs
   report.py       D365 section for the main reports + dedicated D365 deliverables
+  labels.py       label translation coverage across languages (MD-LBL-002/003)
+  custom_rules.py organisational rules from d365.custom_rules_file (declarative YAML, source org_rule)
   sample.py       synthetic D365 F&O repository (tests and sample archive)
 
 Epistemic rules (enforced in every output):
@@ -25,6 +27,7 @@ SOURCE_LABELS = {
     "ms_compiler": "Microsoft compiler diagnostic",
     "ms_best_practice": "Microsoft Best Practice diagnostic",
     "cia_static": "CIA static-analysis finding",
+    "org_rule": "Organisation rule (d365.custom_rules_file)",
     "ai": "AI-assisted observation",
 }
 CLASSIFICATION_LABELS = {

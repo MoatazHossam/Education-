@@ -89,6 +89,6 @@ tools:
 | `xppc_path`, `packages_dir`, `reference_packages_dir`, `build_tools_path` | empty | locations of Microsoft tooling on a D365 development VM |
 | `allow_compiler_runs` | `false` | external compiler / best-practice runs must be explicitly authorised. Database synchronisation and deployment are never executed. |
 | `compiler_timeout_seconds` | 3600 | |
-| `custom_rules_file` | empty | **Not implemented yet.** Reserved for organisational rules; CIA currently ignores this setting and runs only its built-in rules. |
+| `custom_rules_file` | empty | YAML file with organisational rules (naming, metadata properties, X++ patterns, forbidden references), resolved against the CIA folder. Empty: only the built-in rules run. Format and example: [D365_FO.md section 8](D365_FO.md) and `config/d365_custom_rules.example.yaml`; check a file with `cia check-rules` (Windows: `.\.venv\Scripts\cia.exe check-rules`). |
 | `required_label_languages` | empty | languages every label file must provide, e.g. `[ar]` (matches `ar` and any `ar-*` such as `ar-EG`) or `[ar-EG]` (exactly that). Each label file without one of them is reported as MD-LBL-003. Empty: only gaps between languages a label file already has are reported (MD-LBL-002). |
 | `standard_publishers`, `standard_packages` | Microsoft defaults | used to tell standard from custom models |

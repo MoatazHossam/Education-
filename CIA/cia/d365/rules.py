@@ -159,6 +159,29 @@ PROCESS_ELEMENTS: dict[str, set[str]] = {
     "Tax": {"TaxTrans", "TaxTable", "TaxGroup", "TaxCalculation", "TaxCalculationAdjustment", "TaxPost", "TaxGroupData", "TaxItemGroup"},
     "Contract Management": {"AgreementHeader", "AgreementLine", "SalesAgreementHeader", "PurchAgreementHeader", "AgreementClassification"},
     "Production Control": {"ProdTable", "ProdRoute", "ProdBOM", "ProdJournalTable", "ProdUpdStartUp", "ProdUpdReportFinished"},
+    # Categories used mostly by public-sector organisations (the "_PSN"/"PSN" tables belong to the Public sector feature), named
+    # by function so that a private-sector portfolio is never labelled "government". Every name is a standard table listed in
+    # Microsoft's Common Data Model reference for F&O
+    # (learn.microsoft.com/en-us/common-data-model/schema/core/operationscommon/tables/<area>/<group>/<table>, areas
+    # finance/budget, finance/ledger, finance/accountsreceivable, professionalservices/projectmanagementandaccounting and
+    # supplychain/procurementandsourcing). No name may appear in two categories: PROCESS_INDEX keeps one process per name.
+    "Budget control and encumbrances": {"BudgetSourceTracking", "BudgetSourceTrackingDetail", "BudgetSourceTrackingRelievingDetail",
+                                        "BudgetControlRule", "BudgetControlRuleCriteria", "BudgetCheckResultErrorWarningDetail",
+                                        "PurchEncumbranceSummary", "PurchCommitmentHeader_PSN", "PurchCommitmentLine_PSN"},
+    "Budget reservations": {"BudgetReservationHeader_PSN", "BudgetReservationLine_PSN", "BudgetReservationType_PSN",
+                            "BudgetResLineAgreementLine_PSN"},
+    "Grants and project funding": {"ProjGrant", "ProjGrantType", "ProjGrantorType", "ProjGrantMatching", "ProjFundingSource", "ProjFundingRule",
+                                   "ProjFundingRuleAllocation", "ProjFundingLimit", "ProjFundingLimitTracking"},
+    "Fiscal periods and year-end closing": {"LedgerClosingSheet", "LedgerClosingTable", "LedgerClosingTrans", "LedgerFiscalCloseGroup",
+                                            "LedgerFiscalCloseLedgerOptions", "BudgetSourceTrackingDetailClosing", "BudgetTransactionLineClosing",
+                                            "FiscalCalendarYear", "FiscalCalendarPeriod", "LedgerFiscalCalendarYear", "LedgerFiscalCalendarPeriod"},
+    "Fund accounting": {"LedgerFund", "LedgerFundType", "PSNLedgerInterestDistributionRules", "PSNLedgerInterestDistributionResults",
+                        "PSNTreasurerFundReportMainAccounts", "PSNTreasurerFundReportParameters"},
+    "Requests for quotation and tendering": {"PurchRFQCaseTable", "PurchRFQCaseLine", "PurchRFQTable", "PurchRFQLine", "PurchRFQReplyTable",
+                                             "PurchRFQReplyLine", "PurchRFQScoring", "PurchRFQAmendment", "PurchRFQPublishTable_PSN",
+                                             "PurchRFQPublishLine_PSN", "PurchRFQSealedReplyTableAttachmentLink", "VendRFQJour", "VendRFQTrans"},
+    "Billing codes": {"CustBillingCode", "CustBillingCodeVersion", "CustBillingCodeRate", "CustBillingClassification",
+                      "CustBillingClassificationCode"},
 }
 PROCESS_INDEX = {name.lower(): proc for proc, names in PROCESS_ELEMENTS.items() for name in names}
 STRONG_REF_KINDS = {"coc_extension", "extension_of", "event_handler", "class_extends", "table_relation", "form_datasource",

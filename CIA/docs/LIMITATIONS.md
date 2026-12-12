@@ -64,6 +64,12 @@ tools or partially analysed files). This page lists the standing ones.
   properties.
 - A slow regular expression in an organisational rule is stopped after 120 s in total, but a single pathological
   match cannot be interrupted; check new patterns on a small archive first.
+- The business-process map knows a fixed list of standard element names per process. The public-sector categories
+  (budget control and encumbrances, budget reservations, grants, year-end closing, fund accounting, tendering,
+  billing codes) list standard **tables** only, checked against Microsoft's Common Data Model reference for F&O;
+  standard classes of those features are not in the list yet, so a customisation that only extends or calls such
+  a class is not mapped to the process. Each standard name belongs to one process only, and a customisation that
+  touches none of the listed names appears under no process. Processes and names cannot be configured.
 
 ## Cross-project intelligence
 - Near-duplicate detection uses 32-bin MinHash signatures: similarity values are estimates (resolution ~0.03);

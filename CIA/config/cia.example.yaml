@@ -178,6 +178,7 @@ d365:
   allow_compiler_runs: false
   compiler_timeout_seconds: 3600
   custom_rules_file: ''  # reserved - not implemented yet, CIA ignores this setting
+  required_label_languages: []  # e.g. [ar] (any Arabic variant) or [ar-EG]; empty = only compare existing languages
   standard_publishers:
   - Microsoft Corporation
   - Microsoft

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **D365 label translations**: label files are compared across their languages; missing or empty translations
+  are reported per language file (MD-LBL-002). New setting `d365.required_label_languages` (empty by default)
+  reports label files that lack a required language such as Arabic (MD-LBL-003). The D365 assessment's
+  "Label files" table shows the number of missing translations per file.
+
 ## 1.0.0 - 2026-12-02
 
 First release of the Codebase Intelligence Auditor.

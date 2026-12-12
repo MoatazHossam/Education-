@@ -53,6 +53,10 @@ tools or partially analysed files). This page lists the standing ones.
 - Segregation-of-duties results are candidates; a complete SoD assessment needs business rules and user-role
   assignments, which are not part of a source archive.
 - Microsoft compiler/BP diagnostics appear only when the tooling is installed, configured and explicitly authorised.
+- The label translation check (MD-LBL-002/003) compares label IDs only. It does not judge translation quality,
+  does not notice English text copied into an Arabic file, and does not check that label IDs used in code or
+  metadata exist in any label file. A label file that exists in a single language is not reported unless
+  `d365.required_label_languages` is set.
 - Organisational custom rules are not implemented: the `d365.custom_rules_file` setting exists but is ignored, and
   only CIA's built-in D365 rules run.
 

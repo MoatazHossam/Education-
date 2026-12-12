@@ -90,4 +90,5 @@ tools:
 | `allow_compiler_runs` | `false` | external compiler / best-practice runs must be explicitly authorised. Database synchronisation and deployment are never executed. |
 | `compiler_timeout_seconds` | 3600 | |
 | `custom_rules_file` | empty | **Not implemented yet.** Reserved for organisational rules; CIA currently ignores this setting and runs only its built-in rules. |
+| `required_label_languages` | empty | languages every label file must provide, e.g. `[ar]` (matches `ar` and any `ar-*` such as `ar-EG`) or `[ar-EG]` (exactly that). Each label file without one of them is reported as MD-LBL-003. Empty: only gaps between languages a label file already has are reported (MD-LBL-002). |
 | `standard_publishers`, `standard_packages` | Microsoft defaults | used to tell standard from custom models |

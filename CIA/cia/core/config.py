@@ -252,6 +252,9 @@ class D365Settings(BaseModel):
     # Reserved for organisational D365 rules. NOT IMPLEMENTED: CIA does not read this file yet; only the
     # built-in CIA rules run (see docs/LIMITATIONS.md).
     custom_rules_file: str = ""
+    # Languages every D365 label file must provide, e.g. ["ar"] (any Arabic variant) or ["ar-EG"] (exactly ar-EG).
+    # Empty by default: then only gaps between languages that a label file already has are reported (MD-LBL-002).
+    required_label_languages: list[str] = Field(default_factory=list)
     standard_publishers: list[str] = Field(default_factory=lambda: ["Microsoft Corporation", "Microsoft"])
     standard_packages: list[str] = Field(
         default_factory=lambda: [

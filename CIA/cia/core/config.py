@@ -249,6 +249,8 @@ class D365Settings(BaseModel):
     # deployment and package deployment are never executed by CIA.
     allow_compiler_runs: bool = False
     compiler_timeout_seconds: int = 3600
+    # Reserved for organisational D365 rules. NOT IMPLEMENTED: CIA does not read this file yet; only the
+    # built-in CIA rules run (see docs/LIMITATIONS.md).
     custom_rules_file: str = ""
     standard_publishers: list[str] = Field(default_factory=lambda: ["Microsoft Corporation", "Microsoft"])
     standard_packages: list[str] = Field(

@@ -177,7 +177,7 @@ d365:
   build_tools_path: ''
   allow_compiler_runs: false
   compiler_timeout_seconds: 3600
-  custom_rules_file: ''
+  custom_rules_file: ''  # reserved - not implemented yet, CIA ignores this setting
   standard_publishers:
   - Microsoft Corporation
   - Microsoft

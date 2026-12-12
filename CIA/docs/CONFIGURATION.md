@@ -89,5 +89,5 @@ tools:
 | `xppc_path`, `packages_dir`, `reference_packages_dir`, `build_tools_path` | empty | locations of Microsoft tooling on a D365 development VM |
 | `allow_compiler_runs` | `false` | external compiler / best-practice runs must be explicitly authorised. Database synchronisation and deployment are never executed. |
 | `compiler_timeout_seconds` | 3600 | |
-| `custom_rules_file` | empty | organisational rule file |
+| `custom_rules_file` | empty | **Not implemented yet.** Reserved for organisational rules; CIA currently ignores this setting and runs only its built-in rules. |
 | `standard_publishers`, `standard_packages` | Microsoft defaults | used to tell standard from custom models |

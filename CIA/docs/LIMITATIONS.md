@@ -83,6 +83,17 @@ tools or partially analysed files). This page lists the standing ones.
 - Rows with basis `declared` come from the organisation's process catalog: CIA records the statement and checks only
   that the element exists in the archive, not that its code belongs to that process.
 
+## Android packages (APK)
+- APKs are inventoried without decompiling: the binary manifest, the file list, the signature and the text files
+  inside the APK are read. DEX bytecode and compiled resources are not analysed, so code-level issues inside an APK
+  are not reported. To analyse the code, include the app's source project in the archive.
+- Exported components are a manifest fact (heuristic warning). Whether they can be misused needs review of their code.
+- Android App Bundles (`.aab`), split APK sets (`.apks`, `.xapk`) and archives nested inside an APK are not inspected.
+- Signatures are not verified: CIA reads the signer certificate (subject, validity, fingerprint) but does not check
+  that the signature matches the contents.
+- The parser was checked against a real third-party APK and an independent parser (pyaxmlparser) and openssl, with
+  identical results; heavily obfuscated or packed manifests may still not be readable (reported per APK).
+
 ## Cross-project intelligence
 - Near-duplicate detection uses 32-bin MinHash signatures: similarity values are estimates (resolution ~0.03);
   very small files (< 30 token shingles) are not compared; extremely common boilerplate buckets are skipped (logged).

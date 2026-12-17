@@ -106,6 +106,7 @@ def build_dashboard_data(ctx: ReportContext, session: Session) -> dict[str, Any]
         "exclusions": ctx.exclusions,
         "events": [{k: (fmt_dt(v) if k == "at" else v) for k, v in e.items()} for e in ctx.events["recent"]],
         "d365": ctx.d365,
+        "android": ctx.android,
         "limitations": ctx.limitations,
         "notes": ctx.notes,
         "tool_versions": ctx.tool_versions,

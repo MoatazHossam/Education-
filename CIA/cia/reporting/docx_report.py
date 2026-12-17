@@ -160,7 +160,9 @@ class _Doc:
             self.project(proj)
         self.cross_project()
         if c.d365:
-            self.d365()
+            self.section(c.d365, "the D365 deliverables and the XLSX workbook")
+        if c.android:
+            self.section(c.android, "the XLSX workbook and the JSON export")
         self.appendices()
         return self.doc
 
@@ -470,10 +472,10 @@ class _Doc:
             for r in prec[:30]:
                 self.stmt(Basis.RECOMMENDATION, f"P{r['priority']} [{r['category']}] {r['title']} - {r['rationale']}", _ev(r["evidence"]))
 
-    def d365(self) -> None:
-        d = self.ctx.d365 or {}
+    def section(self, d: dict[str, Any], full_list_in: str) -> None:
+        """A report section (title, summary, KPIs, tables, limitations): D365 F&O, Android packages."""
         self.doc.add_page_break()
-        self.h(d.get("title", "Microsoft Dynamics 365 Finance & Operations"), 1)
+        self.h(d.get("title", ""), 1)
         for s in d.get("summary", []):
             self.para(str(s))
         if d.get("kpis"):
@@ -485,7 +487,7 @@ class _Doc:
             cap = 200
             note = tbl.get("note")
             if len(rows) > cap:
-                note = (note + " " if note else "") + f"Showing {cap} of {len(rows)} rows; the full list is in the D365 deliverables and the XLSX workbook."
+                note = (note + " " if note else "") + f"Showing {cap} of {len(rows)} rows; the full list is in {full_list_in}."
             if cols and rows:
                 self.table(cols, [list(r) for r in rows[:cap]], note=note)
             elif note:

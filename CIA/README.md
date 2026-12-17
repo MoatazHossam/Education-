@@ -42,6 +42,7 @@ dragging a backup folder onto `restore_cia.bat`.
 | Machine-readable export | `CIA_Export_<RUN>.json` |
 | Software bills of materials (CycloneDX) | `sbom\*.cdx.json` |
 | Dynamics 365 F&O assessment (12 deliverables) | `CIA_D365_Assessment_<RUN>.docx`, `CIA_D365_Inventory_<RUN>.xlsx`, `CIA_D365_<RUN>.json` |
+| Android packages (APK): manifest, permissions, exported components, native libraries, signature, secrets | "Android packages" section of the reports above, findings with scanner `cia-apk` |
 | Claude Code review guide + AI packets | `CLAUDE_ANALYSIS_GUIDE.md` |
 
 Samples generated from the synthetic sample archive are in [`samples/`](samples/).

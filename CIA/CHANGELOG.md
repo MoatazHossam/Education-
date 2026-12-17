@@ -34,6 +34,17 @@
   justification (masked) in a new "BP suppressions" sheet of the D365 inventory and in section 11 of the assessment.
   One summary line counts the entries without a justification.
 
+- **Android packages (APK)**: the security scan now inspects every `.apk` in the archive without decompiling or running it.
+  - Reads the binary manifest (with a built-in reader), the file list, the signature and certificate (built-in DER
+    reader), and the text files inside the APK.
+  - Findings (scanner `cia-apk`):
+    - debuggable build, debug certificate;
+    - cleartext HTTP, backup allowed, old target SDK;
+    - exported components without a permission;
+    - secrets in text files.
+  - A new "Android packages (APK)" section in every report: packages, permissions (runtime ones flagged), exported
+    components, native libraries.
+  - The reader was checked against a real third-party APK, giving the same values as pyaxmlparser and openssl.
 - **Full backup and restore**: `backup_cia.bat` / `cia backup [folder]` and `restore_cia.bat` / `cia restore <folder>`.
   - The backup covers the database (consistent copy), configuration, reports, workspaces, uploads, the masking key
     and logs, in a folder with a manifest (`cia_backup.json`).

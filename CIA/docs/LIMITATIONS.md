@@ -53,6 +53,11 @@ tools or partially analysed files). This page lists the standing ones.
 - Segregation-of-duties results are candidates; a complete SoD assessment needs business rules and user-role
   assignments, which are not part of a source archive.
 - Microsoft compiler/BP diagnostics appear only when the tooling is installed, configured and explicitly authorised.
+- Best Practice suppression lists (`AxIgnoreDiagnosticList`) are listed as found. Microsoft documents their
+  structure but not every field name, so an entry whose fields have other names shows them unchanged, with an empty
+  rule or justification column. CIA does not check whether a suppressed warning would still occur.
+- Table index rules rely on the platform defaults (a table without `PrimaryIndex` uses its lowest-ID unique index,
+  normally the RecId index). The effective clustered index is not derived; MD-TBL-002 only asks for verification.
 - The label translation check (MD-LBL-002/003) compares label IDs only. It does not judge translation quality,
   does not notice English text copied into an Arabic file, and does not check that label IDs used in code or
   metadata exist in any label file. A label file that exists in a single language is not reported unless

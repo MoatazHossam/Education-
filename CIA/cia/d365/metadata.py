@@ -243,7 +243,7 @@ def _parse_table(root, info: ElementInfo) -> None:
     props = {}
     for k in ("TableGroup", "CacheLookup", "SaveDataPerCompany", "ClusteredIndex", "PrimaryIndex", "ReplacementKey", "TableType",
               "CreatedBy", "ModifiedDateTime", "TitleField1", "TitleField2", "SupportInheritance", "Extends", "ValidTimeStateFieldType",
-              "IsObsolete", "TableContents", "DeveloperDocumentation", "ConfigurationKey", "Visible"):
+              "IsObsolete", "TableContents", "DeveloperDocumentation", "ConfigurationKey", "Visible", "CreateRecIdIndex"):
         v = text_of(root, k)
         if v is not None:
             props[k] = v
@@ -701,6 +701,43 @@ def parse_descriptor(xml_text: str) -> dict[str, Any] | None:
     if all(k in info for k in ("VersionMajor", "VersionMinor", "VersionBuild", "VersionRevision")):
         info["Version"] = f"{info['VersionMajor']}.{info['VersionMinor']}.{info['VersionBuild']}.{info['VersionRevision']}"
     return info
+
+
+MAX_SUPPRESSIONS_PER_FILE = 5000
+_SUPPRESSION_FIELDS = {  # output key -> candidate child names (Microsoft documents the file, not every field name)
+    "diagnostic_type": ("DiagnosticType", "Type"),
+    "severity": ("Severity",),
+    "rule": ("Moniker", "Code", "Rule", "RuleId", "Id"),
+    "path": ("Path", "ElementPath", "Element", "Location"),
+    "justification": ("Justification", "Comment", "Reason"),
+}
+
+
+def is_support_file(info: "ElementInfo") -> bool:
+    """XML in an Ax* metadata folder that is not an application element (its root is not Ax*): for example the Best Practice
+    suppression list (IgnoreDiagnostics) in AxIgnoreDiagnosticList. Such files are configuration, not elements."""
+    return not info.parse_error and not info.element_type.startswith("Ax")
+
+
+def parse_bp_suppressions(xml_text: str) -> dict[str, Any]:
+    """Best Practice suppression list (root IgnoreDiagnostics, entries <Diagnostic> under <Items>).
+
+    The documented structure is root IgnoreDiagnostics with a Name and an Items collection of Diagnostic entries; the field names
+    inside an entry are read tolerantly (every leaf child is kept, known names are mapped). Never raises."""
+    try:
+        root = DET.fromstring(_xml_bytes(xml_text))
+    except Exception as exc:
+        return {"name": None, "entries": [], "parse_error": str(exc)[:200]}
+    entries_el = [el for el in root.iter() if strip_ns(el.tag) == "Diagnostic"]
+    if not entries_el:
+        entries_el = items(root, "Items")
+    entries = []
+    for el in entries_el[:MAX_SUPPRESSIONS_PER_FILE]:
+        leaves = {strip_ns(c.tag): (c.text or "").strip() for c in el.iter() if c is not el and len(c) == 0 and (c.text or "").strip()}
+        row: dict[str, Any] = {k: next((leaves[n][:500] for n in names if leaves.get(n)), None) for k, names in _SUPPRESSION_FIELDS.items()}
+        row["fields"] = {k: v[:200] for k, v in list(leaves.items())[:20]}
+        entries.append(row)
+    return {"name": text_of(root, "Name"), "entries": entries, "truncated": len(entries_el) > MAX_SUPPRESSIONS_PER_FILE, "total": len(entries_el)}
 
 
 LAYER_NAMES = {"0": "sys", "1": "syp", "2": "gls", "3": "glp", "4": "fpk", "5": "fpp", "6": "sln", "7": "slp", "8": "isv",

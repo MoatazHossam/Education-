@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 from sqlalchemy import delete, or_, select
 
 from cia.core.constants import ExtractionStatus
+from cia.core.masking import redact_line
 from cia.database.models import FileRecord, Insight, ToolRun
 from cia.database.models_d365 import (
     D365BusinessProcess,
@@ -39,6 +40,8 @@ from cia.d365.labels import LabelFile, evaluate_label_coverage, parse_label_entr
 from cia.d365.metadata import (
     LAYER_NAMES,
     ElementInfo,
+    is_support_file,
+    parse_bp_suppressions,
     parse_descriptor,
     parse_element,
     parse_label_txt,
@@ -181,6 +184,8 @@ def run_d365(ctx) -> None:
     label_stats: list[dict[str, Any]] = []
     label_files: list[LabelFile] = []
     projects_vs: list[dict[str, Any]] = []
+    support_files: list[dict[str, Any]] = []  # XML in Ax* folders that is configuration, not an element (e.g. IgnoreDiagnostics)
+    bp_suppressions: list[dict[str, Any]] = []
     thresholds = {
         "high_complexity": ctx.settings.analysis.high_complexity,
         "very_high_complexity": ctx.settings.analysis.very_high_complexity,
@@ -244,6 +249,17 @@ def run_d365(ctx) -> None:
             elem = Elem(f.id, f.project_id, rel, pkg, mdl, None, info, units)
         else:
             info = parse_element(text, d365_folder(rel), wanted_properties)
+            if is_support_file(info):
+                row = {"path": rel, "type": info.element_type, "name": info.name, "package": pkg, "model": mdl, "file_id": f.id}
+                if info.element_type == "IgnoreDiagnostics":
+                    sup = parse_bp_suppressions(text)
+                    row.update(entries=sup.get("total", len(sup["entries"])), parse_error=sup.get("parse_error"))
+                    for e in sup["entries"]:  # free text written by developers: mask credential-looking values
+                        clean = {k: redact_line(v) if isinstance(v, str) else v for k, v in e.items() if k != "fields"}
+                        clean["fields"] = {k: redact_line(v) for k, v in e["fields"].items()}
+                        bp_suppressions.append({"package": pkg, "model": mdl, "file": rel, **clean})
+                support_files.append(row)
+                continue
             units = []
             if info.element_type in CODE_ELEMENT_TYPES and "<![CDATA[" in text:
                 units, notes = parse_xml_code(text, info.element_type, info.name)
@@ -404,6 +420,10 @@ def run_d365(ctx) -> None:
         "tooling": tooling,
         "custom_rules": custom.summary(org_findings),
         "process_catalog": catalog.summary(Counter(p["process"] for p in processes)),
+        "support_files": {"count": len(support_files), "by_type": dict(Counter(r["type"] for r in support_files)), "files": support_files[:500]},
+        "bp_suppressions": {"files": sum(1 for r in support_files if r["type"] == "IgnoreDiagnostics"), "count": len(bp_suppressions),
+                            "without_justification": sum(1 for r in bp_suppressions if not r.get("justification")),
+                            "entries": bp_suppressions[:5000]},
     }
     rules_copy = ctx.outputs_dir / "d365_custom_rules.yaml"  # the rules file exactly as read (also when invalid), for audit
     if custom.text is not None:

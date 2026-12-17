@@ -12,6 +12,8 @@ logical, 32 GB RAM. `install.bat` completed (dependencies from the pins, `cia in
 16 projects, 28 dependency records, 5 advisory matches, D365 3 models / 52 elements / 46 CIA findings / 8 integrations,
 17 report files - identical to the reference run. The static-analysis phase reported 126 cache hits, i.e. a repeat run
 served from the content-addressed cache.
+After the D365 table-index fix of 2026-12-17 the same archive gives 45 D365 findings (the MD-TBL-001 false positive on
+`CIAXRatingLine` is gone); see the CHANGELOG.
 
 **Automated suite on Windows (`test_cia.bat`, same PC, 2026-12-10):** 375 passed, 2 skipped (Ruff and ESLint not
 installed), 5 failed. Causes, both fixed:
@@ -56,8 +58,9 @@ batch files (`install.bat`, `run_cia.bat`, `test_cia.bat`, `stop_cia.bat`, `anal
 | Item | Result | Evidence |
 |---|---|---|
 | Synthetic fixture repository (classes, extensions, CoC, tables, table extensions, forms, form extensions, data entities, EDTs, enums, queries, SSRS, roles/duties/privileges, descriptors, labels, projects) | **PASS** | `cia/d365/sample.py`; included in the sample portfolio |
-| XML parsing, X++ symbol extraction, model dependencies, extension classification, security relationships, cross-references, evidence traceability, D365 report generation | **PASS** | 37 D365 tests; sample run: 52 elements, 3 models, 46 CIA static diagnostics, 8 catalogued integrations, 12-section assessment DOCX + XLSX + JSON |
+| XML parsing, X++ symbol extraction, model dependencies, extension classification, security relationships, cross-references, evidence traceability, D365 report generation | **PASS** | 70 D365 tests (`tests/test_d365_*.py`); sample run: 52 elements, 3 models, 45 CIA static diagnostics (46 before the 2026-12-17 table-index fix), 8 catalogued integrations, 12-section assessment DOCX + XLSX + JSON |
 | Ordinary and D365 repositories in the same run | **PASS** | `test_d365_phase.py`, sample portfolio |
+| Real Microsoft-authored metadata: the Tutorial package from a 10.0.41 development VHD, analysed by the user on Windows (read-only copy, `bin` and `XppMetadata` excluded) | **PASS** (parsing) | COMPLETE, 127/127 files; 77 XML items parsed with 0 parse errors. The run exposed false MD-TBL-001/002 findings on all 8 tables and two configuration files counted as elements, fixed on 2026-12-17. Customer X++ code: **NOT TESTED** (not available yet) |
 | Microsoft compiler / Best Practice diagnostics | **NOT TESTED** | No Microsoft toolchain available; detection and "not available" reporting tested; nothing is simulated |
 
 ## Measured performance (synthetic 1.4 GB archive, 2 workers, final code)

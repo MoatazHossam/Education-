@@ -29,6 +29,22 @@
   - Invalid entries are skipped and reported; an unusable file leaves the built-in list unchanged.
   - New command `cia check-processes` (`--show` prints every process and its names); example in
     `config/d365_processes.example.yaml`. The business-process tables in the reports have a new Basis column.
+- **D365 Best Practice suppressions**: CIA now reads the suppression lists the developers keep in
+  `AxIgnoreDiagnosticList` (root `IgnoreDiagnostics`). It lists every suppressed warning with its rule, path and
+  justification (masked) in a new "BP suppressions" sheet of the D365 inventory and in section 11 of the assessment.
+  One summary line counts the entries without a justification.
+
+### Fixed
+- **D365 table index rules gave false findings on tables that use the platform defaults.** Found when CIA was run on
+  Microsoft's own Tutorial package: all 8 of its tables were reported.
+  - MD-TBL-001 (no primary index) is now reported only for a table with no unique index and `CreateRecIdIndex = No`.
+    A table without an explicit `PrimaryIndex` still has one: the unique index with the lowest ID, normally the
+    RecId index.
+  - MD-TBL-002 (clustered index) is now a low-severity runtime-verification item, only for large tables (Main,
+    Transaction, Worksheet groups).
+  - The sample portfolio now gives 45 D365 findings instead of 46: the MD-TBL-001 finding on `CIAXRatingLine` is gone.
+- **Configuration XML in `Ax*` folders is no longer counted as metadata elements** (for example `IgnoreDiagnostics`
+  and `RuleSet`). These files are now named in section 3 of the D365 assessment.
 
 ## 1.0.0 - 2026-12-02
 

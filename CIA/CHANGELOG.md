@@ -34,6 +34,15 @@
   justification (masked) in a new "BP suppressions" sheet of the D365 inventory and in section 11 of the assessment.
   One summary line counts the entries without a justification.
 
+- **Full backup and restore**: `backup_cia.bat` / `cia backup [folder]` and `restore_cia.bat` / `cia restore <folder>`.
+  - The backup covers the database (consistent copy), configuration, reports, workspaces, uploads, the masking key
+    and logs, in a folder with a manifest (`cia_backup.json`).
+  - Restore is refused:
+    - while the dashboard or an analysis is running;
+    - into another CIA folder (the database stores absolute paths);
+    - when the database copy does not match the manifest's SHA-256.
+  - Restore saves the current database and configuration first and never deletes files.
+
 ### Fixed
 - **D365 table index rules gave false findings on tables that use the platform defaults.** Found when CIA was run on
   Microsoft's own Tutorial package: all 8 of its tables were reported.

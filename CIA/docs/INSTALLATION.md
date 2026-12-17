@@ -50,6 +50,8 @@ If your network needs a proxy, set it before installing: `$env:HTTPS_PROXY = "ht
 | Stop the dashboard (and pause running analyses) | `stop_cia.bat` | `.\.venv\Scripts\cia.exe stop` |
 | Analyse a ZIP without the dashboard | drag the ZIP onto `analyze_zip.bat` | `.\.venv\Scripts\cia.exe analyze "D:\Archives\software_portfolio.zip"` |
 | Run the tests | `test_cia.bat` | `.\.venv\Scripts\python.exe -m pytest -q` |
+| Back up everything (database, config, reports, workspaces, uploads, logs) | `backup_cia.bat` | `.\.venv\Scripts\cia.exe backup "E:\CIA-backups"` |
+| Restore a backup (stop the dashboard first) | drag the `CIA-backup-...` folder onto `restore_cia.bat` | `.\.venv\Scripts\cia.exe restore "E:\CIA-backups\CIA-backup-<date>-<time>"` |
 
 The dashboard listens on <http://127.0.0.1:8000> (localhost only). If port 8000 is already used by another program, CIA tries the next ports (8001-8010) and prints the actual URL in the console window.
 

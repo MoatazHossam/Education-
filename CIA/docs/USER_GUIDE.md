@@ -107,6 +107,36 @@ Off by default and never automatic.
    Results are stored as **AI interpretation** (never mixed with deterministic findings) and every transmission
    is logged in `ai_audit.jsonl`. A Claude Code subscription does not provide API access for CIA.
 
+## Backup and restore of everything
+**`backup_cia.bat`** (or `cia backup [folder]`) writes a full backup to a new folder `CIA-backup-<date>-<time>`.
+The default location is `<drive>\CIA-backups`, for example `E:\CIA-backups`. The folder contains:
+- the database: a consistent copy, safe while the dashboard is open;
+- `config\`: `cia.yaml`, organisation rules and process catalogs;
+- `reports\`;
+- `data\workspaces\`: run outputs and the extracted archive contents that the evidence viewer shows;
+- `data\uploads\`;
+- the masking key that keeps secret fingerprints stable;
+- `logs\`;
+- the manifest `cia_backup.json`, with sizes, the database SHA-256 and what is not included.
+
+Options:
+- `--no-uploads`: leaves out the uploaded archives;
+- `--no-sources`: leaves out the extracted contents (the outputs stay);
+- `--no-logs`: leaves out the log files;
+- `--allow-running`: backs up while an analysis is running. Without it, the backup is refused until the analysis finishes.
+
+The backup contains source code copies and the masking key: keep it in a protected place. Folders that were
+analysed in place (folder input instead of a ZIP) are not copied; the manifest lists them.
+
+**`restore_cia.bat`** (or `cia restore <backup folder>`) restores a backup: drag the backup folder onto it.
+- Stop the dashboard first with `stop_cia.bat`. Restore is refused while the dashboard or an analysis is running.
+- Restore into the same CIA folder. The database stores absolute paths, so restoring into another folder is refused
+  unless `--other-home` is given.
+- Restore replaces the database and copies the configuration, reports, workspaces, uploads and masking key back. It
+  never deletes files: files created after the backup stay.
+- Before changing anything, restore saves the current database and configuration in `data\backups\pre-restore-<time>`.
+- It refuses a backup whose database does not match the SHA-256 in its manifest.
+
 ## Database maintenance
-`cia db backup` (online backup into `data\backups`), `cia db check`, `cia db restore <file>` (stop CIA first),
-`cia delete <RUN-ID>` (removes a run and its workspace; the original archive is never touched).
+`cia db backup` (online backup of the database only, into `data\backups`), `cia db check`, `cia db restore <file>`
+(stop CIA first), `cia delete <RUN-ID>` (removes a run and its workspace; the original archive is never touched).

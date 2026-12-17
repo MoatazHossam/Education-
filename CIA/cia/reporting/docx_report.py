@@ -103,20 +103,21 @@ class _Doc:
     def table(self, header: list[str], rows: list[list[Any]], note: str | None = None) -> None:
         if not rows:
             return
-        t = self.doc.add_table(rows=1, cols=len(header))
+        ncol = len(header)
+        # Allocate every row up front and address cells through the flat ``_cells`` list, computed once,
+        # rather than a per-row ``add_row()`` + ``.cells`` that rebuilt python-docx wrappers each row.
+        t = self.doc.add_table(rows=len(rows) + 1, cols=ncol)
         t.style = "Table Grid"
+        cells = t._cells
         for i, htext in enumerate(header):
-            cell = t.rows[0].cells[i]
-            cell.text = ""
-            run = cell.paragraphs[0].add_run(clean(htext))
+            run = cells[i].paragraphs[0].add_run(clean(htext))
             run.bold = True
             run.font.size = Pt(8)
-        for r in rows:
-            cells = t.add_row().cells
-            for i in range(len(header)):
-                v = r[i] if i < len(r) else ""
-                cells[i].text = ""
-                run = cells[i].paragraphs[0].add_run(clean(v if v is not None else "", 1500))
+        for ri, r in enumerate(rows):
+            off = (ri + 1) * ncol
+            for ci in range(ncol):
+                v = r[ci] if ci < len(r) else ""
+                run = cells[off + ci].paragraphs[0].add_run(clean(v if v is not None else "", 1500))
                 run.font.size = Pt(8)
         if note:
             self.para(note, italic=True, size=8)

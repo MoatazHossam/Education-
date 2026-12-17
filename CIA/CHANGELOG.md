@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- **Continuous integration for CIA**: a new GitHub Actions workflow (`.github/workflows/cia-ci.yml`) runs the full
+  test suite and the documented static check (`ruff --isolated --select F,E9 cia tests scripts`) on Python 3.11 and
+  3.13 for every pull request and every push to `main` that touches `CIA/`. It is separate from the repository-root
+  `ci.yml` (the Node application) and does not affect it; the Python runtimes use the official `python:3.11` /
+  `python:3.13` container images, and all actions are pinned by commit SHA.
 - **D365 label translations**: label files are compared across their languages; missing or empty translations
   are reported per language file (MD-LBL-002). New setting `d365.required_label_languages` (empty by default)
   reports label files that lack a required language such as Arabic (MD-LBL-003). The D365 assessment's

@@ -1,0 +1,71 @@
+name: CIA CI
+
+# Continuous integration for the Codebase Intelligence Auditor (the Python application in CIA/).
+# This is deliberately a separate workflow from ci.yml, which covers the Node application at the
+# repository root: the two pipelines are independent and never block or interfere with each other.
+# It only runs when something under CIA/ (or this file) changes.
+#
+# Actions are pinned by commit SHA, with the release in a comment, so a moved tag cannot change what
+# runs here (same convention as ci.yml; production finding S-15). Dependabot (.github/dependabot.yml,
+# github-actions ecosystem) proposes new releases.
+#
+# The Python container images below are the test runtime only and follow the Debian "bookworm" tag on
+# purpose - mirroring the PostgreSQL test service in ci.yml, which follows 16-alpine. Using a container
+# keeps this workflow to a single pinned action (checkout) and runs the suite on the exact Python
+# versions CIA supports and is verified against (3.11 and 3.13).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "CIA/**"
+      - ".github/workflows/cia-ci.yml"
+  pull_request:
+    paths:
+      - "CIA/**"
+      - ".github/workflows/cia-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cia-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Lint and tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    # The suite runs in about a minute locally; a stuck job stops here instead of after GitHub's 6 hours.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    container: python:${{ matrix.python }}-bookworm
+    defaults:
+      run:
+        working-directory: CIA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pinned runtime and test dependencies
+        # requirements-dev.txt includes requirements.txt, so this installs the exact pinned
+        # versions CIA ships and is tested with.
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Lint (ruff - real-bug rules only)
+        # The exact static check documented in docs/TESTING.md: pyflakes (F: undefined names, unused
+        # imports, bad format strings, ...) plus syntax errors (E9). Style/modernisation rules are not
+        # enforced yet, so this gate stays about correctness, not taste. ruff is pinned so a newer
+        # release cannot add a rule that fails an unchanged tree.
+        run: |
+          pip install ruff==0.16.9
+          ruff check --isolated --select F,E9 cia tests scripts
+
+      - name: Unit and integration tests
+        # The full suite, including the end-to-end run that launches a detached `python -m cia worker`
+        # process (cia.services.runs.launch_worker sets PYTHONPATH to this checkout, so no install needed).
+        run: pytest

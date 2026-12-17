@@ -28,6 +28,16 @@ regression test that simulates Windows path behaviour) and a fixed 3-second timi
 (the test now checks linear scaling instead). The Windows rerun with the fixes passed; an end-to-end dashboard run of
 the sample portfolio on Windows was verified - see [ACCEPTANCE_TEST_REPORT.md](ACCEPTANCE_TEST_REPORT.md).
 
+## Continuous integration
+
+The GitHub Actions workflow `.github/workflows/cia-ci.yml` runs the full suite and the static check above on
+Python **3.11 and 3.13** for every pull request and every push to `main` that touches `CIA/`. It runs in the
+official `python:3.11` / `python:3.13` container images, installs the pinned `requirements-dev.txt`, and fails if
+`ruff --isolated --select F,E9 cia tests scripts` or `pytest` reports anything. It is a separate workflow from the
+repository-root `ci.yml` (the Node application) and the two do not affect each other. The external scanners
+(Gitleaks, Semgrep, Trivy, Syft) are not installed in CI, so their live runs are still not exercised there - see
+[LIMITATIONS.md](LIMITATIONS.md).
+
 ## Coverage of the specification (section 20)
 
 | Area | Test files (tests) | What is verified |

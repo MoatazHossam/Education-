@@ -90,17 +90,14 @@ def write_json_export(ctx: ReportContext, session: Session, path: Path) -> Path:
         ))
         w.key("dependency_summary", ctx.dependencies)
         w.stream("dependencies", (dependency_dict(d, puid.get(d.project_id, "")) for d in iter_model(session, Dependency, run_id)))
-        paths: dict[int, str] = {}
+        # Preload every file path once (one query) instead of a per-component lookup (N+1).
+        paths: dict[int, str] = dict(
+            session.execute(select(FileRecord.id, FileRecord.rel_path).where(FileRecord.run_id == run_id, FileRecord.rel_path.is_not(None))).all()
+        )
 
         def comp_rows():
             for c in iter_model(session, Component, run_id):
-                p = None
-                if c.file_id:
-                    p = paths.get(c.file_id)
-                    if p is None:
-                        p = session.execute(select(FileRecord.rel_path).where(FileRecord.id == c.file_id)).scalar_one_or_none()
-                        if len(paths) < 200_000:
-                            paths[c.file_id] = p
+                p = paths.get(c.file_id) if c.file_id else None
                 yield {"project_uid": puid.get(c.project_id, ""), "kind": c.kind, "name": c.name, "detail": c.detail, "path": p, "line": c.line,
                        "language": c.language, "method": c.method, "confidence": c.confidence}
 

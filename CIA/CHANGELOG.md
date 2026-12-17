@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Performance
+- **Report generation at scale**: the findings workbook (XLSX) issued one SQLite query per identical-content
+  duplicate group and one per architecture component to resolve its file path - tens of thousands of queries on a
+  large portfolio (~62% of the workbook's time). Both are now single bulk queries, and the JSON export uses the same
+  component-path preload. On an 80,720-file benchmark the workbook dropped from **232 s to 44 s (~5.3x)** with
+  byte-for-byte identical sheet contents (only the generation timestamp differs). See `docs/ACCEPTANCE_TEST_REPORT.md`.
+
 ### Added
 - **Continuous integration for CIA**: a new GitHub Actions workflow (`.github/workflows/cia-ci.yml`) runs the full
   test suite and the documented static check (`ruff --isolated --select F,E9 cia tests scripts`) on Python 3.11 and

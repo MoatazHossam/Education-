@@ -396,3 +396,30 @@ def test_reporting_phase_runs_in_pipeline(cia_home, tmp_path):
         kinds = {r.kind for r in s.execute(select(Report).where(Report.run_id == run_id, Report.status == "ok")).scalars()}
     assert st == PhaseState.COMPLETED
     assert {"json", "html"} <= kinds
+
+
+def test_xlsx_duplicate_groups_and_component_paths(cia_home, tmp_path):
+    """Guard the bulk-query rewrites: duplicate-file members and component file paths resolve correctly."""
+    from sqlalchemy import select
+
+    from cia.core.constants import ExtractionStatus
+    from cia.database.models import FileRecord
+    from cia.reporting.context import build_context
+    from cia.reporting.xlsx import write_findings_xlsx
+
+    run_id = build_populated_run(cia_home, tmp_path)
+    with session_scope(cia_home.database_path) as s:
+        files = s.execute(select(FileRecord).where(FileRecord.run_id == run_id, FileRecord.size_bytes > 0).order_by(FileRecord.id)).scalars().all()
+        a, b = files[0], files[1]
+        a_rel, b_rel = a.rel_path, b.rel_path
+        a.sha256 = b.sha256 = "d" * 64
+        a.size_bytes = b.size_bytes = 321
+        a.extraction_status = b.extraction_status = ExtractionStatus.EXTRACTED
+    with session_scope(cia_home.database_path) as s:
+        ctx = build_context(s, run_id, cia_home)
+        xpath, _ = write_findings_xlsx(ctx, s, tmp_path / "out" / "dup.xlsx")
+    wb = load_workbook(str(xpath))
+    dup_paths = {r[5] for r in wb["Duplicate Files"].iter_rows(min_row=2, values_only=True) if r and r[1] == "d" * 64}
+    assert {a_rel, b_rel} <= dup_paths  # both members of the identical-content group are listed
+    comps = list(wb["Architecture Components"].iter_rows(min_row=2, values_only=True))
+    assert any(r[2] == "GET /api/items" and r[4] for r in comps)  # component's File path column is resolved

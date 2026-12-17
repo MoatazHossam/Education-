@@ -226,13 +226,28 @@ def write_findings_xlsx(ctx: ReportContext, session: Session, path: Path, max_ro
         .order_by((func.count(FileRecord.id) * func.max(FileRecord.size_bytes)).desc())
         .limit(cap)
     ).all()
-    for gi, (sha, n, size) in enumerate(groups, 1):
+    # Fetch the members of every duplicate group in one query (grouped in Python) instead of one query
+    # per group - an archive with many identical small files produced thousands of queries here.
+    meta = {sha: (gi, n, size) for gi, (sha, n, size) in enumerate(groups, 1)}
+    members: dict[str, list[tuple[Any, str]]] = {}
+    if meta:
+        dup_shas = (
+            select(FileRecord.sha256)
+            .where(FileRecord.run_id == run_id, FileRecord.sha256.is_not(None), FileRecord.size_bytes > 0, FileRecord.extraction_status.in_(usable))
+            .group_by(FileRecord.sha256).having(func.count(FileRecord.id) > 1)
+        )
+        for rel, pid, sha in session.execute(
+            select(FileRecord.rel_path, FileRecord.project_id, FileRecord.sha256)
+            .where(FileRecord.run_id == run_id, FileRecord.sha256.in_(dup_shas))
+            .order_by(FileRecord.sha256, FileRecord.rel_path)
+        ):
+            if sha in meta:
+                members.setdefault(sha, []).append((pid, rel))
+    for sha, (gi, n, size) in meta.items():
         if xw.cap is not None and xw.rows >= xw.cap:
             xw.truncated += n
             continue
-        for rel, pid in session.execute(
-            select(FileRecord.rel_path, FileRecord.project_id).where(FileRecord.run_id == run_id, FileRecord.sha256 == sha).order_by(FileRecord.rel_path)
-        ).all():
+        for pid, rel in members.get(sha, []):
             xw.add([gi, sha, n, size, puid.get(pid, ""), rel])
     xw.close()
 
@@ -266,15 +281,13 @@ def write_findings_xlsx(ctx: ReportContext, session: Session, path: Path, max_ro
     aw = SheetWriter(wb, sheet_title("Architecture Components", used), [
         "Project ID", "Kind", "Name", "Detail", "File path", "Line", "Evidence reference", "Language", "Method", "Confidence",
     ], [10, 16, 40, 40, 50, 6, 50, 12, 9, 10], cap)
-    paths: dict[int, str] = {}
+    # Preload every file path once (one query) instead of a lookup per component (N+1 over ~tens of
+    # thousands of files was the dominant cost of this sheet at scale).
+    paths: dict[int, str] = dict(
+        session.execute(select(FileRecord.id, FileRecord.rel_path).where(FileRecord.run_id == run_id, FileRecord.rel_path.is_not(None))).all()
+    )
     for comp in iter_model(session, Component, run_id):
-        p = None
-        if comp.file_id:
-            p = paths.get(comp.file_id)
-            if p is None:
-                p = session.execute(select(FileRecord.rel_path).where(FileRecord.id == comp.file_id)).scalar_one_or_none() or ""
-                if len(paths) < 200_000:
-                    paths[comp.file_id] = p
+        p = (paths.get(comp.file_id) or "") if comp.file_id else ""
         aw.add([puid.get(comp.project_id, ""), comp.kind, comp.name, comp.detail, p, comp.line, f"{p}:{comp.line}" if p and comp.line else p,
                 comp.language, comp.method, comp.confidence])
     aw.close()

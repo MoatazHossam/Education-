@@ -53,6 +53,10 @@
 - **The dashboard's "Compare runs" page was hard to read**: it printed raw values such as `{"a":127,"b":127,"delta":0}`.
   It now shows each measure as a table: Run A, Run B and Change. Changes are coloured: red where findings increased,
   green where they decreased.
+- **After an update the dashboard could keep running the old JavaScript/CSS** from the browser cache. The static file
+  names never change, so a browser could reuse an old `app.js`: the new comparison data then showed in the old raw
+  layout. Every static link now carries a version token (`?v=` + a fingerprint of the files' contents). The token
+  changes whenever a file changes, so the browser fetches the new files.
 
 ## 1.0.0 - 2026-12-02
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +16,24 @@ from cia.core.constants import PHASES
 from cia.services import runs as run_service
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "ui" / "templates"
+STATIC_DIR = Path(__file__).resolve().parent.parent / "ui" / "static"
+
+
+def static_version(static_dir: Path = STATIC_DIR) -> str:
+    """Short fingerprint of the dashboard's static files (paths and contents).
+
+    Appended to every /static URL as ?v=..., so a browser fetches the new CSS/JS after an update instead of reusing an
+    old cached copy (the file names do not change between versions)."""
+    h = hashlib.sha256()
+    for p in sorted(static_dir.rglob("*")):
+        if p.is_file():
+            h.update(p.relative_to(static_dir).as_posix().encode("utf-8"))
+            h.update(hashlib.sha256(p.read_bytes()).digest())
+    return h.hexdigest()[:12]
+
+
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+templates.env.globals["static_v"] = static_version()  # computed once per server start; static files change only on update
 
 router = APIRouter()
 

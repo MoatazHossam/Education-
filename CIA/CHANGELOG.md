@@ -45,6 +45,14 @@
   - The sample portfolio now gives 45 D365 findings instead of 46: the MD-TBL-001 finding on `CIAXRatingLine` is gone.
 - **Configuration XML in `Ax*` folders is no longer counted as metadata elements** (for example `IgnoreDiagnostics`
   and `RuleSet`). These files are now named in section 3 of the D365 assessment.
+- **Run comparison ignored D365 F&O.** Comparing two runs of D365 code showed "no change" even when D365 findings had
+  changed. `cia compare` and the dashboard's "Compare runs" page now cover D365 whenever either run has D365 metadata:
+  - the number of D365 elements and models;
+  - D365 findings: new, resolved and unchanged, matched by fingerprint;
+  - a per-rule table of D365 finding counts.
+- **The dashboard's "Compare runs" page was hard to read**: it printed raw values such as `{"a":127,"b":127,"delta":0}`.
+  It now shows each measure as a table: Run A, Run B and Change. Changes are coloured: red where findings increased,
+  green where they decreased.
 
 ## 1.0.0 - 2026-12-02
 

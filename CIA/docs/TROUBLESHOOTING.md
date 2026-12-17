@@ -9,6 +9,7 @@ Start with `cia doctor` (or `.venv\Scripts\cia.exe doctor`): it checks Python, p
 | Dashboard does not open | Check the console window for the actual URL - if port 8000 was busy CIA uses 8001-8010. Or start with another port: `cia serve --port 8765`. |
 | "Host not allowed" (400) | Open CIA via `http://127.0.0.1:<port>` or `http://localhost:<port>`, not via the machine name/IP. |
 | 403 "missing or invalid token" | The page is stale (the token is per installation). Reload the page. |
+| After an update a dashboard page still looks or behaves like the old version | The browser kept the old CSS/JS. Since 2026-12-17 every static link carries a version token (`?v=...`) that changes with the files, so this should no longer happen once the server has been restarted after the update. If it does, press Ctrl+F5 on the page. |
 | "Browse..." button says no display / tkinter missing | Use the server-side folder browser, paste the path, or drag-and-drop the ZIP onto the page. |
 | Validation fails: "not enough free disk space" | Choose a workspace on a bigger drive (dashboard "Workspace" field or `cia analyze --workspace E:\cia-work`), or free space. |
 | Validation fails: "exceeds limits.max_total_uncompressed_bytes" / "compression ratio" | Either the archive really is a zip bomb or it is unusually large/compressible. Inspect with `cia validate <zip>`; raise the limit in `config\cia.yaml` only if you trust the archive. |

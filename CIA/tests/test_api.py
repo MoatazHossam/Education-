@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from cia.api.app import create_app
+from cia.api.routes_pages import static_version
 from cia.api.routes_runs import RateTracker, sanitize_upload_name
 from cia.core.constants import RunStatus
 from cia.database.models import AnalysisRun, FileRecord, Project, QualityFinding, Report, SecurityFinding
@@ -415,6 +417,32 @@ def test_home_and_compare_pages(client, populated):
     assert r.status_code == 200 and "Start a new analysis" in r.text and "Previous analyses" in r.text
     assert populated in r.text
     assert "Compare analysis runs" in client.get("/compare").text
+
+
+def test_static_links_carry_a_content_version(client, populated):
+    """After an update the file names stay the same; the ?v= token makes the browser fetch the new CSS/JS."""
+    token = static_version()
+    assert re.fullmatch(r"[0-9a-f]{12}", token)
+    for page in ("/", "/compare", f"/runs/{populated}"):
+        html = client.get(page).text
+        urls = re.findall(r'(?:href|src)="(/static/[^"]+)"', html)
+        assert urls and all(u.endswith("?v=" + token) for u in urls), urls
+        for u in urls:
+            assert client.get(u).status_code == 200
+
+
+def test_static_version_follows_file_contents(tmp_path):
+    (tmp_path / "js").mkdir()
+    app_js = tmp_path / "js" / "app.js"
+    app_js.write_text("console.log(1);", encoding="utf-8")
+    first = static_version(tmp_path)
+    assert static_version(tmp_path) == first  # stable while nothing changes
+    app_js.write_text("console.log(2);", encoding="utf-8")
+    second = static_version(tmp_path)
+    assert second != first
+    (tmp_path / "css").mkdir()
+    (tmp_path / "css" / "cia.css").write_text("body{}", encoding="utf-8")
+    assert static_version(tmp_path) not in (first, second)
 
 
 def test_project_page_and_unknown_run(client, populated):

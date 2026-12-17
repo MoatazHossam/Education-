@@ -61,6 +61,25 @@ def find_tool(name: str, settings: CIASettings) -> str | None:
     return None
 
 
+def _pick_version(name: str, text: str) -> str | None:
+    """Reduce a tool's version output to a single version string.
+
+    Most tools print the version on the first line, but some print a multi-line block
+    whose first line is the product name, not the version - e.g. ``syft version`` prints
+    ``Application: syft`` then ``Version: 1.0.1``. For those, take the ``Version:`` line.
+    """
+    lines = [ln.strip() for ln in (text or "").strip().splitlines() if ln.strip()]
+    if not lines:
+        return None
+    if name == "syft":
+        for ln in lines:
+            if ln.lower().startswith("version:"):
+                val = ln.split(":", 1)[1].strip()
+                if val:
+                    return val[:120]
+    return lines[0][:120]
+
+
 def tool_version(name: str, path: str | None) -> str | None:
     if name == "radon":
         try:
@@ -76,8 +95,7 @@ def tool_version(name: str, path: str | None) -> str | None:
         return None
     try:
         cp = subprocess.run([path, *args], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env=safe_env())
-        out = (cp.stdout or cp.stderr or "").strip().splitlines()
-        return out[0][:120] if out else None
+        return _pick_version(name, cp.stdout or cp.stderr or "")
     except (OSError, subprocess.TimeoutExpired):
         return None
 

@@ -64,3 +64,15 @@ def test_map_severity():
     assert map_severity("WARNING") == "medium"
     assert map_severity("CRITICAL") == "critical"
     assert map_severity(None) == "medium"
+
+
+def test_pick_version_syft_multiline():
+    """syft prints 'Application: syft' then 'Version: X'; take the Version line, not line 0."""
+    from cia.services.toolcheck import _pick_version
+
+    syft_out = "Application:    syft\nVersion:        1.0.1\nBuildDate:      2024-03-06T19:51:27Z\nGitCommit:      1b121ac"
+    assert _pick_version("syft", syft_out) == "1.0.1"
+    # Single-line tools keep their first line unchanged.
+    assert _pick_version("gitleaks", "8.18.4") == "8.18.4"
+    assert _pick_version("semgrep", "1.189.0\n") == "1.189.0"
+    assert _pick_version("syft", "") is None

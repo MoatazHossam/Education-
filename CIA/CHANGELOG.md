@@ -14,6 +14,13 @@
   (1,246 s of 1,969 s total), driven by the 567 MB JSON export and 81 MB workbook - the main optimisation target
   for large archives. Measurements are in [docs/ACCEPTANCE_TEST_REPORT.md](docs/ACCEPTANCE_TEST_REPORT.md);
   `docs/LIMITATIONS.md` updated. A real production archive is still untested.
+- **External scanners verified live**: Semgrep (1.189.0), Gitleaks (8.18.4) and Syft (1.0.1) were installed and run
+  end to end against the sample portfolio - not just their parsers - and the CIA integration works (Semgrep found 2
+  findings, Gitleaks ran clean, Syft produced a valid CycloneDX SBOM). Documented in `docs/TESTING.md` and
+  `docs/LIMITATIONS.md`. Trivy could not be installed in that environment.
+  - **Fix found during the live run**: `tool_version` recorded Syft's version as `Application: syft` (the first line
+    of `syft version`) instead of the real version; it now reads the `Version:` line for Syft (`_pick_version`,
+    covered by `test_pick_version_syft_multiline`).
 - **D365 label translations**: label files are compared across their languages; missing or empty translations
   are reported per language file (MD-LBL-002). New setting `d365.required_label_languages` (empty by default)
   reports label files that lack a required language such as Arabic (MD-LBL-003). The D365 assessment's

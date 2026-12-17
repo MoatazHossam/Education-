@@ -154,6 +154,10 @@ def test_missing_tools_are_recorded_not_errors(cia_home, make_zip, run_pipeline_
     empty = tmp_path / "emptybin"
     empty.mkdir()
     monkeypatch.setenv("PATH", str(empty))
+    # find_tool also looks inside CIA's own venv, so a developer who has e.g. semgrep pip-installed there
+    # would otherwise see it as "ok" here. Force every optional tool to look missing so the test is
+    # deterministic regardless of what is installed in the environment running it.
+    monkeypatch.setattr("cia.security.external.find_tool", lambda name, settings: None)
     cia_home.tools.enabled = True
     z = make_zip({"p/requirements.txt": "flask==3.0.0\n"}, "t.zip")
     run_id = run_pipeline_for(z, phases=PHASES)

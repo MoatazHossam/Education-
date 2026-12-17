@@ -12,6 +12,22 @@ Unit tests disable external tools (`tools.enabled: false`) so results do not dep
 dedicated tests exercise the Ruff and ESLint integrations when those tools are present, and the
 Gitleaks/Semgrep/Trivy/Syft parsers with synthetic tool output.
 
+### Live external-tool run (2026-12-17)
+
+The optional scanners were installed and run **live** end to end (not just their parsers) against
+`samples\sample_portfolio.zip`, with `tools.enabled` at its default (true):
+
+| Tool | Version | Result |
+|---|---|---|
+| Semgrep | 1.189.0 | **ok** - 2 findings (unsafe `yaml.load`), parsed into `SecurityFinding` rows |
+| Gitleaks | 8.18.4 | **ok** - ran clean ("no leaks found"); the sample's planted secrets are generic forms its default rules do not flag, and CIA's own secret scanner catches them |
+| Syft | 1.0.1 | **ok** - produced a valid CycloneDX 1.5 SBOM (15 components) |
+| Ruff / ESLint | 0.16.9 / v10.1.0 | **ok** - quality-phase findings recorded |
+| Trivy | - | not installable in that environment; its parser stays covered by recorded output only |
+
+The run surfaced one fix: `tool_version` recorded Syft's version as `Application: syft` (its first output line)
+instead of `1.0.1`; `_pick_version` now takes the `Version:` line for Syft (`test_pick_version_syft_multiline`).
+
 ## Results (2026-12-02)
 
 | Interpreter | Result |

@@ -17,8 +17,10 @@ tools or partially analysed files). This page lists the standing ones.
   failed) and a peak of 1,199 MB resident memory - memory stays bounded, not proportional to archive size (see
   [ACCEPTANCE_TEST_REPORT.md](ACCEPTANCE_TEST_REPORT.md) for the per-phase measurements). It is synthetic test
   content, not a real production archive, and report generation dominated the run time at that scale.
-- External scanners Semgrep, Gitleaks, Trivy and Syft were not installed in the development environment; their
-  integrations are tested with recorded/synthetic tool output, not with live tool runs.
+- External scanners: Semgrep, Gitleaks and Syft were run **live** on 2026-12-17 (Semgrep 1.189.0, Gitleaks 8.18.4,
+  Syft 1.0.1) and their CIA integration works end to end on the sample portfolio (see [TESTING.md](TESTING.md)).
+  Trivy could not be installed in that environment, so its parser remains covered only by recorded/synthetic tool
+  output. Which scanners actually run on any given host still depends on what is installed there.
 - The Microsoft D365 F&O compiler (`xppc.exe`) integration is detection-only in testing; no Microsoft toolchain was available.
 
 ## Analysis depth

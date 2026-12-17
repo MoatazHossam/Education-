@@ -70,6 +70,8 @@ echo  Installation complete.
 echo  Start the dashboard:      run_cia.bat
 echo  Analyse a ZIP directly:   drag the ZIP onto analyze_zip.bat
 echo  Run the test suite:       test_cia.bat
+echo  Back up everything:       backup_cia.bat
+echo  Restore a backup:         drag the backup folder onto restore_cia.bat
 echo ============================================================
 pause
 exit /b 0

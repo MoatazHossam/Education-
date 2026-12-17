@@ -462,6 +462,67 @@ def db_restore(backup: Path, yes: bool = typer.Option(False, "--yes"), config: O
         _fail(str(exc))
 
 
+@app.command("backup")
+def backup(
+    dest: Optional[Path] = typer.Argument(None, help="Folder that receives the backup (default: <drive>\\CIA-backups on Windows)."),
+    no_uploads: bool = typer.Option(False, "--no-uploads", help="Leave out archives uploaded through the dashboard."),
+    no_sources: bool = typer.Option(False, "--no-sources", help="Leave out the extracted archive contents in the workspaces."),
+    no_logs: bool = typer.Option(False, "--no-logs", help="Leave out the log files."),
+    allow_running: bool = typer.Option(False, "--allow-running", help="Back up although an analysis is running (its files may be incomplete)."),
+    config: Optional[Path] = ConfigOpt,
+) -> None:
+    """Full backup: database, configuration, reports, workspaces, uploads, logs (a folder plus cia_backup.json)."""
+    s = _settings(config)
+    from cia.services.backup import BackupError, create_backup, read_manifest
+
+    try:
+        target = create_backup(s, dest, include_uploads=not no_uploads, include_sources=not no_sources, include_logs=not no_logs,
+                               allow_active=allow_running, log=typer.echo)
+    except (BackupError, OSError) as exc:
+        _fail(f"Backup not made: {exc}")
+    m = read_manifest(target)
+    db = m.get("database") or {}
+    typer.echo("")
+    typer.echo(f"Backup written to: {target}")
+    typer.echo(f"  database: {db.get('runs', 0)} analysis run(s), integrity {db.get('integrity', '-')}")
+    for name, part in m["parts"].items():
+        typer.echo(f"  {name:<10} " + (f"{part['files']} file(s), {part['bytes'] / 1048576:.1f} MiB" if part.get("included") else "left out"))
+    if m.get("external_sources_not_included"):
+        typer.echo("  Folders analysed in place are NOT in the backup: " + "; ".join(m["external_sources_not_included"]))
+    typer.echo("The backup contains source code copies and the masking key: keep it in a protected place.")
+
+
+@app.command("restore")
+def restore(
+    backup_dir: Path = typer.Argument(..., help="A backup folder made by 'cia backup' (CIA-backup-<timestamp>)."),
+    yes: bool = typer.Option(False, "--yes", help="Do not ask for confirmation."),
+    other_home: bool = typer.Option(False, "--other-home", help="Restore although the backup was made from another CIA folder."),
+    config: Optional[Path] = ConfigOpt,
+) -> None:
+    """Restore a full backup into this CIA folder. Stop the dashboard first. Current database and config are saved first."""
+    s = _settings(config)
+    from cia.services.backup import BackupError, read_manifest, restore_backup
+
+    try:
+        m = read_manifest(backup_dir)
+    except BackupError as exc:
+        _fail(str(exc))
+    db = m.get("database") or {}
+    typer.echo(f"Backup of {m.get('created_at')} (CIA {m.get('cia_version')}) from {m.get('home')}")
+    typer.echo(f"  database: {db.get('runs', 0)} analysis run(s); parts: "
+               + ", ".join(k for k, v in m.get("parts", {}).items() if v.get("included")))
+    typer.echo("Restoring replaces the current database and overwrites files with the same name (newer files are kept).")
+    if not yes and not typer.confirm("Restore this backup now?"):
+        raise typer.Exit(1)
+    try:
+        summary = restore_backup(s, backup_dir, allow_other_home=other_home, log=typer.echo)
+    except (BackupError, OSError) as exc:
+        _fail(f"Restore not done: {exc}")
+    typer.echo("")
+    typer.echo("Restore finished: " + ", ".join(f"{k} ({v})" for k, v in summary["restored"].items()))
+    typer.echo(f"The previous database and configuration are in {summary['safety_copy']}")
+
+
 @ai_app.command("packets")
 def ai_packets(run_id: str, config: Optional[Path] = ConfigOpt) -> None:
     """(Re)build the per-project AI analysis packets and CLAUDE_ANALYSIS_GUIDE.md (local files only, nothing sent)."""

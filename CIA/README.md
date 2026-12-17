@@ -28,7 +28,8 @@ Command line:
 .\.venv\Scripts\cia.exe report RUN-20261202-101500-ab12cd
 ```
 
-Stop with `stop_cia.bat`. Run the tests with `test_cia.bat`.
+Stop with `stop_cia.bat`. Run the tests with `test_cia.bat`. Back up everything with `backup_cia.bat`; restore by
+dragging a backup folder onto `restore_cia.bat`.
 
 ## What it produces
 

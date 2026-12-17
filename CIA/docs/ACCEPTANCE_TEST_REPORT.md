@@ -39,7 +39,7 @@ batch files (`install.bat`, `run_cia.bat`, `test_cia.bat`, `stop_cia.bat`, `anal
 |---|---|---|---|
 | 1 | Starts successfully on Windows | **PASS** (2026-12-10) | On the user's Windows 10 PC (Python 3.13.5): `install.bat` completed, `run_cia.bat` started the dashboard, and the sample portfolio was analysed end to end through it with results identical to the reference run (see the update above). Before that, Windows-specific behaviour was covered off-Windows: `spawn` worker start method, Windows path sanitisation (reserved names, invalid characters, case collisions, drive/UNC paths), long-path prefix code path. `test_cia.bat` ran there: first 375 passed / 5 failed, then after the fixes 381 passed, 2 skipped, 0 failed; `stop_cia.bat` stopped the dashboard; `analyze_zip.bat` analysed a dropped ZIP to COMPLETE. |
 | 2 | Accepts a manually supplied ZIP file | **PASS** | CLI `cia analyze <zip>`; dashboard: path field, folder browser, upload (API tests); on Windows (2026-12-10) both the dashboard and `analyze_zip.bat` drag-and-drop accepted a ZIP and analysed it to COMPLETE. |
-| 3 | Safely extracts a representative large archive | **PASS (synthetic 1.4 GB)** | Synthetic archive 1,393,476,068 bytes, 61,158 entries (`scripts/make_large_archive.py`): validation 4.0 s, extraction 21.4 s, 1.6 GB extracted, SHA-256 of every file recorded. Safety behaviour on hostile entries: 31 archive tests + edge-case sample. A 5 GB production archive was **not** tested. |
+| 3 | Safely extracts a representative large archive | **PASS (synthetic 5.13 GB)** | Synthetic archive 5,127,561,289 bytes (5.13 GB), 188,619 entries (`scripts/make_large_archive.py`): validation 14.4 s, extraction 56.4 s, SHA-256 of every file recorded, 0 blocked/encrypted/duplicate, zip64. End to end **COMPLETE** (see the 5.13 GB performance table below). Earlier run: 1,393,476,068 bytes, 61,158 entries (validation 4.0 s, extraction 21.4 s, 1.6 GB extracted). Safety behaviour on hostile entries: 31 archive tests + edge-case sample. A 5 GB **production** archive was **not** tested; the 5.13 GB archive is synthetic. |
 | 4 | Creates a complete file inventory | **PASS** | Inventory coverage 100.0 % in every run (61,158/61,158 on the large archive; 136/136 sample; 13/13 edge cases incl. blocked/encrypted/duplicate entries, each with a reason). |
 | 5 | Discovers representative software projects | **PASS** | Sample: 16 projects incl. a .NET solution with modules, Maven, npm, Composer, unmarked scripts, infrastructure, 3 D365 F&O packages + a VS project, nested archive; large archive: 229 projects. Monorepo/nested-repository cases in tests. |
 | 6 | Performs actual static analysis | **PASS** | Large archive: 52,027 eligible files fully analysed in 88.7 s (2 workers), 658,632 symbols, 181,547 quality findings (CIA + Ruff + ESLint); per-language analyser tests. |
@@ -81,8 +81,38 @@ batch files (`install.bat`, `run_cia.bat`, `test_cia.bat`, `stop_cia.bat`, `anal
 | **total wall time** | **372 s** |
 
 Peak resident memory of the whole process tree (main + workers): **537 MB**. Database: 414 MB. Reports: 204 MB.
-Throughput on a 4-core Windows laptop with antivirus scanning extracted files will be lower; extrapolation to a
-5 GB archive is an estimate, not a measurement.
+Throughput on a 4-core Windows laptop with antivirus scanning extracted files will be lower. The 5 GB case below
+is a direct measurement, not an extrapolation.
+
+## Measured performance (synthetic 5.13 GB archive, 2 workers, Linux, Python 3.11)
+
+A larger synthetic archive was generated with the same `scripts/make_large_archive.py` and analysed end to end on
+2026-12-17. Archive **5,127,561,289 bytes (5.13 GB), 188,619 entries**. Result: **COMPLETE - ALL COVERAGE
+CONDITIONS SATISFIED**; inventory coverage 100.0% (188,619/188,619), content coverage 100.0% (162,591 eligible
+files fully analysed, 0 failed, 0 pending; 717 metadata-only, 25,311 excluded by policy). All five report formats
+plus SBOMs were produced.
+
+| Phase | Seconds |
+|---|---|
+| validation (incl. SHA-256 of the archive) | 14.4 |
+| extraction | 56.4 |
+| inventory | 15.1 |
+| discovery (728 projects) | 6.5 |
+| static analysis (162,591 files) | 307.4 |
+| D365 / dependencies / security | 2.4 |
+| quality | 215.4 |
+| architecture | 13.6 |
+| cross-project | 26.5 |
+| AI packets | 64.4 |
+| reports (455 artifacts incl. SBOMs) | 1,246.0 |
+| **total wall time** | **1,969.6 s (32.8 min)** |
+
+Peak resident memory of the whole process tree (main + workers): **1,199 MB** - about 2.2x the 1.4 GB run's 537 MB
+for 3.7x the bytes, so memory stays bounded and is not proportional to archive size (streaming extraction and
+per-file analysis; the archive is never held whole). **Report generation dominated** at this scale: 1,246 s of the
+1,969 s total (63%), driven by serialising every finding into the JSON export (567 MB) and the findings workbook
+(81 MB); static analysis itself was 307 s. Report generation is therefore the main optimisation target for large
+archives. This archive is synthetic; a real 5 GB production archive has still not been analysed.
 
 ## Outstanding acceptance steps for the user
 1. ~~Run `install.bat`, `run_cia.bat`, `test_cia.bat`, `stop_cia.bat` and `analyze_zip.bat` on the target Windows

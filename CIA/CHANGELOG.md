@@ -8,6 +8,12 @@
   3.13 for every pull request and every push to `main` that touches `CIA/`. It is separate from the repository-root
   `ci.yml` (the Node application) and does not affect it; the Python runtimes use the official `python:3.11` /
   `python:3.13` container images, and all actions are pinned by commit SHA.
+- **5 GB scale measured**: CIA was run end to end on a synthetic **5.13 GB** archive (188,619 entries) - result
+  COMPLETE, 100% inventory and content coverage (162,591 files analysed, 0 failed), peak **1,199 MB** resident
+  memory (bounded, ~2.2x the 1.4 GB run's memory for 3.7x the bytes). Report generation was the dominant phase
+  (1,246 s of 1,969 s total), driven by the 567 MB JSON export and 81 MB workbook - the main optimisation target
+  for large archives. Measurements are in [docs/ACCEPTANCE_TEST_REPORT.md](docs/ACCEPTANCE_TEST_REPORT.md);
+  `docs/LIMITATIONS.md` updated. A real production archive is still untested.
 - **D365 label translations**: label files are compared across their languages; missing or empty translations
   are reported per language file (MD-LBL-002). New setting `d365.required_label_languages` (empty by default)
   reports label files that lack a required language such as Arabic (MD-LBL-003). The D365 assessment's

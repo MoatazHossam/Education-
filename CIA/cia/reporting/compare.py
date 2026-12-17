@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from cia.core.config import CIASettings
 from cia.core.coverage import compute_coverage
 from cia.database.models import AnalysisRun, Dependency, Project, ProjectLanguage, QualityFinding, Report, SecurityFinding
+from cia.database.models_d365 import D365Diagnostic, D365Element, D365Model
 from cia.database.session import init_db, session_scope
 from cia.reporting.common import fmt_dt, safe_filename
 
@@ -86,6 +87,30 @@ def _finding_sets(session: Session, model: Any, run_id: str, puid: dict[int, str
     return out
 
 
+def _d365_sets(session: Session, run_id: str, puid: dict[int, str]) -> dict[str, dict[str, Any]]:
+    """D365 diagnostics keyed by their fingerprint (rule, element, path, line, message: stable across runs of the same code)."""
+    out: dict[str, dict[str, Any]] = {}
+    for d in session.execute(select(D365Diagnostic).where(D365Diagnostic.run_id == run_id)).scalars():
+        key = d.fingerprint or _fp(d.rule_id, d.artifact_name, d.path, d.line, d.message)
+        out[key] = {"uid": d.uid, "rule_id": d.rule_id, "path": d.path, "line": d.line, "severity": d.severity, "title": d.message,
+                    "project_uid": puid.get(d.project_id, "") if d.project_id else "", "source": d.source, "artifact": d.artifact_name}
+    return out
+
+
+def _count(session: Session, model: Any, run_id: str) -> int:
+    return int(session.execute(select(func.count(model.id)).where(model.run_id == run_id)).scalar_one())
+
+
+def _diff_findings(fa: dict[str, dict[str, Any]], fb: dict[str, dict[str, Any]], list_cap: int) -> dict[str, Any]:
+    new = [fb[k] for k in fb.keys() - fa.keys()]
+    resolved = [fa[k] for k in fa.keys() - fb.keys()]
+    sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+    new.sort(key=lambda x: (sev_rank.get(x["severity"], 5), x["path"] or ""))
+    resolved.sort(key=lambda x: (sev_rank.get(x["severity"], 5), x["path"] or ""))
+    return {"count_a": len(fa), "count_b": len(fb), "new_count": len(new), "resolved_count": len(resolved),
+            "unchanged_count": len(fa.keys() & fb.keys()), "new": new[:list_cap], "resolved": resolved[:list_cap]}
+
+
 def _deps(session: Session, run_id: str) -> dict[tuple[str, str], set[str]]:
     out: dict[tuple[str, str], set[str]] = defaultdict(set)
     for eco, name, spec, res in session.execute(
@@ -123,17 +148,22 @@ def compare_runs(session: Session, run_a: str, run_b: str, list_cap: int = 2000)
     puid_b = {p["id"]: p["uid"] for p in pb}
     findings: dict[str, Any] = {}
     for label, model in (("security", SecurityFinding), ("quality", QualityFinding)):
-        fa, fb = _finding_sets(session, model, run_a, puid_a), _finding_sets(session, model, run_b, puid_b)
-        new = [fb[k] for k in fb.keys() - fa.keys()]
-        resolved = [fa[k] for k in fa.keys() - fb.keys()]
-        unchanged = len(fa.keys() & fb.keys())
-        sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
-        new.sort(key=lambda x: (sev_rank.get(x["severity"], 5), x["path"] or ""))
-        resolved.sort(key=lambda x: (sev_rank.get(x["severity"], 5), x["path"] or ""))
-        findings[label] = {
-            "count_a": len(fa), "count_b": len(fb), "new_count": len(new), "resolved_count": len(resolved), "unchanged_count": unchanged,
-            "new": new[:list_cap], "resolved": resolved[:list_cap],
-        }
+        findings[label] = _diff_findings(_finding_sets(session, model, run_a, puid_a), _finding_sets(session, model, run_b, puid_b), list_cap)
+    # D365 F&O: only when at least one run has D365 metadata (portfolios without D365 keep the earlier output)
+    el_a, el_b = _count(session, D365Element, run_a), _count(session, D365Element, run_b)
+    d365: dict[str, Any] | None = None
+    if el_a or el_b:
+        da365, db365 = _d365_sets(session, run_a, puid_a), _d365_sets(session, run_b, puid_b)
+        findings["d365"] = _diff_findings(da365, db365, list_cap)
+        rules_a = Counter(x["rule_id"] for x in da365.values())
+        rules_b = Counter(x["rule_id"] for x in db365.values())
+        by_rule = [{"rule_id": r, "a": rules_a[r], "b": rules_b[r], "delta": rules_b[r] - rules_a[r]} for r in set(rules_a) | set(rules_b)]
+        by_rule.sort(key=lambda x: (-abs(x["delta"]), x["rule_id"]))
+        mo_a, mo_b = _count(session, D365Model, run_a), _count(session, D365Model, run_b)
+        d365 = {"available": {"a": el_a > 0, "b": el_b > 0},
+                "elements": {"a": el_a, "b": el_b, "delta": el_b - el_a},
+                "models": {"a": mo_a, "b": mo_b, "delta": mo_b - mo_a},
+                "by_rule": by_rule}
     da, db = _deps(session, run_a), _deps(session, run_b)
     dep_changes = {
         "added": [{"ecosystem": e, "name": n, "versions": sorted(db[(e, n)])} for e, n in sorted(db.keys() - da.keys())][:list_cap],
@@ -164,9 +194,11 @@ def compare_runs(session: Session, run_a: str, run_b: str, list_cap: int = 2000)
             "unchanged": len(matched) - len(changed),
         },
         "findings": findings,
+        "d365": d365,
         "dependencies": dep_changes,
         "languages": lang_delta,
-        "method": "Projects matched by root path, then by name; findings matched by fingerprint (rule + path + line/secret fingerprint).",
+        "method": "Projects matched by root path, then by name; findings matched by fingerprint (rule + path + line/secret fingerprint; "
+                  "D365 findings: rule + element + path + line + message).",
     }
 
 
@@ -187,7 +219,13 @@ table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{border-bottom:1
 {% for p in c.projects.removed %}<tr><td class="neg">removed</td><td>{{ p.uid }} {{ p.name }}</td><td>{{ p.root_path }}</td><td>{{ p.kind }}</td></tr>{% endfor %}
 {% for p in c.projects.changed %}<tr><td>changed</td><td>{{ p.a_uid }} &rarr; {{ p.b_uid }} {{ p.name_b }}</td><td>{{ p.root_path }}</td><td>{% for k, v in p.changes.items() %}{{ k }}: {{ v.a }} &rarr; {{ v.b }}; {% endfor %}</td></tr>{% endfor %}
 </table></div>
-{% for label, f in c.findings.items() %}<div class="panel"><h2>{{ label|capitalize }} findings</h2>
+{% if c.d365 %}<div class="panel"><h2>Dynamics 365 F&amp;O</h2>
+<p>Elements: {{ c.d365.elements.a }} &rarr; {{ c.d365.elements.b }} ({{ '%+d'|format(c.d365.elements.delta) }}) &middot;
+Models: {{ c.d365.models.a }} &rarr; {{ c.d365.models.b }} ({{ '%+d'|format(c.d365.models.delta) }})</p>
+<table><tr><th>Rule</th><th>A</th><th>B</th><th>Delta</th></tr>
+{% for r in c.d365.by_rule %}<tr><td>{{ r.rule_id }}</td><td>{{ r.a }}</td><td>{{ r.b }}</td>
+<td class="{{ 'pos' if r.delta < 0 else ('neg' if r.delta > 0 else '') }}">{{ '%+d'|format(r.delta) if r.delta else '0' }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% for label, f in c.findings.items() %}<div class="panel"><h2>{{ 'D365' if label == 'd365' else label|capitalize }} findings</h2>
 <p>A: {{ f.count_a }} &middot; B: {{ f.count_b }} &middot; <span class="neg">new {{ f.new_count }}</span> &middot; <span class="pos">resolved {{ f.resolved_count }}</span> &middot; unchanged {{ f.unchanged_count }}</p>
 <table><tr><th>Status</th><th>Severity</th><th>Rule</th><th>Title</th><th>Evidence</th><th>Project</th></tr>
 {% for x in f.new[:500] %}<tr><td class="neg">new</td><td>{{ x.severity }}</td><td>{{ x.rule_id }}</td><td>{{ x.title }}</td><td>{{ x.path }}{% if x.line %}:{{ x.line }}{% endif %}</td><td>{{ x.project_uid }}</td></tr>{% endfor %}

@@ -77,7 +77,13 @@ coverage statistics and known limitations - and the banner **INCOMPLETE - FULL C
 every coverage condition is met.
 
 **Compare runs**: Reports page -> Compare, or `cia compare <RUN-A> <RUN-B>` (projects added/removed, coverage
-and language deltas, findings new/resolved, dependency changes).
+and language deltas, findings new/resolved, dependency changes). When either run contains D365 F&O metadata, the
+comparison also covers:
+- the number of D365 elements and models;
+- D365 findings: new, resolved and unchanged, matched by rule, element, path, line and message;
+- a per-rule table of D365 finding counts.
+
+The dashboard shows each measure as Run A / Run B / Change.
 
 ## 7. Resource limits
 Edit `config\cia.yaml` (see [CONFIGURATION.md](CONFIGURATION.md)): `analysis.workers` (default 2),

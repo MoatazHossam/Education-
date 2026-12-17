@@ -612,25 +612,128 @@
   }
 
   // ------------------------------------------------------------- compare page
+  var COV_LABELS = {
+    files_discovered: "Files discovered", files_inventoried: "Files inventoried", inventory_coverage_pct: "Inventory coverage (%)",
+    eligible_files: "Files eligible for analysis", fully_analyzed: "Fully analysed", partially_analyzed: "Partially analysed",
+    metadata_only: "Metadata only", excluded: "Excluded by policy", failed: "Failed", pending: "Pending",
+    content_analysis_coverage_pct: "Content coverage (%)", content_analysis_coverage_incl_partial_pct: "Content coverage incl. partial (%)",
+    complete: "Coverage complete"
+  };
+  // Change cell: worse = an increase is bad (findings), better = an increase is good, otherwise neutral.
+  function changeCell(d, mode) {
+    if (d === null || d === undefined) return el("span", { cls: "text-body-secondary", text: "–" });
+    if (d === 0) return el("span", { cls: "text-body-secondary", text: "0" });
+    var good = mode === "worse" ? d < 0 : mode === "better" ? d > 0 : null;
+    var cls = good === null ? "fw-semibold" : good ? "fw-semibold text-success" : "fw-semibold text-danger";
+    return el("span", { cls: cls, text: (d > 0 ? "+" : "−") + fmtNum(Math.abs(d)) });
+  }
+  function cmpTable(cols, rows, emptyText) {
+    if (!rows.length) return el("p", { cls: "small text-body-secondary mb-0", text: emptyText || "No changes." });
+    var head = el("tr");
+    cols.forEach(function (c) { append(head, el("th", { scope: "col", text: c })); });
+    var tb = el("tbody");
+    rows.forEach(function (r) {
+      var tr = el("tr");
+      r.forEach(function (v) {
+        var td = el("td", { cls: "text-break" });
+        if (v instanceof Node) append(td, v); else td.textContent = v === null || v === undefined || v === "" ? "–" : String(v);
+        append(tr, td);
+      });
+      append(tb, tr);
+    });
+    return el("div", { cls: "table-responsive" }, el("table", { cls: "table table-sm align-middle mb-0" }, el("thead", {}, head), tb));
+  }
+  function cmpCard(title, note) {
+    var body = el("div", { cls: "card-body" }, el("h2", { cls: "h6", text: title }));
+    if (note) append(body, el("p", { cls: "small text-body-secondary", text: note }));
+    return { card: el("section", { cls: "card shadow-sm mb-3" }, body), body: body };
+  }
+  function findingsBlock(body, f, worseLabel) {
+    append(body, cmpTable(["Run A", "Run B", "Change", "New in B", "Resolved in B", "Unchanged"],
+      [[fmtNum(f.count_a), fmtNum(f.count_b), changeCell(f.count_b - f.count_a, "worse"),
+        el("span", { cls: f.new_count ? "text-danger fw-semibold" : "", text: fmtNum(f.new_count) }),
+        el("span", { cls: f.resolved_count ? "text-success fw-semibold" : "", text: fmtNum(f.resolved_count) }), fmtNum(f.unchanged_count)]]));
+    var rows = [];
+    (f.new || []).forEach(function (x) { rows.push([el("span", { cls: "badge text-bg-danger", text: "new" }), sevBadge(x.severity), el("span", { cls: "text-nowrap", text: x.rule_id }), x.title,
+      el("span", { cls: "font-monospace small", text: (x.path || "") + (x.line ? ":" + x.line : "") })]); });
+    (f.resolved || []).forEach(function (x) { rows.push([el("span", { cls: "badge text-bg-success", text: "resolved" }), sevBadge(x.severity), el("span", { cls: "text-nowrap", text: x.rule_id }), x.title,
+      el("span", { cls: "font-monospace small", text: (x.path || "") + (x.line ? ":" + x.line : "") })]); });
+    if (rows.length) {
+      append(body, el("h3", { cls: "h6 mt-3 small text-uppercase text-body-secondary", text: worseLabel }));
+      append(body, cmpTable(["Status", "Severity", "Rule", "Finding", "Evidence (path:line)"], rows.slice(0, 500)));
+      if (rows.length > 500) append(body, el("p", { cls: "small text-body-secondary mt-2", text: "Showing 500 of " + rows.length + "; the full list is in the comparison JSON (cia compare)." }));
+    }
+  }
   function renderCompare(container, data) {
     clear(container);
-    function section(title, value) {
-      var card = el("section", { cls: "card shadow-sm mb-3" }, el("div", { cls: "card-body" }, el("h2", { cls: "h6", text: title })));
-      var body = card.firstChild;
-      if (Array.isArray(value)) {
-        if (!value.length) append(body, el("p", { cls: "small text-body-secondary mb-0", text: "None." }));
-        var ul = el("ul", { cls: "small mb-0" });
-        value.slice(0, 300).forEach(function (v) { append(ul, el("li", { cls: "text-break", text: typeof v === "object" ? JSON.stringify(v) : String(v) })); });
-        append(body, ul);
-      } else if (value && typeof value === "object") {
-        var dl = el("dl", { cls: "row small mb-0" });
-        Object.keys(value).forEach(function (k) { var v = value[k]; dlRow(dl, k.replace(/_/g, " "), v !== null && typeof v === "object" ? JSON.stringify(v) : v); });
-        append(body, dl);
-      } else append(body, el("p", { cls: "small mb-0", text: String(value) }));
-      return card;
+    var c = data.comparison || {};
+    var a = c.run_a || {}, b = c.run_b || {};
+    // runs
+    var runs = cmpCard("Runs", c.same_archive ? "Both runs analysed the same archive (same SHA-256)." :
+      "Different archives, or a folder was analysed (a folder has no archive SHA-256 to compare).");
+    append(runs.body, cmpTable(["", "Run A (baseline)", "Run B (newer)"], [
+      ["Analysis ID", a.analysis_id, b.analysis_id], ["Archive or folder", a.archive_filename, b.archive_filename],
+      ["Status", a.status, b.status], ["Finished", a.finished_at, b.finished_at], ["Label", a.label, b.label]]));
+    append(container, runs.card);
+    // coverage
+    var cov = cmpCard("Coverage");
+    var covRows = [];
+    Object.keys(c.coverage || {}).forEach(function (k) {
+      var v = c.coverage[k];
+      if (k === "complete") covRows.push([COV_LABELS[k], v.a ? "COMPLETE" : "INCOMPLETE", v.b ? "COMPLETE" : "INCOMPLETE", v.a === v.b ? el("span", { cls: "text-body-secondary", text: "same" }) : el("span", { cls: v.b ? "text-success fw-semibold" : "text-danger fw-semibold", text: v.b ? "now complete" : "no longer complete" })]);
+      else covRows.push([COV_LABELS[k] || k.replace(/_/g, " "), fmtNum(v.a), fmtNum(v.b), changeCell(v.delta, (k === "failed" || k === "pending") ? "worse" : null)]);
+    });
+    append(cov.body, cmpTable(["Measure", "Run A", "Run B", "Change"], covRows));
+    append(container, cov.card);
+    // D365
+    if (c.d365) {
+      var d = cmpCard("Dynamics 365 F&O", "Findings are matched by rule, element, path, line and message: a finding whose line moved counts as resolved + new.");
+      append(d.body, cmpTable(["Measure", "Run A", "Run B", "Change"], [
+        ["Metadata elements", fmtNum(c.d365.elements.a), fmtNum(c.d365.elements.b), changeCell(c.d365.elements.delta)],
+        ["Models", fmtNum(c.d365.models.a), fmtNum(c.d365.models.b), changeCell(c.d365.models.delta)]]));
+      append(d.body, el("h3", { cls: "h6 mt-3 small text-uppercase text-body-secondary", text: "D365 findings" }));
+      findingsBlock(d.body, (c.findings || {}).d365 || { count_a: 0, count_b: 0, new_count: 0, resolved_count: 0, unchanged_count: 0 }, "New and resolved D365 findings");
+      if ((c.d365.by_rule || []).length) {
+        append(d.body, el("h3", { cls: "h6 mt-3 small text-uppercase text-body-secondary", text: "By rule" }));
+        append(d.body, cmpTable(["Rule", "Run A", "Run B", "Change"], c.d365.by_rule.map(function (r) { return [r.rule_id, fmtNum(r.a), fmtNum(r.b), changeCell(r.delta, "worse")]; })));
+      }
+      append(container, d.card);
     }
-    var cmp = data.comparison || {};
-    Object.keys(cmp).forEach(function (k) { append(container, section(k.replace(/_/g, " "), cmp[k])); });
+    // security and quality findings
+    [["security", "Security findings"], ["quality", "Quality findings"]].forEach(function (p) {
+      var f = (c.findings || {})[p[0]];
+      if (!f) return;
+      var s = cmpCard(p[1]);
+      findingsBlock(s.body, f, "New and resolved " + p[1].toLowerCase());
+      append(container, s.card);
+    });
+    // projects
+    var pr = c.projects || {};
+    var pc = cmpCard("Projects", "Run A: " + fmtNum(pr.count_a) + " · Run B: " + fmtNum(pr.count_b) + " · unchanged: " + fmtNum(pr.unchanged));
+    var prow = [];
+    (pr.added || []).forEach(function (p) { prow.push([el("span", { cls: "badge text-bg-success", text: "added" }), p.name, p.root_path, p.kind]); });
+    (pr.removed || []).forEach(function (p) { prow.push([el("span", { cls: "badge text-bg-danger", text: "removed" }), p.name, p.root_path, p.kind]); });
+    (pr.changed || []).forEach(function (p) {
+      prow.push([el("span", { cls: "badge text-bg-secondary", text: "changed" }), p.name_b, p.root_path,
+        Object.keys(p.changes || {}).map(function (k) { return k.replace(/_/g, " ") + ": " + p.changes[k].a + " → " + p.changes[k].b; }).join("; ")]);
+    });
+    append(pc.body, cmpTable(["Change", "Project", "Root", "Details"], prow));
+    append(container, pc.card);
+    // dependencies
+    var dep = c.dependencies || {};
+    var dc = cmpCard("Direct dependencies");
+    var drow = [];
+    (dep.added || []).forEach(function (x) { drow.push([el("span", { cls: "badge text-bg-success", text: "added" }), x.ecosystem, x.name, (x.versions || []).join(", ")]); });
+    (dep.removed || []).forEach(function (x) { drow.push([el("span", { cls: "badge text-bg-danger", text: "removed" }), x.ecosystem, x.name, (x.versions || []).join(", ")]); });
+    (dep.version_changed || []).forEach(function (x) { drow.push([el("span", { cls: "badge text-bg-secondary", text: "version" }), x.ecosystem, x.name, (x.a || []).join(", ") + " → " + (x.b || []).join(", ")]); });
+    append(dc.body, cmpTable(["Change", "Ecosystem", "Name", "Versions"], drow));
+    append(container, dc.card);
+    // languages
+    var lc = cmpCard("Languages");
+    append(lc.body, cmpTable(["Language", "Files A", "Files B", "Code lines A", "Code lines B", "Change"],
+      (c.languages || []).map(function (l) { return [l.language, fmtNum(l.files_a), fmtNum(l.files_b), fmtNum(l.code_lines_a), fmtNum(l.code_lines_b), changeCell(l.code_lines_delta)]; }), "No language data."));
+    append(container, lc.card);
+    if (c.method) append(container, el("p", { cls: "small text-body-secondary", text: c.method }));
   }
   function initCompare() {
     var p = new URLSearchParams(window.location.search);

@@ -111,8 +111,14 @@ Peak resident memory of the whole process tree (main + workers): **1,199 MB** - 
 for 3.7x the bytes, so memory stays bounded and is not proportional to archive size (streaming extraction and
 per-file analysis; the archive is never held whole). **Report generation dominated** at this scale: 1,246 s of the
 1,969 s total (63%), driven by serialising every finding into the JSON export (567 MB) and the findings workbook
-(81 MB); static analysis itself was 307 s. Report generation is therefore the main optimisation target for large
-archives. This archive is synthetic; a real 5 GB production archive has still not been analysed.
+(81 MB); static analysis itself was 307 s. This archive is synthetic; a real 5 GB production archive has still not
+been analysed.
+
+**Addressed on 2026-12-17.** Profiling the workbook showed ~62% of its time was SQLite queries: it issued one query
+per identical-content duplicate group and one per component to resolve its file path (tens of thousands of queries).
+Both are now single bulk queries. On an 80,720-file benchmark the findings workbook dropped from **232 s to 44 s
+(~5.3x)** with byte-for-byte identical sheet contents; the JSON export uses the same component-path preload. The
+1,969 s total above predates this fix. (`cia/reporting/xlsx.py`, `cia/reporting/json_export.py`.)
 
 ## Outstanding acceptance steps for the user
 1. ~~Run `install.bat`, `run_cia.bat`, `test_cia.bat`, `stop_cia.bat` and `analyze_zip.bat` on the target Windows

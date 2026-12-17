@@ -29,7 +29,9 @@ from cia.services.context import PipelineContext
 
 FILE_SCANNER = "cia-files"
 ADVISORY_SCANNER = "cia-advisories"
-PHASE_SCANNERS = (FILE_SCANNER, ADVISORY_SCANNER, *EXTERNAL_SCANNERS)
+APK_SCANNER = "cia-apk"
+PHASE_SCANNERS = (FILE_SCANNER, ADVISORY_SCANNER, APK_SCANNER, *EXTERNAL_SCANNERS)
+MAX_APKS = 500
 
 SEVERITY_WEIGHT = {Severity.CRITICAL: 10.0, Severity.HIGH: 5.0, Severity.MEDIUM: 2.0, Severity.LOW: 0.5, Severity.INFO: 0.0}
 CONFIDENCE_FACTOR = {Confidence.HIGH: 1.0, Confidence.MEDIUM: 0.6, Confidence.LOW: 0.3}
@@ -129,6 +131,43 @@ def _filename_findings(ctx: PipelineContext) -> int:
     return len(out)
 
 
+def _apk_findings(ctx: PipelineContext) -> int:
+    """Inspect every APK of the run without decompiling (cia.android.apk): findings + outputs/android_apks.json."""
+    from cia.android.apk import inspect_apk, security_findings, summary_facts
+    from cia.android.report import FACTS_FILE
+    from cia.core.constants import ExtractionStatus
+
+    with ctx.session() as s:
+        rows = s.execute(
+            select(FileRecord.id, FileRecord.rel_path, FileRecord.project_id)
+            .where(FileRecord.run_id == ctx.run_id, FileRecord.extension == ".apk",
+                   FileRecord.extraction_status.in_([ExtractionStatus.EXTRACTED, ExtractionStatus.NOT_APPLICABLE]))
+            .order_by(FileRecord.rel_path)
+        ).all()
+    out_file = ctx.outputs_dir / FACTS_FILE
+    if not rows:
+        if out_file.exists():
+            out_file.unlink()  # a re-run without APKs must not keep an earlier list
+        return 0
+    facts_out, finding_rows = [], []
+    for fid, rel, pid in rows[:MAX_APKS]:
+        ctx.cancel.check()
+        facts = inspect_apk(ctx.abs_path(rel), rel, ctx.settings)
+        facts_out.append(summary_facts(facts))
+        for f in security_findings(facts):
+            key = f.pop("key")
+            f.setdefault("secret_fingerprint", None)
+            meta = {"apk": rel, "member": f["evidence"].split(":", 1)[0]}
+            finding_rows.append({**f, "run_id": ctx.run_id, "project_id": pid, "file_id": fid, "scanner": APK_SCANNER,
+                                 "fingerprint": _fp(f["rule_id"], rel, key), "metadata_json": json.dumps(meta)})
+    out_file.write_text(json.dumps({"apks": facts_out, "inspected": len(facts_out), "found": len(rows)}, indent=1, default=str), encoding="utf-8")
+    if len(rows) > MAX_APKS:
+        ctx.event("warning", f"{len(rows)} APK files found; only the first {MAX_APKS} were inspected", code="apk_limit")
+    with ctx.session() as s:
+        ctx.bulk_insert(s, SecurityFinding, finding_rows)
+    return len(facts_out)
+
+
 def _advisory_findings(ctx: PipelineContext) -> int:
     with ctx.session() as s:
         deps = s.execute(
@@ -226,17 +265,20 @@ def run_security_scan(ctx: PipelineContext) -> None:
     with ctx.session() as s:
         s.execute(delete(SecurityFinding).where(SecurityFinding.run_id == ctx.run_id, SecurityFinding.scanner.in_(PHASE_SCANNERS)))
         s.execute(delete(ToolRun).where(ToolRun.run_id == ctx.run_id, ToolRun.tool.in_(EXTERNAL_TOOLS)))
-    ctx.progress(total=4, done=0, message="file-name checks", force=True)
+    ctx.progress(total=5, done=0, message="file-name checks", force=True)
     n_files = _filename_findings(ctx)
     ctx.cancel.check()
-    ctx.progress(done=1, message="dependency advisories", force=True)
+    ctx.progress(done=1, message="Android packages (APK)", force=True)
+    n_apk = _apk_findings(ctx)
+    ctx.cancel.check()
+    ctx.progress(done=2, message="dependency advisories", force=True)
     n_adv = _advisory_findings(ctx)
     ctx.cancel.check()
-    ctx.progress(done=2, message="external tools", force=True)
+    ctx.progress(done=3, message="external tools", force=True)
     statuses = run_external_tools(ctx)
     ctx.cancel.check()
-    ctx.progress(done=3, message="risk summaries", force=True)
+    ctx.progress(done=4, message="risk summaries", force=True)
     _project_risk(ctx)
     ran = [t for t, st in statuses.items() if st == "ok"]
-    ctx.progress(done=4, message=f"{n_files} sensitive-file findings, {n_adv} advisory matches; external tools run: {', '.join(ran) or 'none'}",
+    ctx.progress(done=5, message=f"{n_files} sensitive-file findings, {n_apk} APK(s) inspected, {n_adv} advisory matches; external tools run: {', '.join(ran) or 'none'}",
                  force=True)

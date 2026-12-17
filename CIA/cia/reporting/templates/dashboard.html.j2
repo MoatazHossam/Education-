@@ -44,6 +44,7 @@ pre{background:var(--code);padding:8px;border-radius:6px;overflow-x:auto;white-s
 <section id="tab-coverage"></section>
 <section id="tab-duplicates"></section>
 <section id="tab-d365"></section>
+<section id="tab-android"></section>
 <section id="tab-about"></section>
 </main>
 <script type="application/json" id="cia-data">{{ data_json|safe }}</script>
@@ -72,7 +73,7 @@ function svgBars(title, labels, values, colors){var W=560,bh=18,gap=6,left=150,H
  if(!labels.length){var e=document.createElementNS(NS,"text");e.setAttribute("x",0);e.setAttribute("y",34);e.setAttribute("font-size","12");e.setAttribute("fill","currentColor");e.textContent="No data";s.appendChild(e);}
  return s;}
 var TABS=[["overview","Portfolio overview"],["projects","Projects"],["findings","Security findings"],["quality","Quality"],["coverage","Coverage"],["duplicates","Cross-project"]];
-if(D.d365){TABS.push(["d365","Dynamics 365 F&O"]);}TABS.push(["about","Limitations & configuration"]);
+if(D.d365){TABS.push(["d365","Dynamics 365 F&O"]);}if(D.android){TABS.push(["android","Android packages"]);}TABS.push(["about","Limitations & configuration"]);
 var nav=document.getElementById("tabs");
 function show(id){TABS.forEach(function(t){document.getElementById("tab-"+t[0]).classList.toggle("active",t[0]===id);});Array.prototype.forEach.call(nav.children,function(b){b.classList.toggle("active",b.dataset.tab===id);});}
 TABS.forEach(function(t){var b=el("button",{text:t[1],onclick:function(){show(t[0]);}});b.dataset.tab=t[0];nav.appendChild(b);});
@@ -159,12 +160,13 @@ TABS.forEach(function(t){var b=el("button",{text:t[1],onclick:function(){show(t[
  var c=el("div",{cls:"panel"},[el("h2",{text:"Shared components & repeated implementations"})]);c.appendChild(table(["Kind","Left","Right","Similarity","Classification"],d.candidates.map(function(x){return [x.kind,x.left,x.right,x.similarity===null?"-":Number(x.similarity).toFixed(2),x.classification||"-"];})));s.appendChild(c);
  var dep=el("div",{cls:"panel"},[el("h2",{text:"Common dependencies"})]);dep.appendChild(table(["Ecosystem","Package","Projects","Distinct versions"],D.dependencies.shared.filter(function(x){return x.projects>1;}).map(function(x){return [x.ecosystem,x.name,x.projects,x.versions];})));s.appendChild(dep);})();
 
-/* ---------- d365 */
-(function(){if(!D.d365)return;var s=document.getElementById("tab-d365");var d=D.d365;s.appendChild(el("h2",{text:d.title}));
+/* ---------- report sections (D365, Android packages) */
+function renderSection(id,d){if(!d)return;var s=document.getElementById("tab-"+id);s.appendChild(el("h2",{text:d.title}));
  (d.summary||[]).forEach(function(p){s.appendChild(el("p",{text:p}));});
  if((d.kpis||[]).length){s.appendChild(el("div",{cls:"cards"},d.kpis.map(function(k){return card(k.label,k.value);})));}
  (d.tables||[]).forEach(function(t){var p=el("div",{cls:"panel"},[el("h3",{text:t.title})]);p.appendChild(table(t.columns||[],(t.rows||[]).slice(0,2000)));if(t.note){p.appendChild(el("p",{cls:"muted small",text:t.note}));}s.appendChild(p);});
- (d.limitations||[]).forEach(function(l){s.appendChild(el("p",{cls:"muted small",text:"Limitation: "+l}));});})();
+ (d.limitations||[]).forEach(function(l){s.appendChild(el("p",{cls:"muted small",text:"Limitation: "+l}));});}
+renderSection("d365",D.d365);renderSection("android",D.android);
 
 /* ---------- about */
 (function(){var s=document.getElementById("tab-about");var p=el("div",{cls:"panel"},[el("h2",{text:"Known limitations"})]);var ul=el("ul");D.limitations.forEach(function(l){ul.appendChild(el("li",{text:l}));});p.appendChild(ul);s.appendChild(p);

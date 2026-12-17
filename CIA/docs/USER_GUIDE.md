@@ -107,6 +107,26 @@ Off by default and never automatic.
    Results are stored as **AI interpretation** (never mixed with deterministic findings) and every transmission
    is logged in `ai_audit.jsonl`. A Claude Code subscription does not provide API access for CIA.
 
+## Android packages (APK)
+When the archive contains `.apk` files, the security scan inspects each one without decompiling and without running it.
+- **What is read:**
+  - from the binary `AndroidManifest.xml`: package, version, minimum/target SDK, requested permissions (runtime
+    "dangerous" ones flagged), application flags and the exported components;
+  - from the file list: DEX files, native libraries per ABI, and frameworks (Flutter, React Native, Xamarin/.NET MAUI,
+    Cordova/Ionic, Capacitor, Unity, Kotlin);
+  - from the signature: the scheme (v1/v2/v3) and the signer certificate;
+  - text files inside the APK, scanned for secrets.
+- **Findings** (scanner `cia-apk`, category `android`):
+  - `CIA-APK-DEBUGGABLE`: the app is debuggable;
+  - `CIA-APK-DEBUG-CERT`: signed with the Android debug certificate;
+  - `CIA-APK-CLEARTEXT`: cleartext HTTP allowed;
+  - `CIA-APK-BACKUP`: backup allowed;
+  - `CIA-APK-OLD-TARGET-SDK`: old target SDK;
+  - `CIA-APK-EXPORTED`: exported component without a permission (the launcher activity is not reported);
+  - secrets in text files, shown as `<apk>!/<file inside the APK>`.
+- **Reports:** an "Android packages (APK)" section in the PDF, DOCX, XLSX (sheets starting with "Android"), the
+  offline HTML dashboard (tab "Android packages") and the JSON export.
+
 ## Backup and restore of everything
 **`backup_cia.bat`** (or `cia backup [folder]`) writes a full backup to a new folder `CIA-backup-<date>-<time>`.
 The default location is `<drive>\CIA-backups`, for example `E:\CIA-backups`. The folder contains:

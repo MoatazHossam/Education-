@@ -339,11 +339,11 @@ def write_findings_xlsx(ctx: ReportContext, session: Session, path: Path, max_ro
     ])
     cw2.close()
 
-    # ---- D365 sheets
-    if ctx.d365:
-        for tbl in ctx.d365.get("tables", []):
+    # ---- D365 and Android sheets
+    for prefix, section in (("D365 ", ctx.d365), ("Android ", ctx.android)):
+        for tbl in (section or {}).get("tables", []):
             cols = [str(c) for c in tbl.get("columns", [])] or ["Value"]
-            dws = SheetWriter(wb, sheet_title("D365 " + str(tbl.get("title", "table")), used), cols, [24] * len(cols), cap)
+            dws = SheetWriter(wb, sheet_title(prefix + str(tbl.get("title", "table")), used), cols, [24] * len(cols), cap)
             for r in tbl.get("rows") or []:
                 dws.add(list(r)[: len(cols)])
             dws.close()

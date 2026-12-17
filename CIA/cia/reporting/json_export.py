@@ -130,6 +130,7 @@ def write_json_export(ctx: ReportContext, session: Session, path: Path) -> Path:
         w.key("recommendations", [{k: v for k, v in r.items() if k != "project_id"} for r in ctx.recommendations])
         w.key("ai_analyses", ctx.ai)
         w.key("d365", ctx.d365)
+        w.key("android", ctx.android)
         w.key("exclusion_summary", ctx.exclusions)
         w.key("events", ctx.events)
         w.stream("files", (

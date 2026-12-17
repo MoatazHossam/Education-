@@ -12,6 +12,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Iterator
 
 from sqlalchemy import case, func, select
@@ -95,6 +96,7 @@ class ReportContext:
     limitations: list[str]
     caps: dict[str, int]
     notes: list[str] = field(default_factory=list)
+    android: dict[str, Any] | None = None
 
     @property
     def banner(self) -> str:
@@ -653,6 +655,20 @@ def load_d365_section(session: Session, run_id: str) -> dict[str, Any] | None:
     }
 
 
+def load_android_section(run: AnalysisRun | None) -> dict[str, Any] | None:
+    """Android packages (APK) inspected by the security phase (outputs/android_apks.json), or None."""
+    if run is None or not run.workspace_path:
+        return None
+    try:
+        from cia.android.report import build_android_section, load_apk_facts
+
+        apks = load_apk_facts(Path(run.workspace_path) / "outputs")
+        return build_android_section(apks) if apks else None
+    except Exception as exc:  # the Android section must never break the main reports
+        return {"title": "Android packages (APK)", "summary": [f"Android section could not be built: {type(exc).__name__}: {exc}"],
+                "kpis": [], "tables": [], "limitations": [], "error": True}
+
+
 def build_context(session: Session, run_id: str, settings: Any | None = None) -> ReportContext:
     run = session.get(AnalysisRun, run_id)
     if run is None:
@@ -705,6 +721,7 @@ def build_context(session: Session, run_id: str, settings: Any | None = None) ->
         recommendations=_recommendations(session, run_id, by_id),
         exclusions=_exclusions(session, run_id),
         d365=load_d365_section(session, run_id),
+        android=load_android_section(run),
         limitations=[],
         caps=caps,
     )

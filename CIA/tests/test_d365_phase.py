@@ -157,7 +157,11 @@ def test_performance_and_metadata_classification(cia_home, d365_run):
     by = {}
     for d in diags:
         by.setdefault(d.rule_id, []).append(d)
-    assert by["MD-TBL-001"][0].artifact_name == "CIAXRatingLine" and by["MD-TBL-001"][0].classification == "confirmed_metadata_issue"
+    # CIAXRatingLine has no PrimaryIndex property but keeps the default RecId index: it has a primary index (no MD-TBL-001);
+    # as a Transaction table without ClusteredIndex it only needs runtime verification.
+    assert "MD-TBL-001" not in by
+    assert by["MD-TBL-002"][0].artifact_name == "CIAXRatingLine" and by["MD-TBL-002"][0].classification == "runtime_verification_required"
+    assert by["MD-TBL-002"][0].severity == "low"
     assert all(d.classification in ("static_risk_indicator", "runtime_verification_required") for d in by["XPP-PERF-001"])
     assert by["XPP-PERF-006"][0].classification == "runtime_verification_required"
     assert by["XPP-TTS-001"][0].artifact_name == "CIAXRatingCalculator"

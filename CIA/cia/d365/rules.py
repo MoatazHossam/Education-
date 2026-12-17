@@ -72,10 +72,13 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                     "Move customisations to an extension package; overlayering standard packages is not supported in D365 F&O."),
     "XPP-OVL-002": ("upgrade", "high", "static_risk_indicator", "Element possibly overlayering a standard element",
                     "Compare with standard metadata and convert the change to an extension."),
-    "MD-TBL-001": ("database_design", "high", "confirmed_metadata_issue", "Table without primary index",
-                   "Define a unique primary index (normally the alternate key)."),
-    "MD-TBL-002": ("database_design", "medium", "confirmed_metadata_issue", "Table without clustered index",
-                   "Define a clustered index that matches the main access pattern."),
+    # A table without an explicit PrimaryIndex still has one: the unique index with the lowest ID (normally the RecId index,
+    # CreateRecIdIndex defaults to Yes). Only a table with no unique index at all and CreateRecIdIndex = No has none.
+    "MD-TBL-001": ("database_design", "high", "confirmed_metadata_issue", "Table without primary index (no unique index, CreateRecIdIndex = No)",
+                   "Define a unique index (normally the alternate key) and set it as PrimaryIndex, or keep the RecId index."),
+    "MD-TBL-002": ("performance", "low", "runtime_verification_required", "Clustered index not set on a large table",
+                   "ClusterIndex is used only for SQL optimisation; choose one that matches the main access pattern if query "
+                   "statistics show a need."),
     "MD-TBL-003": ("performance", "low", "static_risk_indicator", "CacheLookup None on a Main/Group/Parameter table",
                    "Consider Found / FoundAndEmpty / EntireTable caching for master and reference data (verify at runtime)."),
     "MD-TBL-004": ("performance", "medium", "static_risk_indicator", "Relation field not covered by an index (missing index candidate)",
@@ -358,11 +361,15 @@ def evaluate_metadata(e: Elem, sink: DiagSink) -> None:
         sink.add(e, "MD-EXT-001", f"{e.etype} {e.name}", line=info.name_line)
     if e.etype == "AxTable" and not info.details.get("is_temporary"):
         p = info.properties
-        if not p.get("PrimaryIndex"):
-            sink.add(e, "MD-TBL-001", f"table {e.name}", line=info.name_line, evidence="PrimaryIndex property absent")
-        if not p.get("ClusteredIndex"):
-            sink.add(e, "MD-TBL-002", f"table {e.name}", line=info.name_line, evidence="ClusteredIndex property absent")
         group = (p.get("TableGroup") or "").lower()
+        unique = [i for i in info.details.get("indexes", []) if not i.get("allow_duplicates") and i.get("enabled", True)]
+        recid_index = (p.get("CreateRecIdIndex") or "Yes").strip().lower() not in ("no", "false", "0")
+        if not p.get("PrimaryIndex") and not unique and not recid_index:
+            sink.add(e, "MD-TBL-001", f"table {e.name}", line=info.name_line,
+                     evidence="PrimaryIndex not set, no unique index, CreateRecIdIndex = No")
+        if not p.get("ClusteredIndex") and group in LARGE_TABLE_GROUPS:
+            sink.add(e, "MD-TBL-002", f"table {e.name} (TableGroup {p.get('TableGroup')})", line=info.name_line,
+                     evidence="ClusteredIndex property not set")
         if (p.get("CacheLookup") or "None").lower() == "none" and group in CACHE_TABLE_GROUPS:
             sink.add(e, "MD-TBL-003", f"table {e.name} (TableGroup {p.get('TableGroup')}, CacheLookup {p.get('CacheLookup') or 'None (default)'})",
                      line=info.name_line)

@@ -98,6 +98,32 @@ def process_catalog_line(summary_json: dict[str, Any]) -> str | None:
     return text
 
 
+def bp_suppressions_line(summary_json: dict[str, Any]) -> str | None:
+    """One sentence about the Best Practice suppression lists found in the code (AxIgnoreDiagnosticList), or None if there are none."""
+    bp = summary_json.get("bp_suppressions") or {}
+    if not bp.get("files"):
+        return None
+    text = (f"Best Practice suppressions: {bp.get('count', 0)} warning(s) suppressed by the developers in {bp['files']} "
+            f"suppression file(s) (AxIgnoreDiagnosticList)")
+    missing = bp.get("without_justification", 0)
+    return text + (f"; {missing} without a justification." if missing else ".")
+
+
+def support_files_line(summary_json: dict[str, Any]) -> str | None:
+    """Configuration XML found in Ax* folders that is not counted as a metadata element."""
+    sf = summary_json.get("support_files") or {}
+    if not sf.get("count"):
+        return None
+    kinds = ", ".join(f"{k} ({v})" for k, v in sorted((sf.get("by_type") or {}).items()))
+    return f"{sf['count']} configuration file(s) in Ax* folders are not metadata elements and are not counted as elements: {kinds}."
+
+
+def _suppression_rows(c: dict[str, Any], limit: int | None = None) -> list[list[Any]]:
+    rows = [[r.get("package"), r.get("model"), r.get("diagnostic_type"), r.get("rule"), r.get("severity"), r.get("path"),
+             r.get("justification") or "(none)", r.get("file")] for r in (c["summary"].get("bp_suppressions") or {}).get("entries", [])]
+    return rows[:limit] if limit else rows
+
+
 def _process_rows(c: dict[str, Any], evidence: bool = False) -> list[list[Any]]:
     rows = []
     for p in sorted(c["processes"], key=lambda p: (p.process, p.component_name)):
@@ -165,6 +191,7 @@ def _diag_row(d) -> list[Any]:
 
 DIAG_COLUMNS = ["ID", "Severity", "Classification", "Source", "Rule", "Package", "Model", "Artifact type", "Artifact", "Evidence (path:line)",
                 "Finding", "Evidence detail (masked)", "Remediation"]
+SUPPRESSION_COLUMNS = ["Package", "Model", "Diagnostic type", "Suppressed rule", "Severity", "Path / element", "Justification (masked)", "File"]
 
 
 def package_comparison(c: dict[str, Any]) -> list[list[Any]]:
@@ -222,6 +249,9 @@ def build_d365_section(session: Session, run_id: str) -> dict[str, Any] | None:
     catalog_line = process_catalog_line(c["summary"])
     if catalog_line:
         summary.append(catalog_line)
+    suppression_line = bp_suppressions_line(c["summary"])
+    if suppression_line:
+        summary.append(suppression_line)
     for ins in c["insights"]:
         if ins.category in ("d365_overlayering", "d365_business_processes"):
             summary.append(f"[{ins.basis}] {ins.statement}")
@@ -495,6 +525,8 @@ def _docx(c: dict[str, Any], path: Path, settings) -> Path:
     doc.add_heading(DOCX_SECTIONS[2], 1)
     by_pkg_type = _count(c["elements"], lambda e: (e.package_name or "(unknown)", e.model_name or "(unknown)", e.element_type))
     table(["Package", "Model", "Element type", "Count"], [[k[0], k[1], k[2], v] for k, v in sorted(by_pkg_type.items())])
+    if support_files_line(c["summary"]):
+        doc.add_paragraph(support_files_line(c["summary"]))
     labels = c["summary"].get("labels") or []
     if labels:
         doc.add_heading("Label files", 2)
@@ -568,6 +600,10 @@ def _docx(c: dict[str, Any], path: Path, settings) -> Path:
                           + (f"tooling status '{tool.status}'" if tool else "tooling not detected")
                           + (f" ({json.loads(tool.details_json).get('note')})" if tool and tool.details_json else "")
                           + ". CIA did not simulate compilation; the CIA static findings in this report are not compiler diagnostics.")
+    doc.add_heading("Best Practice suppressions in the code (AxIgnoreDiagnosticList)", 2)
+    doc.add_paragraph((bp_suppressions_line(c["summary"]) or "No Best Practice suppression file was found in the archive.")
+                      + " Each entry is a Best Practice warning that the developers chose to hide; review the justification of each one.")
+    table(SUPPRESSION_COLUMNS, _suppression_rows(c))
     # 12
     doc.add_heading(DOCX_SECTIONS[11], 1)
     doc.add_paragraph("Effort is a heuristic estimate (S/M/L) by rule family, not a measured value.")
@@ -590,7 +626,7 @@ def build_d365_section_from(c: dict[str, Any]) -> dict[str, Any]:
         (f"Microsoft compiler / Best Practice diagnostics: {ms_ran}." if ms_ran else
          f"Microsoft compiler / Best Practice diagnostics: not available ({'tooling not found' if not tool or tool.status == 'missing' else 'tooling not authorised'})."),
         "AI-assisted observations: none in this report.",
-    ] + [line for line in (custom_rules_line(c["summary"]), process_catalog_line(c["summary"])) if line] + [
+    ] + [line for line in (custom_rules_line(c["summary"]), process_catalog_line(c["summary"]), bp_suppressions_line(c["summary"])) if line] + [
         f"[{i.basis}] {i.statement}" for i in c["insights"] if i.category in ("d365_overlayering", "d365_business_processes", "d365_security")]
     kpis = [
         {"label": "Packages", "value": len({m.package_name for m in c["models"]})},
@@ -646,6 +682,7 @@ def _xlsx(c: dict[str, Any], path: Path, settings) -> Path:
     sheet("Cross references", ["Source type", "Source", "Relation", "Target type", "Target", "Basis", "Confidence", "Path", "Line", "Details"],
           [[r.source_type, r.source_name, r.kind, r.target_type, r.target_name, r.basis, r.confidence, r.path, r.line, r.metadata_json] for r in c["refs"]])
     sheet("Diagnostics", DIAG_COLUMNS, [_diag_row(d) for d in c["diags"]])
+    sheet("BP suppressions", SUPPRESSION_COLUMNS, _suppression_rows(c))
     sheet("Tables", TABLE_COLUMNS, _tables_rows(c))
     sheet("Security graph", ["Source type", "Source", "Relation", "Target type", "Target", "Grant", "Evidence"], _security_rows(c))
     sheet("Access analysis", ["Role", "Entry point / object", "Granted access"], _access_analysis(c))

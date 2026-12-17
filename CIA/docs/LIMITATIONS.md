@@ -12,8 +12,11 @@ tools or partially analysed files). This page lists the standing ones.
   381 passed, 2 skipped, 0 failed).
   `stop_cia.bat` and `analyze_zip.bat` were also verified there, so every batch file has run on Windows 10. Windows 11
   has not been tried.
-- **No 5 GB production archive was analysed.** The largest test was a synthetic 1.4 GB archive with about 61,000
-  entries (see [ACCEPTANCE_TEST_REPORT.md](ACCEPTANCE_TEST_REPORT.md) for measured times and memory).
+- **No 5 GB _production_ archive was analysed.** The largest test is a synthetic **5.13 GB** archive of 188,619
+  entries, analysed end to end to COMPLETE with 100% inventory and content coverage (162,591 eligible files, 0
+  failed) and a peak of 1,199 MB resident memory - memory stays bounded, not proportional to archive size (see
+  [ACCEPTANCE_TEST_REPORT.md](ACCEPTANCE_TEST_REPORT.md) for the per-phase measurements). It is synthetic test
+  content, not a real production archive, and report generation dominated the run time at that scale.
 - External scanners Semgrep, Gitleaks, Trivy and Syft were not installed in the development environment; their
   integrations are tested with recorded/synthetic tool output, not with live tool runs.
 - The Microsoft D365 F&O compiler (`xppc.exe`) integration is detection-only in testing; no Microsoft toolchain was available.

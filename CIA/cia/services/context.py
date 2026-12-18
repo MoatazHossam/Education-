@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -22,6 +23,23 @@ from cia.core.constants import PhaseState
 from cia.core.timeutil import utcnow
 from cia.database.models import AnalysisRun, PhaseStatus, RunEvent
 from cia.database.session import session_factory
+
+
+def _safe_print(text: str) -> None:
+    """Print progress without ever raising on a stream whose encoding can't represent the text.
+
+    On Windows a redirected or console stream is often cp1252; printing a non-Latin project name or a
+    special character then raises UnicodeEncodeError. Progress output must never crash a run, so fall
+    back to a lossy re-encoding for the current stream.
+    """
+    try:
+        print(text, flush=True)
+    except UnicodeEncodeError:
+        enc = getattr(sys.stdout, "encoding", None) or "utf-8"
+        try:
+            print(text.encode(enc, "replace").decode(enc, "replace"), flush=True)
+        except Exception:  # noqa: BLE001 - never let logging break a run
+            pass
 
 
 class PipelineContext:
@@ -102,7 +120,7 @@ class PipelineContext:
         log_level = {"error": logging.ERROR, "warning": logging.WARNING}.get(level, logging.INFO)
         self.log.log(log_level, "[%s/%s] %s%s", self.run_id, phase, message, f" ({path})" if path else "")
         if self.echo and level in ("warning", "error"):
-            print(f"  {level.upper()}: {message}{' (' + path + ')' if path else ''}")
+            _safe_print(f"  {level.upper()}: {message}{' (' + path + ')' if path else ''}")
 
     def events_bulk(self, session: Session, events: list[dict[str, Any]]) -> None:
         """Insert many events inside an existing transaction (used by high-volume phases)."""
@@ -183,9 +201,9 @@ class PipelineContext:
             done = pend.get("items_done")
             msg = pend.get("message", "")
             if done is not None and total:
-                print(f"  [{phase}] {done}/{total} ({100.0 * done / total:.1f}%) {msg}", flush=True)
+                _safe_print(f"  [{phase}] {done}/{total} ({100.0 * done / total:.1f}%) {msg}")
             elif msg:
-                print(f"  [{phase}] {msg}", flush=True)
+                _safe_print(f"  [{phase}] {msg}")
 
     def phase_state(self, phase: str) -> str | None:
         with self.session() as s:

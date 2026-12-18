@@ -26,13 +26,14 @@ VERSION_ARGS: dict[str, list[str]] = {
     "semgrep": ["--version"],
     "gitleaks": ["version"],
     "trivy": ["--version"],
+    "osv-scanner": ["--version"],
     "syft": ["version"],
     "pylint": ["--version"],
     "radon": [],  # python library, version via importlib.metadata
     "git": ["--version"],
     "xppc": [],
 }
-OPTIONAL_TOOLS = ["ruff", "eslint", "pylint", "radon", "semgrep", "gitleaks", "trivy", "syft"]
+OPTIONAL_TOOLS = ["ruff", "eslint", "pylint", "radon", "semgrep", "gitleaks", "trivy", "osv-scanner", "syft"]
 
 
 @dataclass
@@ -143,7 +144,7 @@ def run_tool(tool: str, cmd: list[str], out_dir: Path, timeout: int, cwd: Path |
 def detect_all(settings: CIASettings) -> list[dict[str, Any]]:
     rows = []
     for name in OPTIONAL_TOOLS:
-        enabled = settings.tools.enabled and getattr(settings.tools, name, True)
+        enabled = settings.tools.is_enabled(name)
         path = find_tool(name, settings) if name != "radon" else "python-library"
         ver = tool_version(name, path if name != "radon" else None)
         if name == "radon":

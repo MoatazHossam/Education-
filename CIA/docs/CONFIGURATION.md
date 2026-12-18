@@ -64,7 +64,9 @@ tools:
 | `long_function_lines` (80), `high_complexity` (15), `very_high_complexity` (30), `deep_nesting` (5), `long_file_lines` (1000), `max_function_params` (7) | | quality thresholds |
 
 ## `tools`
-`enabled`, per-tool switches (`ruff`, `eslint`, `radon`, `pylint` (off), `semgrep`, `gitleaks`, `trivy`, `syft`), `timeout_seconds`, `allow_network` (default `false`: tools are told not to download databases/rules), `paths` (explicit executable locations, e.g. `{gitleaks: "C:/tools/gitleaks.exe"}`).
+`enabled`, per-tool switches (`ruff`, `eslint`, `radon`, `pylint` (off), `semgrep`, `gitleaks`, `trivy`, `osv_scanner`, `syft`), `timeout_seconds`, `allow_network` (default `false`: tools are told not to download databases/rules), `paths` (explicit executable locations, e.g. `{gitleaks: "C:/tools/gitleaks.exe"}`).
+
+**Live dependency-vulnerability scanning (SCA).** `trivy` and `osv-scanner` check dependencies against a real, dated vulnerability database; when either runs, CIA's embedded curated advisory list becomes an offline fallback (duplicates removed). `osv-scanner` uses its cached OSV database and only downloads/refreshes it when `allow_network: true`, so run once with `allow_network: true` to fetch the database (it is then reused offline). The database date / cache timestamp is recorded in each run's report. If neither tool is installed, dependency vulnerability coverage falls back to the small curated list, which is **not** a vulnerability database.
 
 ## `ai` (optional, off by default)
 | Key | Default | Meaning |

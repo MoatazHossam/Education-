@@ -17,7 +17,7 @@ import copy
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import yaml
 from pydantic import BaseModel, Field, field_validator
@@ -190,13 +190,24 @@ class ExternalToolSettings(BaseModel):
     semgrep: bool = True
     gitleaks: bool = True
     trivy: bool = True
+    osv_scanner: bool = True
     syft: bool = True
     timeout_seconds: int = 1800
     # When False (default) CIA asks tools not to contact the network (e.g. trivy
-    # --skip-db-update, semgrep --metrics=off with local rules only).
+    # --skip-db-update, semgrep --metrics=off with local rules only; osv-scanner uses its cached
+    # database instead of refreshing it).
     allow_network: bool = False
     # Optional explicit executable paths, e.g. {"gitleaks": "C:/tools/gitleaks.exe"}.
     paths: dict[str, str] = Field(default_factory=dict)
+
+    # Tool executable names that are not valid Python attribute names map to their setting here.
+    _SETTING_ATTR: ClassVar[dict[str, str]] = {"osv-scanner": "osv_scanner"}
+
+    def is_enabled(self, tool: str) -> bool:
+        """Whether a tool is enabled, accepting executable names with hyphens (e.g. 'osv-scanner')."""
+        if not self.enabled:
+            return False
+        return bool(getattr(self, self._SETTING_ATTR.get(tool, tool), True))
 
 
 class AISettings(BaseModel):

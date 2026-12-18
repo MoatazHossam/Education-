@@ -130,7 +130,7 @@ def test_security_phase_files_advisories_risk(run):
             assert "not evidence of security" in r["statement"] and 0 <= r["security_risk_index"] <= 100
             assert r["risk_index_basis"] == "heuristic"
         tools = {t.tool: t.status for t in s.execute(select(ToolRun).where(ToolRun.run_id == run_id)).scalars()}
-        assert tools == {"gitleaks": "disabled", "semgrep": "disabled", "trivy": "disabled", "syft": "disabled"}
+        assert tools == {"gitleaks": "disabled", "semgrep": "disabled", "trivy": "disabled", "osv-scanner": "disabled", "syft": "disabled"}
 
 
 def test_phases_are_idempotent(run):
@@ -168,8 +168,36 @@ def test_missing_tools_are_recorded_not_errors(cia_home, make_zip, run_pipeline_
         ph = s.execute(select(PhaseStatus).where(PhaseStatus.run_id == run_id, PhaseStatus.phase == "security_scan")).scalar_one()
         assert ph.status == "completed" and ph.errors == 0
         msgs = [e.message for e in s.execute(select(RunEvent).where(RunEvent.run_id == run_id, RunEvent.code == "tool_missing")).scalars()]
-    assert tools == {"gitleaks": "missing", "semgrep": "missing", "trivy": "missing", "syft": "missing"}
-    assert len(msgs) == 4
+    assert tools == {"gitleaks": "missing", "semgrep": "missing", "trivy": "missing", "osv-scanner": "missing", "syft": "missing"}
+    assert len(msgs) == 5
+
+
+def test_osv_scanner_live_sca(cia_home, make_zip, run_pipeline_for):
+    """End-to-end live SCA via osv-scanner (skipped unless the tool is installed).
+
+    Verifies the new P1-1 dependency vulnerability scan against OSV's live database: a run produces
+    osv-scanner dependency findings carrying real advisory ids, and the tool is recorded ok.
+    """
+    import shutil
+
+    if not shutil.which("osv-scanner"):
+        pytest.skip("osv-scanner is not installed on PATH")
+    cia_home.tools.enabled = True
+    for t in ("gitleaks", "semgrep", "trivy", "syft"):
+        setattr(cia_home.tools, t, False)
+    cia_home.tools.osv_scanner = True
+    cia_home.tools.allow_network = True  # let osv-scanner fetch/refresh its offline OSV database
+    z = make_zip({"svc/requirements.txt": "requests==2.19.1\npyyaml==5.1\n"}, "osv.zip")
+    run_id = run_pipeline_for(z, phases=PHASES)
+    with session_scope(cia_home.database_path) as s:
+        tr = {t.tool: t.status for t in s.execute(select(ToolRun).where(ToolRun.run_id == run_id)).scalars()}
+        assert tr.get("osv-scanner") == "ok", tr
+        osv = list(s.execute(
+            select(SecurityFinding).where(SecurityFinding.run_id == run_id, SecurityFinding.scanner == "osv-scanner")
+        ).scalars())
+        assert osv, "osv-scanner produced no findings for known-vulnerable packages"
+        assert all(f.finding_class == "dependency" for f in osv)
+        assert any(any(tag in (f.rule_id or "") for tag in ("CVE-", "GHSA", "PYSEC")) for f in osv)
 
 
 def test_sbom_cyclonedx(run, tmp_path):

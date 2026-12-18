@@ -28,6 +28,15 @@
   spread across the whole report, with no single hotspot, so a larger speedup would need bypassing python-docx's API.
 
 ### Added
+- **Live-database dependency scanning (SCA) - security roadmap P1-1**: `osv-scanner` is now a supported external
+  scanner alongside Trivy, checking dependencies against the live **OSV.dev** vulnerability database. It runs in
+  offline-database mode (`--offline-vulnerabilities`, `--no-resolve`), refreshing the cached OSV database only when
+  `tools.allow_network` is true (`--download-offline-databases`); the per-ecosystem cache timestamp is recorded.
+  When a live-database scanner (osv-scanner or trivy) runs, CIA's small embedded curated advisory list drops to an
+  **offline fallback** and curated matches the live scanner already reported are removed (de-duplicated by package +
+  advisory id), so reports stop double-counting and state which live database was used. New setting
+  `tools.osv_scanner` (default on); findings carry the OSV/CVE/GHSA ids and the fixed version. Verified end to end
+  against the live OSV database. This is separate from CIA's static checks and never executes or uploads the code.
 - **Per-run architecture diagrams (draw.io)**: every analysis now also produces `CIA_Architecture_<RUN>.drawio` - an
   editable draw.io drawing with a **Portfolio** page (discovered projects + dashed cross-project similarity/reuse
   edges) and, for the largest projects: a per-project **architecture** page (components grouped by kind: entry points,

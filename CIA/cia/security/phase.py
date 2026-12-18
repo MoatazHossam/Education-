@@ -23,8 +23,8 @@ from sqlalchemy import delete, select, update
 
 from cia.core.constants import Confidence, Severity, Verification
 from cia.database.models import Dependency, FileRecord, Project, SecurityFinding, ToolRun
-from cia.security.advisories import CURATED_ON, DISCLAIMER, match_dependency
-from cia.security.external import EXTERNAL_SCANNERS, EXTERNAL_TOOLS, run_external_tools
+from cia.security.advisories import CURATED_ON, DISCLAIMER, match_dependency, normalize_name
+from cia.security.external import EXTERNAL_SCANNERS, EXTERNAL_TOOLS, LIVE_SCA_SCANNERS, run_external_tools
 from cia.services.context import PipelineContext
 
 FILE_SCANNER = "cia-files"
@@ -203,11 +203,68 @@ def _advisory_findings(ctx: PipelineContext) -> int:
                                 f"Remove the affected version of {d.name} and verify the integrity of systems that installed it."),
                 "scanner": ADVISORY_SCANNER, "cwe": None, "fingerprint": _fp(adv.id, d.project_id, d.name, m.version),
                 "metadata_json": json.dumps({"advisory": adv.id, "aliases": list(adv.aliases), "curated_on": CURATED_ON, "exact_version": exact,
-                                             "ecosystem": d.ecosystem}),
+                                             "ecosystem": d.ecosystem, "package": normalize_name(d.ecosystem, d.name)}),
             })
     with ctx.session() as s:
         ctx.bulk_insert(s, SecurityFinding, out)
     return len(out)
+
+
+def _vuln_ids(meta: dict[str, Any]) -> set[str]:
+    """All advisory identifiers (CVE/GHSA/PYSEC/...) a dependency finding carries, upper-cased."""
+    ids: set[str] = set()
+    v = meta.get("ids")
+    if isinstance(v, list):
+        ids |= {str(x).upper() for x in v}
+    v = meta.get("aliases")
+    if isinstance(v, list):
+        ids |= {str(x).upper() for x in v}
+    for k in ("vulnerability_id", "advisory"):
+        if meta.get(k):
+            ids.add(str(meta[k]).upper())
+    return ids
+
+
+def live_sca_scanners_ok(tool_status: dict[str, str]) -> list[str]:
+    return sorted(t for t in LIVE_SCA_SCANNERS if tool_status.get(t) == "ok")
+
+
+def curated_superseded_by_live(curated: list[tuple[int, str, set[str]]], live: dict[str, set[str]]) -> list[int]:
+    """Ids of curated-advisory findings a live scanner already reported (same package, overlapping ids)."""
+    return [fid for fid, pkg, ids in curated if pkg and ids & live.get(pkg, set())]
+
+
+def _dedup_sca(ctx: PipelineContext) -> int:
+    """When a live-database scanner ran, drop curated-advisory dependency findings it already covers.
+
+    The curated embedded list is a best-effort offline fallback; a live scanner (osv-scanner/trivy) with
+    a real vulnerability database supersedes it for any package+advisory it reports. Curated matches the
+    live scanner did NOT report are kept (they still add value).
+    """
+    with ctx.session() as s:
+        ok = {t for t, st in s.execute(
+            select(ToolRun.tool, ToolRun.status).where(ToolRun.run_id == ctx.run_id, ToolRun.status == "ok")
+        ).all()}
+        if not (set(LIVE_SCA_SCANNERS) & ok):
+            return 0
+        rows = s.execute(
+            select(SecurityFinding.id, SecurityFinding.scanner, SecurityFinding.metadata_json)
+            .where(SecurityFinding.run_id == ctx.run_id, SecurityFinding.finding_class == "dependency")
+        ).all()
+        live: dict[str, set[str]] = defaultdict(set)
+        curated: list[tuple[int, str, set[str]]] = []
+        for fid, scanner, meta_json in rows:
+            meta = json.loads(meta_json) if meta_json else {}
+            pkg = str(meta.get("package") or "").lower()
+            ids = _vuln_ids(meta)
+            if scanner in LIVE_SCA_SCANNERS and pkg:
+                live[pkg] |= ids
+            elif scanner == ADVISORY_SCANNER:
+                curated.append((fid, pkg, ids))
+        drop = curated_superseded_by_live(curated, live)
+        if drop:
+            s.execute(delete(SecurityFinding).where(SecurityFinding.id.in_(drop)))
+        return len(drop)
 
 
 def risk_summary(findings: list[tuple[str, str, str, str, str]]) -> dict[str, Any]:
@@ -250,8 +307,16 @@ def _project_risk(ctx: PipelineContext) -> None:
         if rest[4] == "CIA-SEC-SCAN-LIMITED":
             continue
         per[pid].append(tuple(rest))
+    live_sca = live_sca_scanners_ok(tools)
     coverage_note = {
         "external_tools": {t: tools.get(t, "not run") for t in EXTERNAL_TOOLS},
+        "dependency_vulnerability_scan": (
+            f"live vulnerability-database scan via {', '.join(live_sca)}; embedded curated list (curated {CURATED_ON}) "
+            "kept as an offline fallback for packages the scanner did not report"
+            if live_sca else
+            f"embedded curated list only (curated {CURATED_ON}); this is NOT a vulnerability database - no live SCA "
+            "scanner (osv-scanner/trivy) ran, so install one for real dependency vulnerability coverage"
+        ),
         "advisory_list": f"embedded list curated {CURATED_ON} (not a vulnerability database)",
     }
     with ctx.session() as s:
@@ -277,8 +342,11 @@ def run_security_scan(ctx: PipelineContext) -> None:
     ctx.progress(done=3, message="external tools", force=True)
     statuses = run_external_tools(ctx)
     ctx.cancel.check()
+    n_dedup = _dedup_sca(ctx)
     ctx.progress(done=4, message="risk summaries", force=True)
     _project_risk(ctx)
     ran = [t for t, st in statuses.items() if st == "ok"]
-    ctx.progress(done=5, message=f"{n_files} sensitive-file findings, {n_apk} APK(s) inspected, {n_adv} advisory matches; external tools run: {', '.join(ran) or 'none'}",
-                 force=True)
+    live = live_sca_scanners_ok(statuses)
+    dedup_note = f"; {n_dedup} curated advisory match(es) superseded by {', '.join(live)}" if n_dedup else ""
+    ctx.progress(done=5, message=f"{n_files} sensitive-file findings, {n_apk} APK(s) inspected, {n_adv} advisory matches{dedup_note}; "
+                 f"external tools run: {', '.join(ran) or 'none'}", force=True)

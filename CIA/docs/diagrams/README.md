@@ -1,14 +1,14 @@
 # CIA documentation diagrams
 
-Visio documentation of CIA's data model and flows, generated from the real code
+draw.io documentation of CIA's data model and flows, generated from the real code
 (`cia/database/models*.py`, `cia/core/constants.py`, `cia/reporting/`).
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `CIA_Documentation.vsdx` | Microsoft Visio drawing, **5 pages** (editable) |
-| `CIA_Documentation_preview.pdf` | the same 5 pages as a PDF (quick preview, no Visio needed) |
+| `CIA_Documentation.drawio` | draw.io / mxGraph drawing, **5 pages** (editable) |
+| `CIA_Documentation_preview.pdf` | the same 5 pages as a PDF (quick preview, nothing to install) |
 | `*.svg` | one preview per page (opens in any browser) |
 
 ## Pages
@@ -25,11 +25,15 @@ Visio documentation of CIA's data model and flows, generated from the real code
 5. **Report generation flow** — how `generate_reports()` builds one context from the database and
    renders each output (PDF / DOCX / XLSX / HTML / JSON / SBOM / D365 / AI guide).
 
-## Opening the .vsdx
+## Opening `CIA_Documentation.drawio`
 
-Open `CIA_Documentation.vsdx` in Microsoft Visio (2013 or later). It was generated programmatically
-and validated as a well-formed Visio package, but it was not opened in Visio during generation, so a
-shape may need a small nudge; the `.pdf`/`.svg` previews always render the intended layout.
+Open it for free in **[diagrams.net](https://app.diagrams.net/)** (web), the **draw.io Desktop** app, or
+the **Draw.io Integration** extension for VS Code — no account or install needed for the web version.
+
+**To get a Microsoft Visio file:** open the `.drawio` in diagrams.net and choose
+**File → Export as → VSDX**. That produces a `.vsdx` Visio opens cleanly, because the conversion is done
+by draw.io's own exporter (Visio refuses hand-built `.vsdx` packages, which is why the diagrams are
+shipped as `.drawio`). The `.pdf` / `.svg` previews render the intended layout with nothing to install.
 
 ## Regenerating
 
@@ -39,5 +43,6 @@ The diagrams are generated from the code so they can be kept in sync:
 python scripts/make_diagrams.py --out docs/diagrams
 ```
 
-Edit the content (tables, phases, flows) in `scripts/make_diagrams.py` and re-run. The `.svg` files are
-written directly; to refresh the `.pdf`, convert the SVGs (e.g. with LibreOffice) and merge them.
+Edit the content (tables, phases, flows) in `scripts/make_diagrams.py` and re-run. The `.drawio` and
+`.svg` files are written directly; to refresh the `.pdf`, convert the SVGs (e.g. with LibreOffice) and
+merge them.

@@ -40,7 +40,7 @@ dragging a backup folder onto `restore_cia.bat`.
 | Findings and inventory workbook (13 sheets) | `CIA_Findings_Inventory_<RUN>.xlsx` |
 | Interactive offline dashboard | `CIA_Dashboard_<RUN>.html` |
 | Machine-readable export | `CIA_Export_<RUN>.json` |
-| Architecture diagrams (Visio): portfolio map + per-project component maps | `CIA_Architecture_<RUN>.vsdx` |
+| Architecture diagrams (draw.io): portfolio map + per-project component maps (open in diagrams.net; export to Visio with File → Export as → VSDX) | `CIA_Architecture_<RUN>.drawio` |
 | Software bills of materials (CycloneDX) | `sbom\*.cdx.json` |
 | Dynamics 365 F&O assessment (12 deliverables) | `CIA_D365_Assessment_<RUN>.docx`, `CIA_D365_Inventory_<RUN>.xlsx`, `CIA_D365_<RUN>.json` |
 | Android packages (APK): manifest, permissions, exported components, native libraries, signature, secrets | "Android packages" section of the reports above, findings with scanner `cia-apk` |
@@ -60,7 +60,7 @@ Samples generated from the synthetic sample archive are in [`samples/`](samples/
 | [D365_FO](docs/D365_FO.md) | Dynamics 365 Finance & Operations module |
 | [SECURITY](docs/SECURITY.md) | threat model and defences |
 | [SECURITY_ROADMAP](docs/SECURITY_ROADMAP.md) | prioritised plan to strengthen security coverage (and what it can never claim) |
-| [diagrams](docs/diagrams/) | Visio (.vsdx) + PDF/SVG: database ERD, pipeline, data-flow and report-generation diagrams |
+| [diagrams](docs/diagrams/) | draw.io (.drawio, exports to Visio .vsdx) + PDF/SVG: database ERD, pipeline, data-flow and report-generation diagrams |
 | [TESTING](docs/TESTING.md) | test suite and results |
 | [LIMITATIONS](docs/LIMITATIONS.md) | what CIA does not do / cannot claim |
 | [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) | common problems |

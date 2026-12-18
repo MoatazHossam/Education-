@@ -28,6 +28,14 @@
   spread across the whole report, with no single hotspot, so a larger speedup would need bypassing python-docx's API.
 
 ### Added
+- **Expanded Semgrep rule packs - security roadmap P1-2**: `config/semgrep/cia-rules.yml` grew from 10 to 27
+  curated rules across Python, JavaScript/TypeScript, Java, C#, PHP and Go - weak cryptography (CWE-327), disabled
+  TLS verification (CWE-295), command/code injection (CWE-78/CWE-95), unsafe deserialization (CWE-502),
+  reflected-markup/XSS (CWE-79), disabled JWT signature verification (CWE-347), debug-mode exposure (CWE-489) and
+  insecure temp files (CWE-377). Each rule carries a named CWE, severity, confidence and remediation and uses
+  `pattern-not` guards to limit false positives; the rules run locally only (`--metrics=off`, no registry/network).
+  A structural test guards the metadata and, where semgrep is installed, a scan test proves the rules parse and
+  fire without flagging safe code. This completes the P1 tier of the security roadmap.
 - **Verified secret detection (offline) - security roadmap P1-3**: hard-coded-secret findings are now split into
   "confirmed format" vs "heuristic" by checking a candidate's shape **entirely offline** (`verify_secret_shape`):
   the GitHub classic-token CRC32 checksum, JWT structure (header/payload decode to JSON with an `alg`) and the

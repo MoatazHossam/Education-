@@ -82,3 +82,176 @@ rules:
       - pattern: eval($_POST[...])
       - pattern: eval($_REQUEST[...])
     metadata: {category: code_injection, cwe: "CWE-95", confidence: high, cia_severity: critical, remediation: "Never evaluate request input."}
+
+  # ---- Python (expanded) --------------------------------------------------------------------------
+  - id: cia-python-os-system-nonliteral
+    languages: [python]
+    severity: WARNING
+    message: os.system with a non-literal command (command-injection candidate)
+    patterns:
+      - pattern: os.system($X)
+      - pattern-not: os.system("...")
+    metadata: {category: command_injection, cwe: "CWE-78", confidence: medium, cia_severity: high,
+               remediation: "Avoid os.system; use subprocess with an argument list and validation."}
+  - id: cia-python-weak-hash
+    languages: [python]
+    severity: WARNING
+    message: Weak hash algorithm (MD5/SHA1) used - unsuitable for security
+    patterns:
+      - pattern-either:
+          - pattern: hashlib.md5(...)
+          - pattern: hashlib.sha1(...)
+      - pattern-not: hashlib.md5(..., usedforsecurity=False, ...)
+      - pattern-not: hashlib.sha1(..., usedforsecurity=False, ...)
+    metadata: {category: weak_crypto, cwe: "CWE-327", confidence: low, cia_severity: low,
+               remediation: "Use SHA-256+; set usedforsecurity=False for non-security checksums."}
+  - id: cia-python-flask-debug
+    languages: [python]
+    severity: WARNING
+    message: Flask run with debug=True (the debugger allows code execution if reachable)
+    pattern: $APP.run(..., debug=True, ...)
+    metadata: {category: misconfiguration, cwe: "CWE-489", confidence: medium, cia_severity: medium,
+               remediation: "Never run with debug=True in production."}
+  - id: cia-python-ssl-unverified
+    languages: [python]
+    severity: ERROR
+    message: TLS certificate verification disabled
+    pattern-either:
+      - pattern: ssl._create_unverified_context(...)
+      - pattern: ssl.CERT_NONE
+    metadata: {category: insecure_transport, cwe: "CWE-295", confidence: medium, cia_severity: high,
+               remediation: "Use ssl.create_default_context() and CERT_REQUIRED."}
+  - id: cia-python-jwt-verify-disabled
+    languages: [python]
+    severity: ERROR
+    message: JWT signature verification disabled
+    pattern-either:
+      - pattern: jwt.decode(..., verify=False, ...)
+      - pattern: 'jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+    metadata: {category: improper_authentication, cwe: "CWE-347", confidence: high, cia_severity: high,
+               remediation: "Verify the signature and pin the expected algorithm."}
+  - id: cia-python-tempfile-mktemp
+    languages: [python]
+    severity: WARNING
+    message: tempfile.mktemp is race-prone (insecure temporary file)
+    pattern: tempfile.mktemp(...)
+    metadata: {category: insecure_temp_file, cwe: "CWE-377", confidence: medium, cia_severity: low,
+               remediation: "Use tempfile.mkstemp() or NamedTemporaryFile()."}
+  - id: cia-python-django-mark-safe
+    languages: [python]
+    severity: WARNING
+    message: mark_safe on a non-literal value (cross-site scripting candidate)
+    patterns:
+      - pattern: mark_safe($X)
+      - pattern-not: mark_safe("...")
+    metadata: {category: xss, cwe: "CWE-79", confidence: low, cia_severity: medium,
+               remediation: "Escape output; do not mark dynamic data safe."}
+
+  # ---- JavaScript / TypeScript (expanded) ---------------------------------------------------------
+  - id: cia-js-new-function
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: new Function(...) built from a non-literal body (code injection)
+    patterns:
+      - pattern: new Function($X)
+      - pattern-not: new Function("...")
+    metadata: {category: code_injection, cwe: "CWE-95", confidence: low, cia_severity: medium,
+               remediation: "Avoid dynamic code generation from runtime data."}
+  - id: cia-js-react-dangerous-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: dangerouslySetInnerHTML with a non-literal value (cross-site scripting candidate)
+    patterns:
+      - pattern: '<$EL ... dangerouslySetInnerHTML={{__html: $X}} ... />'
+      - pattern-not: '<$EL ... dangerouslySetInnerHTML={{__html: "..."}} ... />'
+    metadata: {category: xss, cwe: "CWE-79", confidence: low, cia_severity: medium,
+               remediation: "Sanitise HTML (e.g. DOMPurify) before rendering it."}
+  - id: cia-js-tls-reject-unauthorized
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: NODE_TLS_REJECT_UNAUTHORIZED set to "0" (disables TLS verification process-wide)
+    pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+    metadata: {category: insecure_transport, cwe: "CWE-295", confidence: high, cia_severity: high,
+               remediation: "Do not disable TLS verification; fix the certificate chain."}
+  - id: cia-js-weak-hash
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Weak hash algorithm (MD5/SHA1)
+    pattern-either:
+      - pattern: crypto.createHash("md5")
+      - pattern: crypto.createHash("sha1")
+    metadata: {category: weak_crypto, cwe: "CWE-327", confidence: low, cia_severity: low,
+               remediation: "Use SHA-256 or stronger."}
+
+  # ---- Java (expanded) ----------------------------------------------------------------------------
+  - id: cia-java-weak-hash
+    languages: [java]
+    severity: WARNING
+    message: Weak hash algorithm (MD5/SHA-1)
+    pattern-either:
+      - pattern: MessageDigest.getInstance("MD5")
+      - pattern: MessageDigest.getInstance("SHA-1")
+    metadata: {category: weak_crypto, cwe: "CWE-327", confidence: low, cia_severity: low,
+               remediation: "Use SHA-256 or stronger."}
+  - id: cia-java-cipher-weak
+    languages: [java]
+    severity: WARNING
+    message: Weak cipher configuration (DES or ECB mode)
+    pattern-either:
+      - pattern: Cipher.getInstance("DES")
+      - pattern: Cipher.getInstance("DES/ECB/PKCS5Padding")
+      - pattern: Cipher.getInstance("AES/ECB/PKCS5Padding")
+      - pattern: Cipher.getInstance("AES/ECB/NoPadding")
+    metadata: {category: weak_crypto, cwe: "CWE-327", confidence: medium, cia_severity: medium,
+               remediation: "Use AES in an authenticated mode (e.g. GCM); never ECB or DES."}
+
+  # ---- C# (expanded) ------------------------------------------------------------------------------
+  - id: cia-csharp-weak-hash
+    languages: [csharp]
+    severity: WARNING
+    message: Weak hash algorithm (MD5/SHA1)
+    pattern-either:
+      - pattern: MD5.Create()
+      - pattern: SHA1.Create()
+      - pattern: new MD5CryptoServiceProvider()
+      - pattern: new SHA1CryptoServiceProvider()
+    metadata: {category: weak_crypto, cwe: "CWE-327", confidence: low, cia_severity: low,
+               remediation: "Use SHA256 or stronger."}
+
+  # ---- PHP (expanded) -----------------------------------------------------------------------------
+  - id: cia-php-command-request
+    languages: [php]
+    severity: ERROR
+    message: Shell command executed from request data
+    pattern-either:
+      - pattern: system($_GET[...])
+      - pattern: system($_POST[...])
+      - pattern: system($_REQUEST[...])
+      - pattern: exec($_GET[...])
+      - pattern: exec($_POST[...])
+      - pattern: exec($_REQUEST[...])
+      - pattern: shell_exec($_GET[...])
+      - pattern: shell_exec($_POST[...])
+      - pattern: passthru($_REQUEST[...])
+    metadata: {category: command_injection, cwe: "CWE-78", confidence: high, cia_severity: critical,
+               remediation: "Never pass request data to a shell; use escapeshellarg and allow-lists."}
+
+  # ---- Go -----------------------------------------------------------------------------------------
+  - id: cia-go-insecure-tls
+    languages: [go]
+    severity: ERROR
+    message: TLS certificate verification disabled (InsecureSkipVerify true)
+    pattern: 'InsecureSkipVerify: true'
+    metadata: {category: insecure_transport, cwe: "CWE-295", confidence: high, cia_severity: high,
+               remediation: "Do not set InsecureSkipVerify: true in production."}
+  - id: cia-go-weak-hash
+    languages: [go]
+    severity: WARNING
+    message: Weak hash algorithm (MD5/SHA1)
+    pattern-either:
+      - pattern: md5.New()
+      - pattern: sha1.New()
+      - pattern: md5.Sum(...)
+      - pattern: sha1.Sum(...)
+    metadata: {category: weak_crypto, cwe: "CWE-327", confidence: low, cia_severity: low,
+               remediation: "Use crypto/sha256 or stronger."}

@@ -23,7 +23,7 @@ from cia.reporting.context import ReportContext, build_context
 log = logging.getLogger("cia.reporting")
 
 MAIN_FORMATS = ["pdf", "docx", "xlsx", "html", "json", "sbom"]
-ALL_FORMATS = MAIN_FORMATS + ["d365", "ai_guide"]
+ALL_FORMATS = MAIN_FORMATS + ["visio", "d365", "ai_guide"]
 
 
 def report_dir(settings: CIASettings, run_id: str) -> Path:
@@ -65,7 +65,7 @@ def generate_reports(
     explicit = formats is not None
     fmts = [f.strip().lower() for f in (formats if explicit else list(settings.reports.formats))]
     if not explicit:
-        fmts += [f for f in ("d365", "ai_guide") if f not in fmts]
+        fmts += [f for f in ("visio", "d365", "ai_guide") if f not in fmts]
     unknown = [f for f in fmts if f not in ALL_FORMATS]
     fmts = [f for f in fmts if f in ALL_FORMATS]
     out_dir = report_dir(settings, run_id)
@@ -128,6 +128,10 @@ def generate_reports(
             from cia.reporting.json_export import write_json_export
 
             attempt("json", lambda: write_json_export(ctx, session, out_dir / f"CIA_Export_{rid}.json"))
+        if "visio" in fmts:
+            from cia.reporting.visio import build_architecture_vsdx
+
+            attempt("visio", lambda: build_architecture_vsdx(session, ctx, out_dir / f"CIA_Architecture_{rid}.vsdx"))
         if "sbom" in fmts:
             def _sbom() -> list[Path]:
                 try:

@@ -423,3 +423,26 @@ def test_xlsx_duplicate_groups_and_component_paths(cia_home, tmp_path):
     assert {a_rel, b_rel} <= dup_paths  # both members of the identical-content group are listed
     comps = list(wb["Architecture Components"].iter_rows(min_row=2, values_only=True))
     assert any(r[2] == "GET /api/items" and r[4] for r in comps)  # component's File path column is resolved
+
+
+def test_visio_architecture_output(cia_home, tmp_path):
+    """Per-run architecture .vsdx is produced, is a valid Visio package, and has a Portfolio page."""
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    from cia.reporting.generate import generate_reports
+
+    run_id = build_populated_run(cia_home, tmp_path)
+    outs = generate_reports(cia_home, run_id, formats=["visio"])
+    vpaths = [p for k, p in outs if k == "visio"]
+    assert vpaths, "no visio output produced"
+    vp = vpaths[0]
+    assert vp.suffix == ".vsdx" and vp.exists()
+    z = zipfile.ZipFile(str(vp))
+    assert z.testzip() is None
+    for n in z.namelist():
+        if n.endswith((".xml", ".rels")):
+            ET.fromstring(z.read(n))  # well-formed
+    pages = [n for n in z.namelist() if n.startswith("visio/pages/page") and n.endswith(".xml") and n[-5].isdigit()]
+    assert pages, "no page parts"
+    assert "Portfolio" in z.read("visio/pages/pages.xml").decode("utf-8")

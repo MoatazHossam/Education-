@@ -123,6 +123,12 @@ def scan_text_with_notes(text: str, lines: list[str] | None, task: FileTask, set
                 rule = m.rule
                 kind = rule.kind
                 desc = rule.description or rule.title + "."
+                sv = m.extra.get("shape_verification")
+                if sv == "confirmed":
+                    desc += f" Format verified offline: {m.extra.get('shape_reason', '')}."
+                elif sv == "failed":
+                    desc += (f" The value matches the {kind} pattern but failed an offline structural check "
+                             f"({m.extra.get('shape_reason', '')}), so it may be a false positive.")
                 meta: dict[str, Any] = {"value_length": len(m.value), "masked_value": mask_value(m.value, kind)}
                 meta.update({k: v for k, v in m.extra.items() if k != "value"})
                 add(
@@ -132,7 +138,7 @@ def scan_text_with_notes(text: str, lines: list[str] | None, task: FileTask, set
                         finding_class="secret",
                         severity=m.severity,
                         confidence=m.confidence,
-                        verification=rule.verification,
+                        verification=m.verification or rule.verification,
                         title=rule.title,
                         line=lineno,
                         description=desc,

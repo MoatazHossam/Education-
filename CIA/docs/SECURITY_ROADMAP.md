@@ -43,7 +43,7 @@ Effort: **S** ≈ days · **M** ≈ 1–2 weeks · **L** ≈ a month+. Each item
 |---|---|---|---|---|
 | P1-1 | Real SCA with a live vulnerability DB (Trivy/Grype/OSV) — **done** (Trivy + OSV-Scanner) | High | M | Low |
 | P1-2 | Expanded, curated Semgrep rule packs per language | High | M | Low |
-| P1-3 | Verified secret detection (validate, not just match) | High | M | Med |
+| P1-3 | Verified secret detection (validate, not just match) — **done** (offline shape/checksum) | High | M | Med |
 | P2-1 | Intraprocedural data-flow / taint for injection sinks | High | L | Med |
 | P2-2 | IaC / container misconfiguration scanning (Trivy/Checkov) | Med | S–M | Low |
 | P2-3 | Severity/confidence calibration + de-duplication across tools | Med | M | Low |
@@ -64,9 +64,17 @@ and SCA-reachability filtering (P3-1).
 **P1-2 Expanded Semgrep rule packs.** Grow `config/semgrep/cia-rules.yml` (and optionally curated community
 packs, run locally) per language. *Unlocks:* broader, named CWE coverage with precise `path:line` evidence.
 
-**P1-3 Verified secret detection.** Beyond pattern/entropy, optionally *verify* a candidate secret's shape
-(e.g. a well-formed token) — never by calling the provider — to split "confirmed format" from "heuristic."
-*Unlocks:* lower false positives and a clear confidence split. *Risk:* must never transmit a secret anywhere.
+**P1-3 Verified secret detection. — Done (offline).** Beyond pattern/entropy, CIA now *verifies* a candidate
+secret's shape **entirely offline — never by calling the provider** (`verify_secret_shape` in
+`cia/security/secrets.py`): the GitHub classic-token CRC32 checksum, JWT structure (header/payload decode to JSON
+with an `alg`) and the SendGrid key structure. A positive result upgrades the finding to `confirmed` verification
+with high confidence; a *deterministic structural* failure (e.g. a value that matches the JWT pattern but does not
+decode) downgrades it to `heuristic`/low and says so, cutting false positives. A **checksum** check only ever
+*raises* confidence (a chance collision is negligible) and never downgrades on mismatch, because the issuer's exact
+algorithm may differ. *Unlocked:* a clear "confirmed format" vs "heuristic" split. The raw secret value is never
+logged, stored or transmitted (masked everywhere). *Next (future):* structure checks for more token types, still
+offline. *Verifying a secret is still live* (that it currently works) remains out of scope — it would require
+contacting the provider, which CIA does not do.
 
 ### P2 — deeper analysis
 

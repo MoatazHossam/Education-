@@ -11,8 +11,12 @@ Design:
 
 from __future__ import annotations
 
+import base64
+import binascii
+import json
 import math
 import re
+import zlib
 from collections import Counter
 from dataclasses import dataclass, field
 
@@ -48,6 +52,7 @@ class SecretMatch:
     severity: str
     confidence: str
     extra: dict = field(default_factory=dict)
+    verification: str | None = None  # overrides rule.verification when shape verification applies
 
 
 def shannon_entropy(value: str) -> float:
@@ -56,6 +61,80 @@ def shannon_entropy(value: str) -> float:
     counts = Counter(value)
     n = len(value)
     return -sum((c / n) * math.log2(c / n) for c in counts.values())
+
+
+# --------------------------------------------------------------------------- shape verification
+# Offline structural / checksum checks that split a "confirmed format" match from a mere pattern match.
+# RULES: the raw value is never transmitted; checks are purely local. A checksum check may only RAISE
+# confidence (a chance collision is negligible) - it never downgrades on mismatch, because the exact
+# issuer algorithm may differ. A deterministic *structural* check (e.g. a JWT must decode) may downgrade.
+
+_B62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+
+def _b62_encode(num: int) -> str:
+    if num == 0:
+        return "0"
+    out: list[str] = []
+    while num:
+        num, rem = divmod(num, 62)
+        out.append(_B62[rem])
+    return "".join(reversed(out))
+
+
+def _verify_github_token(value: str) -> tuple[str, str]:
+    """GitHub classic prefixed token: CRC32 of the random body, Base62-encoded, is the last 6 chars."""
+    prefix, _, payload = value.partition("_")
+    if prefix not in ("ghp", "gho", "ghu", "ghs", "ghr"):
+        return ("unverified", "fine-grained/other GitHub token - structure only, no public checksum")
+    if len(payload) < 7 or not re.fullmatch(r"[0-9A-Za-z]+", payload):
+        return ("unverified", "")
+    body, checksum = payload[:-6], payload[-6:]
+    expected = _b62_encode(zlib.crc32(body.encode("ascii")) & 0xFFFFFFFF).rjust(6, "0")
+    if expected == checksum:
+        return ("confirmed", "GitHub token CRC32 checksum is valid")
+    return ("unverified", "checksum did not match (issuer algorithm may differ); left unconfirmed")
+
+
+def _verify_jwt(value: str) -> tuple[str, str]:
+    """A JWT must be three base64url segments whose header and payload decode to JSON (header has 'alg')."""
+    parts = value.split(".")
+    if len(parts) != 3:
+        return ("invalid", "not three dot-separated segments")
+    try:
+        header = json.loads(base64.urlsafe_b64decode(parts[0] + "=" * (-len(parts[0]) % 4)))
+        payload = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+    except (ValueError, binascii.Error):
+        return ("invalid", "header/payload are not base64url-encoded JSON")
+    if not isinstance(header, dict) or not isinstance(payload, dict) or "alg" not in header:
+        return ("invalid", "decoded header is not a JWT header (no 'alg')")
+    return ("confirmed", "valid JWT structure (header and payload decode to JSON; 'alg' present)")
+
+
+def _verify_sendgrid(value: str) -> tuple[str, str]:
+    if re.fullmatch(r"SG\.[A-Za-z0-9_\-]{22}\.[A-Za-z0-9_\-]{43}", value):
+        return ("confirmed", "SendGrid key structure SG.<id>.<secret> is valid")
+    return ("invalid", "does not match the SG.<22>.<43> base64url structure")
+
+
+# kind -> verifier. 'confirmed' raises confidence; 'invalid' (deterministic structural failure) lowers it;
+# 'unverified' leaves the rule's own classification unchanged.
+SECRET_VERIFIERS = {
+    "github_token": _verify_github_token,
+    "jwt": _verify_jwt,
+    "sendgrid_key": _verify_sendgrid,
+}
+
+
+def verify_secret_shape(kind: str, value: str) -> tuple[str, str]:
+    """Return (status, reason) with status in {'confirmed','invalid','unverified'}. Never transmits value."""
+    fn = SECRET_VERIFIERS.get(kind)
+    if not fn:
+        return ("unverified", "")
+    try:
+        return fn(value)
+    except Exception:  # noqa: BLE001 - verification must never break scanning
+        return ("unverified", "")
 
 
 _R = re.compile
@@ -428,7 +507,18 @@ def find_secrets(line: str, lower: str, language: str | None) -> list[SecretMatc
             sev, conf = rule.severity, rule.confidence
             if rule.rule_id in ("CIA-SEC-SECRET-CONNECTION-STRING", "CIA-SEC-SECRET-URL-CREDENTIALS") and value.lower() in WEAK_DEFAULTS:
                 conf = Confidence.MEDIUM
-            out.append(SecretMatch(rule, value, s, e, sev, conf))
+            verification: str | None = None
+            extra: dict = {}
+            status, reason = verify_secret_shape(rule.kind, value)
+            if status == "confirmed":
+                verification, conf = Verification.CONFIRMED, Confidence.HIGH
+                extra = {"shape_verification": "confirmed", "shape_reason": reason}
+            elif status == "invalid":
+                verification, conf = Verification.HEURISTIC, Confidence.LOW
+                extra = {"shape_verification": "failed", "shape_reason": reason}
+            elif reason:
+                extra = {"shape_verification": "unverified", "shape_reason": reason}
+            out.append(SecretMatch(rule, value, s, e, sev, conf, extra, verification))
             claimed.append((s, e))
     # Generic assignments: locate credential keywords first (fast), then match the assignment tail.
     candidates: list[tuple[str, int, int, str]] = []  # (key, val_start, val_end, style)

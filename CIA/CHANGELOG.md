@@ -28,6 +28,14 @@
   spread across the whole report, with no single hotspot, so a larger speedup would need bypassing python-docx's API.
 
 ### Added
+- **Verified secret detection (offline) - security roadmap P1-3**: hard-coded-secret findings are now split into
+  "confirmed format" vs "heuristic" by checking a candidate's shape **entirely offline** (`verify_secret_shape`):
+  the GitHub classic-token CRC32 checksum, JWT structure (header/payload decode to JSON with an `alg`) and the
+  SendGrid key structure. A positive check upgrades the finding to `confirmed` verification at high confidence; a
+  deterministic structural failure (e.g. a value that matches the JWT pattern but does not decode) downgrades it to
+  `heuristic`/low and the description says why, cutting false positives. A checksum check only ever raises
+  confidence and never downgrades on mismatch (the issuer's algorithm may differ). CIA never contacts the provider
+  to validate a secret, and the raw value is never logged, stored or transmitted (masked everywhere).
 - **Live-database dependency scanning (SCA) - security roadmap P1-1**: `osv-scanner` is now a supported external
   scanner alongside Trivy, checking dependencies against the live **OSV.dev** vulnerability database. It runs in
   offline-database mode (`--offline-vulnerabilities`, `--no-resolve`), refreshing the cached OSV database only when

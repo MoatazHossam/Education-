@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from cia.security.external import map_severity, parse_gitleaks, parse_semgrep, parse_trivy, parse_trivy_version
+from cia.security.external import map_severity, parse_gitleaks, parse_osv, parse_semgrep, parse_trivy, parse_trivy_version
 
 ROOT = Path("/work/run/extracted")
 FAKE = "Zq8" + "Lm2" + "Xv9" + "Rt4" + "Pk7"
@@ -57,6 +57,50 @@ def test_trivy_version_db_metadata():
     assert info["version"] == "0.58.0"
     assert info["vulnerability_db"]["UpdatedAt"].startswith("2026-11-30")
     assert parse_trivy_version("not json") == {}
+
+
+def test_osv_parser_live_sca():
+    data = {"results": [{
+        "source": {"path": str(ROOT / "svc/requirements.txt"), "type": "lockfile"},
+        "packages": [{
+            "package": {"name": "requests", "version": "2.19.1", "ecosystem": "PyPI", "purl": "pkg:pypi/requests@2.19.1"},
+            "groups": [{"ids": ["PYSEC-2018-28", "GHSA-x84v-xcm2-53pg"],
+                        "aliases": ["CVE-2018-18074", "GHSA-x84v-xcm2-53pg", "PYSEC-2018-28"], "max_severity": "7.5"}],
+            "vulnerabilities": [{"id": "PYSEC-2018-28", "summary": "Requests before 2.20.0 sends auth to redirect host",
+                                 "details": "Long details here.",
+                                 "affected": [{"ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "2.20.0"}]}]}]}],
+        }],
+    }]}
+    out = parse_osv(data, ROOT)
+    assert len(out) == 1
+    f = out[0]
+    assert f["path"] == "svc/requirements.txt" and f["scanner"] == "osv-scanner"
+    assert f["finding_class"] == "dependency" and f["category"] == "vulnerable_dependency"
+    assert f["severity"] == "high"  # CVSS 7.5 -> high
+    assert f["rule_id"] == "OSV-CVE-2018-18074"  # a CVE alias is preferred as the display id
+    assert "2.20.0" in f["remediation"]
+    assert f["metadata"]["package"] == "requests" and f["metadata"]["fixed"] == "2.20.0"
+    assert {"CVE-2018-18074", "PYSEC-2018-28", "GHSA-x84v-xcm2-53pg"} <= set(f["metadata"]["ids"])
+
+
+def test_curated_fallback_dedup_logic():
+    from cia.security.phase import curated_superseded_by_live
+
+    live = {"requests": {"CVE-2023-32681", "GHSA-J8R2-6X86-Q33Q"}, "lodash": {"CVE-2021-23337"}}
+    curated = [
+        (1, "requests", {"CVE-2023-32681"}),   # same package + id as a live finding -> superseded
+        (2, "lodash", {"CVE-2021-23337"}),      # superseded
+        (3, "pyyaml", {"CVE-2020-14343"}),      # no live finding for pyyaml -> kept
+        (4, "requests", {"CVE-2099-00000"}),    # same package, different id -> kept
+    ]
+    assert sorted(curated_superseded_by_live(curated, live)) == [1, 2]
+
+
+def test_vuln_ids_union():
+    from cia.security.phase import _vuln_ids
+
+    assert _vuln_ids({"ids": ["cve-2021-1"], "aliases": ["GHSA-x"], "vulnerability_id": "CVE-2021-2", "advisory": "CVE-2021-3"}) == {
+        "CVE-2021-1", "GHSA-X", "CVE-2021-2", "CVE-2021-3"}
 
 
 def test_map_severity():

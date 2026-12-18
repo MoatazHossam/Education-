@@ -28,9 +28,12 @@ mean the code is secure"** and **"for a formal audit, combine with DAST, SCA and
 - Curated advisory list (`cia/security/advisories.py`): a small, dated reference — **not** a vulnerability
   database.
 - APK static checks (`cia/android/`): manifest, permissions, exported components, signature, cleartext.
-- Optional external tools (`cia/security/external.py`): Gitleaks, Semgrep (local rules), Trivy, Syft — run live
-  when installed; verified end to end 2026-12-17 for Gitleaks/Semgrep/Syft.
-- Secret detection is pattern/entropy based. No data-flow/taint. No online registry/CVE lookups by default.
+- Optional external tools (`cia/security/external.py`): Gitleaks, Semgrep (local rules), Trivy, **OSV-Scanner**,
+  Syft — run live when installed; verified end to end 2026-12-17 for Gitleaks/Semgrep/Syft and 2026-12-18 for
+  OSV-Scanner against its live OSV database.
+- **Live-database SCA is in place (P1-1 done):** when Trivy or OSV-Scanner runs, dependencies are checked against a
+  real, dated vulnerability database and the curated list below drops to an offline fallback (duplicates removed).
+- Secret detection is pattern/entropy based. No data-flow/taint.
 
 ## Prioritized roadmap
 
@@ -38,7 +41,7 @@ Effort: **S** ≈ days · **M** ≈ 1–2 weeks · **L** ≈ a month+. Each item
 
 | # | Item | Impact | Effort | Risk |
 |---|---|---|---|---|
-| P1-1 | Real SCA with a live vulnerability DB (Trivy/Grype/OSV) | High | M | Low |
+| P1-1 | Real SCA with a live vulnerability DB (Trivy/Grype/OSV) — **done** (Trivy + OSV-Scanner) | High | M | Low |
 | P1-2 | Expanded, curated Semgrep rule packs per language | High | M | Low |
 | P1-3 | Verified secret detection (validate, not just match) | High | M | Med |
 | P2-1 | Intraprocedural data-flow / taint for injection sinks | High | L | Med |
@@ -49,10 +52,14 @@ Effort: **S** ≈ days · **M** ≈ 1–2 weeks · **L** ≈ a month+. Each item
 
 ### P1 — highest value, low risk
 
-**P1-1 Real SCA with a live vulnerability database.** Replace the small curated advisory list as the *primary*
-dependency check with Trivy (or Grype/OSV-Scanner) against an updated DB, keeping the curated list as an
-offline fallback. Record the DB date in every report (already done for Trivy). *Unlocks:* "dependency
-vulnerabilities checked against a dated CVE/advisory database" instead of "a small curated reference."
+**P1-1 Real SCA with a live vulnerability database. — Done.** Trivy and **OSV-Scanner** both run as live-database
+SCA: they check dependencies against a real, dated advisory database. OSV-Scanner runs in offline-database mode
+(`--offline-vulnerabilities`), refreshing the cached OSV database from OSV.dev only when `tools.allow_network` is
+true (`--download-offline-databases`); the cache timestamp per ecosystem is recorded. When either scanner runs,
+the small curated advisory list becomes an offline fallback and curated matches a live scanner already reported
+are removed (de-duplicated by package + advisory id). *Unlocked:* "dependency vulnerabilities checked against a
+dated CVE/advisory database" instead of "a small curated reference." *Next (future):* Grype as a third engine,
+and SCA-reachability filtering (P3-1).
 
 **P1-2 Expanded Semgrep rule packs.** Grow `config/semgrep/cia-rules.yml` (and optionally curated community
 packs, run locally) per language. *Unlocks:* broader, named CWE coverage with precise `path:line` evidence.

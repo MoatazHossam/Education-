@@ -1,4 +1,4 @@
-"""Optional external security tools: gitleaks, semgrep, trivy, syft.
+"""Optional external security tools: gitleaks, semgrep, trivy, osv-scanner, syft.
 
 * Tools are only used when installed (PATH, CIA's venv or ``tools.paths``); nothing is downloaded.
 * One tool at a time, each with ``tools.timeout_seconds``.
@@ -6,6 +6,11 @@
   trivy runs with ``--skip-db-update --offline-scan`` unless ``tools.allow_network`` is true; the
   vulnerability database date is read from ``trivy version --format json`` and stored - CIA never claims
   database freshness without it.
+* SCA against a live vulnerability database: trivy and osv-scanner check dependencies against a real,
+  dated advisory database (OSV.dev for osv-scanner). osv-scanner runs in offline-database mode
+  (``--offline-vulnerabilities``), refreshing the local OSV database only when ``tools.allow_network`` is
+  true (``--download-offline-databases``); the cache timestamp per ecosystem is recorded. When such a
+  scanner runs, CIA's small embedded curated advisory list is kept only as an offline fallback.
 * Every invocation is recorded in ``tool_runs`` (ok / missing / disabled / failed / timeout).
 * Anything a tool prints that could be a secret is re-masked before storage.
 """
@@ -17,6 +22,7 @@ import json
 import os
 import shutil
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -28,8 +34,11 @@ from cia.database.models import FileRecord, SecurityFinding, ToolRun
 from cia.services.context import PipelineContext
 from cia.services.toolcheck import find_tool, run_tool, safe_env, tool_version
 
-EXTERNAL_SCANNERS = ("gitleaks", "semgrep", "trivy")
-EXTERNAL_TOOLS = ("gitleaks", "semgrep", "trivy", "syft")
+EXTERNAL_SCANNERS = ("gitleaks", "semgrep", "trivy", "osv-scanner")
+EXTERNAL_TOOLS = ("gitleaks", "semgrep", "trivy", "osv-scanner", "syft")
+# Scanners that check dependencies against a live vulnerability database (as opposed to CIA's
+# small embedded curated advisory list). When one of these runs, the curated list is a fallback.
+LIVE_SCA_SCANNERS = ("osv-scanner", "trivy", "grype")
 SEMGREP_RULES = Path(__file__).resolve().parents[2] / "config" / "semgrep" / "cia-rules.yml"
 
 _SEV_MAP = {
@@ -152,6 +161,94 @@ def parse_trivy_version(text: str) -> dict[str, Any]:
     return {"version": data.get("Version"), "vulnerability_db": {k: db.get(k) for k in ("Version", "UpdatedAt", "NextUpdate", "DownloadedAt") if k in db}}
 
 
+def _cvss_to_severity(score: Any) -> str | None:
+    """Map an OSV group's CVSS base score (a string like '7.5') to CIA's severity scale."""
+    try:
+        s = float(score)
+    except (TypeError, ValueError):
+        return None
+    if s >= 9.0:
+        return Severity.CRITICAL
+    if s >= 7.0:
+        return Severity.HIGH
+    if s >= 4.0:
+        return Severity.MEDIUM
+    if s > 0:
+        return Severity.LOW
+    return Severity.INFO
+
+
+def _osv_fixed_version(vuln: dict[str, Any]) -> str | None:
+    for aff in vuln.get("affected") or []:
+        for rng in aff.get("ranges") or []:
+            if rng.get("type") == "ECOSYSTEM":
+                for ev in rng.get("events") or []:
+                    if ev.get("fixed"):
+                        return str(ev["fixed"])
+    return None
+
+
+def _osv_cwe(vuln: dict[str, Any]) -> str | None:
+    ds = vuln.get("database_specific") or {}
+    cwes = ds.get("cwe_ids") or ds.get("cwes")
+    if isinstance(cwes, list) and cwes:
+        return str(cwes[0])
+    return None
+
+
+def parse_osv(data: Any, root: Path) -> list[dict[str, Any]]:
+    """Parse ``osv-scanner ... --format json`` output into dependency-vulnerability findings.
+
+    One finding per vulnerability group per package (OSV groups aliased advisories together), tagged
+    with the live OSV database id(s), a CVE alias where available and the fixed version.
+    """
+    out = []
+    for res in (data or {}).get("results", []) if isinstance(data, dict) else []:
+        target = _rel((res.get("source") or {}).get("path"), root)
+        for pkg in res.get("packages") or []:
+            p = pkg.get("package") or {}
+            name, ver, eco, purl = p.get("name"), p.get("version"), p.get("ecosystem"), p.get("purl")
+            vulns = {v.get("id"): v for v in pkg.get("vulnerabilities") or [] if isinstance(v, dict)}
+            for grp in pkg.get("groups") or []:
+                ids = [i for i in (grp.get("ids") or []) if i]
+                aliases = [a for a in (grp.get("aliases") or []) if a]
+                all_ids = list(dict.fromkeys(ids + aliases))
+                if not all_ids:
+                    continue
+                display = next((x for x in all_ids if str(x).upper().startswith("CVE-")), None) or all_ids[0]
+                rep = next((vulns[i] for i in ids if i in vulns), None) or {}
+                summary = str(rep.get("summary") or "").strip()
+                fixed = _osv_fixed_version(rep)
+                title = f"{name} {ver}: {display}" + (f" - {summary}" if summary else "")
+                out.append({
+                    "path": target, "line": None, "rule_id": f"OSV-{display}", "category": "vulnerable_dependency",
+                    "finding_class": "dependency", "severity": _cvss_to_severity(grp.get("max_severity")) or Severity.MEDIUM,
+                    "confidence": Confidence.HIGH, "verification_status": Verification.POTENTIAL,
+                    "title": title[:300], "description": str(rep.get("details") or summary or "")[:1500],
+                    "evidence": (f"{target}: " if target else "") + f"{name} {ver} ({eco})",
+                    "remediation": (f"Upgrade {name} to {fixed} or later." if fixed else
+                                    "No fixed version is listed in the OSV database; assess mitigations or replace the dependency."),
+                    "scanner": "osv-scanner", "cwe": _osv_cwe(rep),
+                    "metadata": {"ids": all_ids, "package": str(name or "").lower(), "version": ver, "ecosystem": eco,
+                                 "purl": purl, "fixed": fixed, "cvss_base_score": grp.get("max_severity"), "source": "osv.dev"},
+                })
+    return out
+
+
+def _osv_db_cache_info() -> dict[str, str] | None:
+    """Timestamps of the locally cached OSV databases (honest 'DB as of' evidence)."""
+    base = Path(os.path.expanduser("~")) / ".cache" / "osv-scalibr"
+    if not base.exists():
+        return None
+    info: dict[str, str] = {}
+    for zp in base.glob("*/all.zip"):
+        try:
+            info[zp.parent.name] = datetime.fromtimestamp(zp.stat().st_mtime, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except OSError:
+            pass
+    return info or None
+
+
 # ------------------------------------------------------------------------------------------ runner
 def _record_tool(ctx: PipelineContext, tool: str, status: str, **kw: Any) -> None:
     with ctx.session() as s:
@@ -208,7 +305,7 @@ def run_external_tools(ctx: PipelineContext) -> dict[str, str]:
     os.environ.setdefault("GITLEAKS_NO_BANNER", "true")
     for tool in EXTERNAL_TOOLS:
         ctx.cancel.check()
-        if not settings.tools.enabled or not getattr(settings.tools, tool, True):
+        if not settings.tools.is_enabled(tool):
             _record_tool(ctx, tool, "disabled", details_json=json.dumps({"reason": "disabled in configuration (tools.*)"}))
             statuses[tool] = "disabled"
             continue
@@ -308,6 +405,37 @@ def _run_trivy(ctx, path, version, out_dir, root, timeout) -> str:
     return _finish(ctx, "trivy", version, res, items, details=details, output_path=report)
 
 
+def _run_osv(ctx, path, version, out_dir, root, timeout) -> str:
+    report = out_dir / "osv-scanner.json"
+    report.unlink(missing_ok=True)
+    allow_net = ctx.settings.tools.allow_network
+    # Offline-database mode: compare against OSV databases cached locally. With network allowed we also
+    # refresh them from OSV (storage.googleapis.com); otherwise we use whatever was downloaded before.
+    # --no-resolve keeps transitive manifest resolution (which needs the network) off.
+    cmd = [path, "scan", "--recursive", "--no-resolve", "--offline-vulnerabilities", "--format", "json", "--output", str(report)]
+    if allow_net:
+        cmd.append("--download-offline-databases")
+    cmd.append(str(root))
+    details: dict[str, Any] = {
+        "database": "OSV.dev offline databases",
+        "mode": "refreshed from OSV (--download-offline-databases)" if allow_net else "previously downloaded cache (--offline-vulnerabilities)",
+        "db_cache_as_of": _osv_db_cache_info(),
+        "network": "allowed" if allow_net else "offline (uses a previously downloaded OSV database cache)",
+        "db_freshness_statement": (
+            "OSV offline databases refreshed this run; see db_cache_as_of for each ecosystem's timestamp" if allow_net
+            else "OSV offline database used from local cache; see db_cache_as_of (empty means no cache - run once with tools.allow_network=true to fetch it)"
+        ),
+    }
+    res = run_tool("osv-scanner", cmd, out_dir, timeout)
+    # osv-scanner exits 0 (no vulns), 1 (vulns found) or 128 (no package sources found) on success; others are errors.
+    if res.status == "ok" and res.exit_code not in (0, 1, 128, None):
+        res.status = "failed"
+    data = _load_json(report) if res.status == "ok" and res.exit_code in (0, 1) else None
+    items = parse_osv(data, root) if res.status == "ok" else None
+    details["db_cache_as_of"] = _osv_db_cache_info()
+    return _finish(ctx, "osv-scanner", version, res, items, details=details, output_path=report)
+
+
 def _run_syft(ctx, path, version, out_dir, root, timeout) -> str:
     sbom_dir = ctx.outputs_dir / "sbom"
     sbom_dir.mkdir(parents=True, exist_ok=True)
@@ -322,4 +450,4 @@ def _run_syft(ctx, path, version, out_dir, root, timeout) -> str:
     return _finish(ctx, "syft", version, res, None)
 
 
-_RUNNERS = {"gitleaks": _run_gitleaks, "semgrep": _run_semgrep, "trivy": _run_trivy, "syft": _run_syft}
+_RUNNERS = {"gitleaks": _run_gitleaks, "semgrep": _run_semgrep, "trivy": _run_trivy, "osv-scanner": _run_osv, "syft": _run_syft}

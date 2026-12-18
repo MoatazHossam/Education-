@@ -1,0 +1,100 @@
+# Security analysis roadmap
+
+How to make CIA's security assessment **as strong and credible as realistically possible** — and what it
+must never claim. This is a planning document, not a statement of current behaviour; for what CIA does
+*today* see [SECURITY.md](SECURITY.md), [ANALYSIS_METHODOLOGY.md](ANALYSIS_METHODOLOGY.md) and
+[LIMITATIONS.md](LIMITATIONS.md).
+
+## Hard non-goals (never claim these)
+
+- **"Finds all vulnerabilities."** Impossible for any tool. Deciding all security-relevant properties of a
+  program is undecidable; every static analyser trades false positives against false negatives. Zero-days,
+  business-logic flaws, runtime/configuration/deployment issues, supply-chain and human factors are missed by
+  every tool and combination of tools.
+- **"Complete / full security audit."** A formal audit also needs DAST, up-to-date SCA and human penetration
+  testing. CIA is one (static, local, safe) layer of that, never the whole of it.
+- **Executing the analysed code** to observe runtime behaviour or exploitability. CIA never runs archive code;
+  that is a core safety guarantee, not a limitation to remove (see "Separate track" below).
+
+The honest framing CIA can stand behind is **scope-bounded completeness**: "complete coverage of *this* rule
+set / *these* languages / *these* check types", plus the standing statements **"absence of findings does not
+mean the code is secure"** and **"for a formal audit, combine with DAST, SCA and human review."**
+
+## Where CIA is today (baseline)
+
+- Pattern-based detectors (`cia/security/rules.py`): SQLi, command injection, weak crypto, TLS, debug, Docker/
+  Compose, etc. Comment/string-aware **patterns**, not data-flow — findings say "user input *may* reach a sink".
+- Committed-material detectors (`cia/security/phase.py`): private keys, key stores, `.env`, Terraform state, …
+- Curated advisory list (`cia/security/advisories.py`): a small, dated reference — **not** a vulnerability
+  database.
+- APK static checks (`cia/android/`): manifest, permissions, exported components, signature, cleartext.
+- Optional external tools (`cia/security/external.py`): Gitleaks, Semgrep (local rules), Trivy, Syft — run live
+  when installed; verified end to end 2026-12-17 for Gitleaks/Semgrep/Syft.
+- Secret detection is pattern/entropy based. No data-flow/taint. No online registry/CVE lookups by default.
+
+## Prioritized roadmap
+
+Effort: **S** ≈ days · **M** ≈ 1–2 weeks · **L** ≈ a month+. Each item names the honest claim it strengthens.
+
+| # | Item | Impact | Effort | Risk |
+|---|---|---|---|---|
+| P1-1 | Real SCA with a live vulnerability DB (Trivy/Grype/OSV) | High | M | Low |
+| P1-2 | Expanded, curated Semgrep rule packs per language | High | M | Low |
+| P1-3 | Verified secret detection (validate, not just match) | High | M | Med |
+| P2-1 | Intraprocedural data-flow / taint for injection sinks | High | L | Med |
+| P2-2 | IaC / container misconfiguration scanning (Trivy/Checkov) | Med | S–M | Low |
+| P2-3 | Severity/confidence calibration + de-duplication across tools | Med | M | Low |
+| P3-1 | Reachability / dependency-usage filtering for SCA | Med | L | Med |
+| P3-2 | Interprocedural / cross-file taint | High | L+ | High |
+
+### P1 — highest value, low risk
+
+**P1-1 Real SCA with a live vulnerability database.** Replace the small curated advisory list as the *primary*
+dependency check with Trivy (or Grype/OSV-Scanner) against an updated DB, keeping the curated list as an
+offline fallback. Record the DB date in every report (already done for Trivy). *Unlocks:* "dependency
+vulnerabilities checked against a dated CVE/advisory database" instead of "a small curated reference."
+
+**P1-2 Expanded Semgrep rule packs.** Grow `config/semgrep/cia-rules.yml` (and optionally curated community
+packs, run locally) per language. *Unlocks:* broader, named CWE coverage with precise `path:line` evidence.
+
+**P1-3 Verified secret detection.** Beyond pattern/entropy, optionally *verify* a candidate secret's shape
+(e.g. a well-formed token) — never by calling the provider — to split "confirmed format" from "heuristic."
+*Unlocks:* lower false positives and a clear confidence split. *Risk:* must never transmit a secret anywhere.
+
+### P2 — deeper analysis
+
+**P2-1 Intraprocedural data-flow / taint.** Within a function, track tainted sources (request input) to sinks
+(query/exec). Turns injection findings from "pattern" into "data-flow evidence within the function," cutting
+false positives/negatives. Start with Python (`ast`), then the pattern languages. *Unlocks:* "data-flow-based"
+injection findings (still not whole-program proofs).
+
+**P2-2 IaC / container misconfiguration.** Wire Trivy misconfig and/or Checkov for Dockerfiles, Compose, k8s,
+Terraform. *Unlocks:* a named misconfiguration category with remediation.
+
+**P2-3 Calibration & de-duplication.** When CIA's own rules and external tools report the same issue, merge by
+a shared fingerprint and present one calibrated severity/confidence. *Unlocks:* cleaner, less noisy reports.
+
+### P3 — advanced (diminishing returns, higher risk)
+
+**P3-1 Reachability filtering for SCA.** Down-rank advisories for dependencies that are declared but not
+imported/used, to prioritise real exposure. *Risk:* dynamic imports make "unused" uncertain — only ever
+down-rank, never drop.
+
+**P3-2 Interprocedural / cross-file taint.** Whole-program data flow. Highest value, but large and error-prone;
+only with a strong test corpus and clear confidence labelling.
+
+## Separate track — not part of CIA's static core
+
+- **DAST / runtime analysis** (observing runtime behaviour, performance, exploitability) requires *executing*
+  the target, which CIA never does. If needed, run it as a **separate, manual activity** in an isolated,
+  disposable sandbox under direct human control — never as a CIA pipeline phase. See the stance in the project
+  README/LIMITATIONS.
+- **Human penetration testing & business-logic review.** No tool substitutes for this; it stays a human step.
+
+## Cross-cutting rules for every item
+
+- Keep the safety guarantees: never execute archive code; never transmit secrets or source externally; mask
+  sensitive values in every output.
+- Every new finding type carries `path:line` evidence, a basis label, a severity and a confidence.
+- Keep coverage honest: report what was and was not scanned; absence of findings is never "secure."
+- Everything new is covered by the CIA CI suite (`.github/workflows/cia-ci.yml`) before it ships.

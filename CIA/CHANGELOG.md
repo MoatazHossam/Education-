@@ -14,6 +14,10 @@
   spread across the whole report, with no single hotspot, so a larger speedup would need bypassing python-docx's API.
 
 ### Added
+- **Security analysis roadmap** (`docs/SECURITY_ROADMAP.md`): a prioritised, honest plan for strengthening CIA's
+  security coverage (real SCA with a live vulnerability DB, expanded Semgrep packs, verified secret detection,
+  data-flow/taint, IaC misconfiguration, …), the hard non-goals it must never claim ("finds all vulnerabilities",
+  "complete audit"), and the "scope-bounded completeness" framing. Linked from the README.
 - **Continuous integration for CIA**: a new GitHub Actions workflow (`.github/workflows/cia-ci.yml`) runs the full
   test suite and the documented static check (`ruff --isolated --select F,E9 cia tests scripts`) on Python 3.11 and
   3.13 for every pull request and every push to `main` that touches `CIA/`. It is separate from the repository-root

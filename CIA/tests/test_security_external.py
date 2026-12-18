@@ -103,6 +103,47 @@ def test_vuln_ids_union():
         "CVE-2021-1", "GHSA-X", "CVE-2021-2", "CVE-2021-3"}
 
 
+def test_plan_calibration_cross_tool_merge():
+    from cia.security.phase import PHASE_SCANNERS, plan_calibration
+
+    rec = lambda sc: sc in PHASE_SCANNERS  # noqa: E731 - test helper
+    findings = [
+        # static 'cia' + semgrep flag the same line/CWE -> merge, keep cia (not re-created), bump severity+confidence
+        {"id": 1, "scanner": "cia", "path": "a.py", "line": 7, "cwe": "CWE-502", "severity": "medium", "confidence": "medium"},
+        {"id": 2, "scanner": "semgrep", "path": "a.py", "line": 7, "cwe": "CWE-502", "severity": "high", "confidence": "medium"},
+        # gitleaks + cia secret at the same place -> merge, keep cia
+        {"id": 4, "scanner": "gitleaks", "path": "c.env", "line": 1, "cwe": "CWE-798", "severity": "high", "confidence": "medium"},
+        {"id": 5, "scanner": "cia", "path": "c.env", "line": 1, "cwe": "CWE-798", "severity": "high", "confidence": "low"},
+        # lone finding -> untouched
+        {"id": 3, "scanner": "cia", "path": "b.py", "line": 3, "cwe": "CWE-89", "severity": "high", "confidence": "low"},
+        # same scanner twice -> NOT corroboration, no merge
+        {"id": 6, "scanner": "semgrep", "path": "d.py", "line": 9, "cwe": "CWE-95", "severity": "low", "confidence": "low"},
+        {"id": 7, "scanner": "semgrep", "path": "d.py", "line": 9, "cwe": "CWE-95", "severity": "low", "confidence": "low"},
+    ]
+    updates, deletes = plan_calibration(findings, rec)
+    assert sorted(deletes) == [2, 4]  # only the re-creatable duplicates
+    assert updates[1]["severity"] == "high" and updates[1]["confidence"] == "high"
+    assert updates[1]["corroborated_by"] == ["cia", "semgrep"] and updates[1]["merged_count"] == 2
+    assert updates[5]["corroborated_by"] == ["cia", "gitleaks"]
+    assert 3 not in updates and 6 not in updates and 7 not in updates  # lone + single-scanner groups untouched
+
+
+def test_plan_calibration_all_recreatable_and_guards():
+    from cia.security.phase import plan_calibration
+
+    rec = lambda sc: True  # noqa: E731 - everything re-creatable here
+    findings = [
+        {"id": 10, "scanner": "semgrep", "path": "x.py", "line": 2, "cwe": "CWE-78", "severity": "medium", "confidence": "low"},
+        {"id": 11, "scanner": "trivy", "path": "x.py", "line": 2, "cwe": "CWE-78", "severity": "critical", "confidence": "high"},
+        # no line -> never grouped
+        {"id": 12, "scanner": "osv-scanner", "path": "req.txt", "line": None, "cwe": "CWE-400", "severity": "high", "confidence": "high"},
+    ]
+    updates, deletes = plan_calibration(findings, rec)
+    assert deletes == [11]  # survivor is the lowest id (10), the other re-creatable dup is removed
+    assert updates[10]["severity"] == "critical"  # max severity wins
+    assert 12 not in updates  # a finding without a line is not merged
+
+
 def test_map_severity():
     assert map_severity("ERROR") == "high"
     assert map_severity("WARNING") == "medium"

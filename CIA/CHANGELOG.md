@@ -28,6 +28,14 @@
   spread across the whole report, with no single hotspot, so a larger speedup would need bypassing python-docx's API.
 
 ### Added
+- **Cross-tool finding calibration & de-duplication - security roadmap P2-3**: when CIA's own static rules and
+  external tools (Semgrep, Trivy, gitleaks, …) report the same issue at the same `path:line:CWE`, the findings are
+  merged into one. CIA keeps a single survivor (preferring the static `cia` finding, which the security phase does
+  not re-create, so the merge is idempotent), sets its severity to the group's maximum and raises its confidence to
+  high when at least two distinct scanners corroborate it, and records `corroborated_by` and `merged_count` in the
+  finding's metadata; only the re-creatable duplicate rows are removed. Reports stop double-counting the same issue,
+  and tool agreement now raises confidence instead of adding noise. (Dependency findings keep the separate SCA
+  de-duplication from P1-1.)
 - **Expanded Semgrep rule packs - security roadmap P1-2**: `config/semgrep/cia-rules.yml` grew from 10 to 27
   curated rules across Python, JavaScript/TypeScript, Java, C#, PHP and Go - weak cryptography (CWE-327), disabled
   TLS verification (CWE-295), command/code injection (CWE-78/CWE-95), unsafe deserialization (CWE-502),

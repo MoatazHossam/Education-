@@ -42,7 +42,7 @@ Effort: **S** ≈ days · **M** ≈ 1–2 weeks · **L** ≈ a month+. Each item
 | # | Item | Impact | Effort | Risk |
 |---|---|---|---|---|
 | P1-1 | Real SCA with a live vulnerability DB (Trivy/Grype/OSV) — **done** (Trivy + OSV-Scanner) | High | M | Low |
-| P1-2 | Expanded, curated Semgrep rule packs per language | High | M | Low |
+| P1-2 | Expanded, curated Semgrep rule packs per language — **done** (27 rules, 7 languages) | High | M | Low |
 | P1-3 | Verified secret detection (validate, not just match) — **done** (offline shape/checksum) | High | M | Med |
 | P2-1 | Intraprocedural data-flow / taint for injection sinks | High | L | Med |
 | P2-2 | IaC / container misconfiguration scanning (Trivy/Checkov) | Med | S–M | Low |
@@ -61,8 +61,16 @@ are removed (de-duplicated by package + advisory id). *Unlocked:* "dependency vu
 dated CVE/advisory database" instead of "a small curated reference." *Next (future):* Grype as a third engine,
 and SCA-reachability filtering (P3-1).
 
-**P1-2 Expanded Semgrep rule packs.** Grow `config/semgrep/cia-rules.yml` (and optionally curated community
-packs, run locally) per language. *Unlocks:* broader, named CWE coverage with precise `path:line` evidence.
+**P1-2 Expanded Semgrep rule packs. — Done.** `config/semgrep/cia-rules.yml` grew to 27 curated rules across
+Python, JavaScript/TypeScript, Java, C#, PHP and Go: weak cryptography (CWE-327), disabled TLS verification
+(CWE-295), command/code injection (CWE-78/CWE-95), unsafe deserialization (CWE-502), reflected-markup/XSS
+(CWE-79), disabled JWT verification (CWE-347), debug-mode exposure (CWE-489) and insecure temp files (CWE-377).
+Each rule carries a named CWE, severity, confidence and remediation, and uses `pattern-not` guards to keep false
+positives down (e.g. literal commands and `usedforsecurity=False` are not flagged). The rules still run **locally
+only** (`--metrics=off`, no registry, no network). A structural test guards the metadata CIA depends on, and
+where semgrep is installed a scan test proves the rules parse and fire without false positives on safe code.
+*Unlocked:* broader, named CWE coverage with precise `path:line` evidence. *Next (future):* more languages and
+curated community packs run locally. All P1 items are now complete.
 
 **P1-3 Verified secret detection. — Done (offline).** Beyond pattern/entropy, CIA now *verifies* a candidate
 secret's shape **entirely offline — never by calling the provider** (`verify_secret_shape` in

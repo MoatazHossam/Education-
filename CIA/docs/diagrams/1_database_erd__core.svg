@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3910" height="1173" viewBox="0 0 3910 1173" font-family="Segoe UI, Arial, sans-serif">
+<rect width="3910" height="1173" fill="white"/>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,3 L0,6 z" fill="#8A8A8A"/></marker></defs>
+<line x1="1011.5" y1="206.1" x2="348.5" y2="433.5" stroke="#4472A8" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="2584.0" y1="150.0" x2="2626.5" y2="150.0" stroke="#4472A8" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="1989.0" y1="150.0" x2="1309.0" y2="141.3" stroke="#4472A8" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="3264.0" y1="132.6" x2="3221.5" y2="150.0" stroke="#4472A8" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="1309.0" y1="345.3" x2="1989.0" y2="150.0" stroke="#4472A8" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="1649.0" y1="280.5" x2="2286.5" y2="223.5" stroke="#4472A8" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="2286.5" y1="280.5" x2="2286.5" y2="223.5" stroke="#4472A8" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="1649.0" y1="206.1" x2="646.0" y2="586.5" stroke="#4472A8" stroke-width="1.6" marker-end="url(#arrow)" />
+<rect x="51.0" y="1054.0" width="2550.0" height="93.5" rx="5" fill="#FFFDE7" stroke="#BFAE00" stroke-width="1.6"/>
+<text x="61.2" y="1077.8" font-size="13.2" font-weight="bold" fill="#1F3A5F">Note</text>
+<line x1="51.0" y1="1088.0" x2="2601.0" y2="1088.0" stroke="#BFAE00" stroke-width="0.8" opacity="0.6"/>
+<text x="61.2" y="1105.0" font-size="10.6" fill="#333">Every run-scoped table has run_id -&gt; analysis_runs(id) ON DELETE CASCADE (edges omitted for clarity). Cross-entity foreign keys are drawn. Key columns shown; full schema in cia/database/models.py.</text>
+<rect x="51.0" y="433.5" width="595.0" height="306.0" rx="5" fill="#C9D8EC" stroke="#1F3A5F" stroke-width="1.6"/>
+<text x="61.2" y="457.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">analysis_runs</text>
+<line x1="51.0" y1="467.5" x2="646.0" y2="467.5" stroke="#1F3A5F" stroke-width="0.8" opacity="0.6"/>
+<text x="61.2" y="484.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="61.2" y="501.9" font-size="10.6" fill="#333">status, current_phase</text>
+<text x="61.2" y="519.3" font-size="10.6" fill="#333">source_path, workspace_path</text>
+<text x="61.2" y="536.8" font-size="10.6" fill="#333">coverage_json</text>
+<text x="61.2" y="554.2" font-size="10.6" fill="#333">started/finished_at</text>
+<rect x="714.0" y="76.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="724.2" y="100.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">archives</text>
+<line x1="714.0" y1="110.5" x2="1309.0" y2="110.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="724.2" y="127.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="724.2" y="144.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="724.2" y="162.4" font-size="10.6" fill="#333">parent_archive_id (FK self)</text>
+<text x="724.2" y="179.8" font-size="10.6" fill="#333">sha256, entry_count</text>
+<text x="724.2" y="197.2" font-size="10.6" fill="#333">validation_status</text>
+<rect x="1351.5" y="76.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="1361.7" y="100.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">phase_status</text>
+<line x1="1351.5" y1="110.5" x2="1946.5" y2="110.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="1361.7" y="127.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="1361.7" y="144.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="1361.7" y="162.4" font-size="10.6" fill="#333">phase, order, status</text>
+<text x="1361.7" y="179.8" font-size="10.6" fill="#333">items_done/total</text>
+<text x="1361.7" y="197.2" font-size="10.6" fill="#333">started/finished_at</text>
+<rect x="1989.0" y="76.5" width="595.0" height="147.1" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="1999.2" y="100.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">files</text>
+<line x1="1989.0" y1="110.5" x2="2584.0" y2="110.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="1999.2" y="127.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="1999.2" y="144.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="1999.2" y="162.4" font-size="10.6" fill="#333">project_id (FK)</text>
+<text x="1999.2" y="179.8" font-size="10.6" fill="#333">archive_id (FK)</text>
+<text x="1999.2" y="197.2" font-size="10.6" fill="#333">rel_path, sha256, language</text>
+<text x="1999.2" y="214.6" font-size="10.6" fill="#333">analysis_status, eligibility</text>
+<rect x="2626.5" y="76.5" width="595.0" height="147.1" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="2636.7" y="100.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">projects</text>
+<line x1="2626.5" y1="110.5" x2="3221.5" y2="110.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="2636.7" y="127.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="2636.7" y="144.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="2636.7" y="162.4" font-size="10.6" fill="#333">parent_id (FK self)</text>
+<text x="2636.7" y="179.8" font-size="10.6" fill="#333">uid, name, kind</text>
+<text x="2636.7" y="197.2" font-size="10.6" fill="#333">primary_language</text>
+<text x="2636.7" y="214.6" font-size="10.6" fill="#333">file_count, code_lines</text>
+<rect x="3264.0" y="76.5" width="595.0" height="112.2" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="3274.2" y="100.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">languages</text>
+<line x1="3264.0" y1="110.5" x2="3859.0" y2="110.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="3274.2" y="127.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="3274.2" y="144.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="3274.2" y="162.4" font-size="10.6" fill="#333">project_id (FK)</text>
+<text x="3274.2" y="179.8" font-size="10.6" fill="#333">language, file_count, lines</text>
+<rect x="714.0" y="280.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="724.2" y="304.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">symbols</text>
+<line x1="714.0" y1="314.5" x2="1309.0" y2="314.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="724.2" y="331.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="724.2" y="348.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="724.2" y="366.4" font-size="10.6" fill="#333">file_id (FK)</text>
+<text x="724.2" y="383.8" font-size="10.6" fill="#333">kind, name, complexity</text>
+<text x="724.2" y="401.2" font-size="10.6" fill="#333">line_start/end</text>
+<rect x="1351.5" y="280.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="1361.7" y="304.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">imports</text>
+<line x1="1351.5" y1="314.5" x2="1946.5" y2="314.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="1361.7" y="331.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="1361.7" y="348.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="1361.7" y="366.4" font-size="10.6" fill="#333">file_id (FK)</text>
+<text x="1361.7" y="383.8" font-size="10.6" fill="#333">module, is_external</text>
+<text x="1361.7" y="401.2" font-size="10.6" fill="#333">resolved_file_id</text>
+<rect x="1989.0" y="280.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="1999.2" y="304.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">components</text>
+<line x1="1989.0" y1="314.5" x2="2584.0" y2="314.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="1999.2" y="331.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="1999.2" y="348.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="1999.2" y="366.4" font-size="10.6" fill="#333">file_id (FK)</text>
+<text x="1999.2" y="383.8" font-size="10.6" fill="#333">kind, name, method</text>
+<text x="1999.2" y="401.2" font-size="10.6" fill="#333">confidence</text>
+<rect x="2626.5" y="280.5" width="595.0" height="112.2" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="2636.7" y="304.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">relationships</text>
+<line x1="2626.5" y1="314.5" x2="3221.5" y2="314.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="2636.7" y="331.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="2636.7" y="348.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="2636.7" y="366.4" font-size="10.6" fill="#333">source/target (+kind)</text>
+<text x="2636.7" y="383.8" font-size="10.6" fill="#333">basis, confidence, weight</text>
+<rect x="3264.0" y="280.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="3274.2" y="304.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">dependencies</text>
+<line x1="3264.0" y1="314.5" x2="3859.0" y2="314.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="3274.2" y="331.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="3274.2" y="348.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="3274.2" y="366.4" font-size="10.6" fill="#333">ecosystem, name</text>
+<text x="3274.2" y="383.8" font-size="10.6" fill="#333">resolved_version, license</text>
+<text x="3274.2" y="401.2" font-size="10.6" fill="#333">is_direct, source</text>
+<rect x="714.0" y="484.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="724.2" y="508.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">security_findings</text>
+<line x1="714.0" y1="518.5" x2="1309.0" y2="518.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="724.2" y="535.5" font-size="10.6" fill="#333">id (PK), uid</text>
+<text x="724.2" y="552.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="724.2" y="570.3" font-size="10.6" fill="#333">rule_id, finding_class</text>
+<text x="724.2" y="587.8" font-size="10.6" fill="#333">severity, confidence</text>
+<text x="724.2" y="605.2" font-size="10.6" fill="#333">scanner, cwe, fingerprint</text>
+<rect x="1351.5" y="484.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="1361.7" y="508.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">quality_findings</text>
+<line x1="1351.5" y1="518.5" x2="1946.5" y2="518.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="1361.7" y="535.5" font-size="10.6" fill="#333">id (PK), uid</text>
+<text x="1361.7" y="552.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="1361.7" y="570.3" font-size="10.6" fill="#333">rule_id, category</text>
+<text x="1361.7" y="587.8" font-size="10.6" fill="#333">metric_name/value</text>
+<text x="1361.7" y="605.2" font-size="10.6" fill="#333">basis, tool</text>
+<rect x="1989.0" y="484.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="1999.2" y="508.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">duplicate_candidates</text>
+<line x1="1989.0" y1="518.5" x2="2584.0" y2="518.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="1999.2" y="535.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="1999.2" y="552.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="1999.2" y="570.3" font-size="10.6" fill="#333">kind, group_key</text>
+<text x="1999.2" y="587.8" font-size="10.6" fill="#333">member_count, similarity</text>
+<text x="1999.2" y="605.2" font-size="10.6" fill="#333">classification</text>
+<rect x="2626.5" y="484.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="2636.7" y="508.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">project_similarity</text>
+<line x1="2626.5" y1="518.5" x2="3221.5" y2="518.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="2636.7" y="535.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="2636.7" y="552.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="2636.7" y="570.3" font-size="10.6" fill="#333">project_a_id, project_b_id</text>
+<text x="2636.7" y="587.8" font-size="10.6" fill="#333">combined, *_jaccard</text>
+<text x="2636.7" y="605.2" font-size="10.6" fill="#333">classification</text>
+<rect x="3264.0" y="484.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="3274.2" y="508.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">project_insights</text>
+<line x1="3264.0" y1="518.5" x2="3859.0" y2="518.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="3274.2" y="535.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="3274.2" y="552.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="3274.2" y="570.3" font-size="10.6" fill="#333">category, statement</text>
+<text x="3274.2" y="587.8" font-size="10.6" fill="#333">basis, confidence</text>
+<text x="3274.2" y="605.2" font-size="10.6" fill="#333">source</text>
+<rect x="714.0" y="688.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="724.2" y="712.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">recommendations</text>
+<line x1="714.0" y1="722.5" x2="1309.0" y2="722.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="724.2" y="739.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="724.2" y="756.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="724.2" y="774.3" font-size="10.6" fill="#333">priority, category</text>
+<text x="724.2" y="791.8" font-size="10.6" fill="#333">title, rationale</text>
+<text x="724.2" y="809.2" font-size="10.6" fill="#333">effort</text>
+<rect x="1351.5" y="688.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="1361.7" y="712.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">ai_analyses</text>
+<line x1="1351.5" y1="722.5" x2="1946.5" y2="722.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="1361.7" y="739.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="1361.7" y="756.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="1361.7" y="774.3" font-size="10.6" fill="#333">provider, model, status</text>
+<text x="1361.7" y="791.8" font-size="10.6" fill="#333">chars_sent, redactions</text>
+<text x="1361.7" y="809.2" font-size="10.6" fill="#333">user_confirmed</text>
+<rect x="1989.0" y="688.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="1999.2" y="712.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">reports</text>
+<line x1="1989.0" y1="722.5" x2="2584.0" y2="722.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="1999.2" y="739.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="1999.2" y="756.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="1999.2" y="774.3" font-size="10.6" fill="#333">kind, path</text>
+<text x="1999.2" y="791.8" font-size="10.6" fill="#333">size_bytes, sha256</text>
+<text x="1999.2" y="809.2" font-size="10.6" fill="#333">status, coverage_complete</text>
+<rect x="2626.5" y="688.5" width="595.0" height="112.2" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="2636.7" y="712.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">run_events</text>
+<line x1="2626.5" y1="722.5" x2="3221.5" y2="722.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="2636.7" y="739.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="2636.7" y="756.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="2636.7" y="774.3" font-size="10.6" fill="#333">level, phase, code</text>
+<text x="2636.7" y="791.8" font-size="10.6" fill="#333">message, path</text>
+<rect x="3264.0" y="688.5" width="595.0" height="129.6" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="3274.2" y="712.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">tool_runs</text>
+<line x1="3264.0" y1="722.5" x2="3859.0" y2="722.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="3274.2" y="739.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="3274.2" y="756.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="3274.2" y="774.3" font-size="10.6" fill="#333">tool, version, status</text>
+<text x="3274.2" y="791.8" font-size="10.6" fill="#333">findings_count, exit_code</text>
+<text x="3274.2" y="809.2" font-size="10.6" fill="#333">duration_seconds</text>
+<rect x="714.0" y="892.5" width="595.0" height="112.2" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="724.2" y="916.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">content_signatures</text>
+<line x1="714.0" y1="926.5" x2="1309.0" y2="926.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="724.2" y="943.5" font-size="10.6" fill="#333">id (PK)</text>
+<text x="724.2" y="960.9" font-size="10.6" fill="#333">run_id (FK)</text>
+<text x="724.2" y="978.3" font-size="10.6" fill="#333">sha256, language</text>
+<text x="724.2" y="995.8" font-size="10.6" fill="#333">signature (MinHash)</text>
+<rect x="1351.5" y="892.5" width="595.0" height="112.2" rx="5" fill="#EFEFEF" stroke="#4472A8" stroke-width="1.6"/>
+<text x="1361.7" y="916.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">analysis_cache</text>
+<line x1="1351.5" y1="926.5" x2="1946.5" y2="926.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="1361.7" y="943.5" font-size="10.6" fill="#333">key (PK)</text>
+<text x="1361.7" y="960.9" font-size="10.6" fill="#333">sha256, analyzer_version</text>
+<text x="1361.7" y="978.3" font-size="10.6" fill="#333">payload (zlib JSON)</text>
+<text x="1361.7" y="995.8" font-size="10.6" fill="#333">hits [shared, no run_id]</text>
+<rect x="1989.0" y="892.5" width="595.0" height="77.4" rx="5" fill="#EFEFEF" stroke="#4472A8" stroke-width="1.6"/>
+<text x="1999.2" y="916.3" font-size="13.2" font-weight="bold" fill="#1F3A5F">schema_meta</text>
+<line x1="1989.0" y1="926.5" x2="2584.0" y2="926.5" stroke="#4472A8" stroke-width="0.8" opacity="0.6"/>
+<text x="1999.2" y="943.5" font-size="10.6" fill="#333">key (PK)</text>
+<text x="1999.2" y="960.9" font-size="10.6" fill="#333">value [schema version]</text>
+</svg>

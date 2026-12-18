@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3400" height="2040" viewBox="0 0 3400 2040" font-family="Segoe UI, Arial, sans-serif">
+<rect width="3400" height="2040" fill="white"/>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,3 L0,6 z" fill="#8A8A8A"/></marker></defs>
+<line x1="318.8" y1="297.5" x2="1028.5" y2="552.5" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<rect x="630.7" y="418.0" width="85.8" height="13" fill="white" opacity="0.85"/>
+<text x="673.6" y="428.0" font-size="10" fill="#555" text-anchor="middle">archive bytes</text>
+<line x1="318.8" y1="850.0" x2="807.5" y2="654.5" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<rect x="533.4" y="745.2" width="59.4" height="13" fill="white" opacity="0.85"/>
+<text x="563.1" y="755.2" font-size="10" fill="#555" text-anchor="middle">start run</text>
+<line x1="1249.5" y1="654.5" x2="1334.5" y2="654.5" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<rect x="1242.5" y="647.5" width="99.0" height="13" fill="white" opacity="0.85"/>
+<text x="1292.0" y="657.5" font-size="10" fill="#555" text-anchor="middle">extracted files</text>
+<line x1="1776.5" y1="654.5" x2="1861.5" y2="654.5" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<rect x="1789.3" y="647.5" width="59.4" height="13" fill="white" opacity="0.85"/>
+<text x="1819.0" y="657.5" font-size="10" fill="#555" text-anchor="middle">inventory</text>
+<line x1="2303.5" y1="654.5" x2="2388.5" y2="654.5" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<rect x="2293.2" y="647.5" width="105.6" height="13" fill="white" opacity="0.85"/>
+<text x="2346.0" y="657.5" font-size="10" fill="#555" text-anchor="middle">symbols/findings</text>
+<line x1="2830.5" y1="654.5" x2="2915.5" y2="654.5" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<rect x="2849.9" y="647.5" width="46.2" height="13" fill="white" opacity="0.85"/>
+<text x="2873.0" y="657.5" font-size="10" fill="#555" text-anchor="middle">results</text>
+<line x1="1028.5" y1="756.5" x2="1785.0" y2="1402.5" stroke="#4472A8" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="1555.5" y1="756.5" x2="1785.0" y2="1402.5" stroke="#4472A8" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="2082.5" y1="756.5" x2="1785.0" y2="1402.5" stroke="#4472A8" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="2609.5" y1="756.5" x2="1785.0" y2="1402.5" stroke="#4472A8" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="1785.0" y1="1402.5" x2="3136.5" y2="756.5" stroke="#4472A8" stroke-width="1.6" marker-end="url(#arrow)" />
+<rect x="2434.3" y="1072.5" width="52.8" height="13" fill="white" opacity="0.85"/>
+<text x="2460.8" y="1082.5" font-size="10" fill="#555" text-anchor="middle">read all</text>
+<line x1="3136.5" y1="756.5" x2="3145.0" y2="578.0" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<rect x="3124.3" y="660.2" width="33.0" height="13" fill="white" opacity="0.85"/>
+<text x="3140.8" y="670.2" font-size="10" fill="#555" text-anchor="middle">files</text>
+<line x1="2932.5" y1="705.5" x2="552.5" y2="935.0" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<rect x="1729.3" y="813.2" width="26.4" height="13" fill="white" opacity="0.85"/>
+<text x="1742.5" y="823.2" font-size="10" fill="#555" text-anchor="middle">read</text>
+<rect x="51.0" y="1921.0" width="2550.0" height="93.5" rx="5" fill="#FFFDE7" stroke="#BFAE00" stroke-width="1.6"/>
+<text x="61.2" y="1944.8" font-size="13.2" font-weight="bold" fill="#1F3A5F">Note</text>
+<line x1="51.0" y1="1955.0" x2="2601.0" y2="1955.0" stroke="#BFAE00" stroke-width="0.8" opacity="0.6"/>
+<text x="61.2" y="1972.0" font-size="10.6" fill="#333">Local-first: input is a ZIP on the user&#x27;s machine; all processing and storage are local; nothing leaves the machine by default. Arrows are data flows.</text>
+<rect x="85.0" y="850.0" width="467.5" height="170.0" rx="5" fill="#FFF2CC" stroke="#BF9000" stroke-width="1.6"/>
+<text x="318.8" y="927.2" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">User / CI</text>
+<text x="318.8" y="947.4" font-size="10.6" fill="#333" text-anchor="middle">chooses ZIP; reads reports</text>
+<rect x="85.0" y="127.5" width="467.5" height="170.0" rx="5" fill="#FFF2CC" stroke="#BF9000" stroke-width="1.6"/>
+<text x="318.8" y="197.1" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">Software portfolio</text>
+<text x="318.8" y="212.2" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">(.zip archive)</text>
+<text x="318.8" y="232.5" font-size="10.6" fill="#333" text-anchor="middle">untrusted input</text>
+<rect x="807.5" y="552.5" width="442.0" height="204.0" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="1028.5" y="639.1" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">P1 Validate &amp;</text>
+<text x="1028.5" y="654.2" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">extract</text>
+<text x="1028.5" y="674.5" font-size="10.6" fill="#333" text-anchor="middle">safe, streamed</text>
+<rect x="1334.5" y="552.5" width="442.0" height="204.0" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="1555.5" y="639.1" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">P2 Inventory &amp;</text>
+<text x="1555.5" y="654.2" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">discover</text>
+<text x="1555.5" y="674.5" font-size="10.6" fill="#333" text-anchor="middle">files, projects</text>
+<rect x="1861.5" y="552.5" width="442.0" height="204.0" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="2082.5" y="638.0" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">P3 Analyse</text>
+<text x="2082.5" y="658.2" font-size="10.6" fill="#333" text-anchor="middle">code, deps, security,</text>
+<text x="2082.5" y="675.6" font-size="10.6" fill="#333" text-anchor="middle">quality, D365, APK</text>
+<rect x="2388.5" y="552.5" width="442.0" height="204.0" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="2609.5" y="639.1" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">P4 Cross-project</text>
+<text x="2609.5" y="654.2" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">&amp; architecture</text>
+<text x="2609.5" y="674.5" font-size="10.6" fill="#333" text-anchor="middle">similarity, diagrams</text>
+<rect x="2915.5" y="552.5" width="442.0" height="204.0" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="3136.5" y="639.1" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">P5 Generate</text>
+<text x="3136.5" y="654.2" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">reports</text>
+<text x="3136.5" y="674.5" font-size="10.6" fill="#333" text-anchor="middle">render outputs</text>
+<rect x="807.5" y="1402.5" width="1955.0" height="153.0" rx="5" fill="#FCE4D6" stroke="#C55A11" stroke-width="1.6"/>
+<text x="1785.0" y="1471.2" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">D1  SQLite database (cia.db)</text>
+<text x="1785.0" y="1491.4" font-size="10.6" fill="#333" text-anchor="middle">runs, files, projects, symbols, findings, dependencies, reports, cache</text>
+<rect x="2932.5" y="578.0" width="425.0" height="255.0" rx="5" fill="#EDEDED" stroke="#808080" stroke-width="1.6"/>
+<text x="3145.0" y="690.1" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">Reports</text>
+<text x="3145.0" y="705.2" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">PDF/DOCX/XLSX/HTML/JSON + SBOM</text>
+<text x="3145.0" y="725.5" font-size="10.6" fill="#333" text-anchor="middle">reports/&lt;RUN-ID&gt;/</text>
+</svg>

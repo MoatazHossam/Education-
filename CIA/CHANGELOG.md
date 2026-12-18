@@ -14,6 +14,10 @@
   spread across the whole report, with no single hotspot, so a larger speedup would need bypassing python-docx's API.
 
 ### Added
+- **Documentation diagrams** (`docs/diagrams/`): a generated Visio workbook `CIA_Documentation.vsdx` (5 pages:
+  core database ERD, Dynamics 365 ERD, analysis-pipeline process flow, level-1 data-flow diagram, and report-
+  generation flow) with PDF and SVG previews. Generated from the real schema and pipeline by
+  `scripts/make_diagrams.py` (pure standard library), so they can be kept in sync with the code. Linked from the README.
 - **Security analysis roadmap** (`docs/SECURITY_ROADMAP.md`): a prioritised, honest plan for strengthening CIA's
   security coverage (real SCA with a live vulnerability DB, expanded Semgrep packs, verified secret detection,
   data-flow/taint, IaC misconfiguration, …), the hard non-goals it must never claim ("finds all vulnerabilities",

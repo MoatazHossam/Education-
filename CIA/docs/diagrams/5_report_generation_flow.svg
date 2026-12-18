@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3400" height="1870" viewBox="0 0 3400 1870" font-family="Segoe UI, Arial, sans-serif">
+<rect width="3400" height="1870" fill="white"/>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,3 L0,6 z" fill="#8A8A8A"/></marker></defs>
+<line x1="1836.0" y1="765.0" x2="2847.5" y2="221.0" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="1836.0" y1="765.0" x2="2847.5" y2="437.7" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="2099.5" y1="867.0" x2="2847.5" y2="654.5" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="2099.5" y1="867.0" x2="2422.5" y2="794.8" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="2099.5" y1="867.0" x2="2422.5" y2="1011.5" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="2099.5" y1="867.0" x2="2847.5" y2="1151.8" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="1836.0" y1="969.0" x2="2847.5" y2="1368.5" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="1836.0" y1="969.0" x2="2847.5" y2="1585.2" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="595.0" y1="867.0" x2="807.5" y2="867.0" stroke="#4472A8" stroke-width="1.6" marker-end="url(#arrow)" />
+<rect x="688.0" y="860.0" width="26.4" height="13" fill="white" opacity="0.85"/>
+<text x="701.2" y="870.0" font-size="10" fill="#555" text-anchor="middle">read</text>
+<line x1="1334.5" y1="867.0" x2="1572.5" y2="867.0" stroke="#8A8A8A" stroke-width="1.6" marker-end="url(#arrow)" />
+<rect x="1430.4" y="860.0" width="46.2" height="13" fill="white" opacity="0.85"/>
+<text x="1453.5" y="870.0" font-size="10" fill="#555" text-anchor="middle">context</text>
+<rect x="51.0" y="1751.0" width="2550.0" height="93.5" rx="5" fill="#FFFDE7" stroke="#BFAE00" stroke-width="1.6"/>
+<text x="61.2" y="1774.8" font-size="13.2" font-weight="bold" fill="#1F3A5F">Note</text>
+<line x1="51.0" y1="1785.0" x2="2601.0" y2="1785.0" stroke="#BFAE00" stroke-width="0.8" opacity="0.6"/>
+<text x="61.2" y="1802.0" font-size="10.6" fill="#333">generate_reports() builds one ReportContext from the database, then renders each format independently (a failure in one is recorded, others still run). &#x27;with the reports&#x27;: all outputs below.</text>
+<rect x="85.0" y="765.0" width="510.0" height="204.0" rx="5" fill="#FCE4D6" stroke="#C55A11" stroke-width="1.6"/>
+<text x="340.0" y="851.6" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">SQLite database</text>
+<text x="340.0" y="866.7" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">(cia.db)</text>
+<text x="340.0" y="887.0" font-size="10.6" fill="#333" text-anchor="middle">analysis results of the run</text>
+<rect x="807.5" y="765.0" width="527.0" height="204.0" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="1071.0" y="842.9" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">build_context()</text>
+<text x="1071.0" y="858.0" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">-&gt; ReportContext</text>
+<text x="1071.0" y="878.3" font-size="10.6" fill="#333" text-anchor="middle">one streamed pass;</text>
+<text x="1071.0" y="895.7" font-size="10.6" fill="#333" text-anchor="middle">coverage + sections</text>
+<rect x="1572.5" y="765.0" width="527.0" height="204.0" rx="5" fill="#DCE6F1" stroke="#4472A8" stroke-width="1.6"/>
+<text x="1836.0" y="850.5" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">generate_reports()</text>
+<text x="1836.0" y="870.7" font-size="10.6" fill="#333" text-anchor="middle">per-format, isolated;</text>
+<text x="1836.0" y="888.1" font-size="10.6" fill="#333" text-anchor="middle">Report row per output</text>
+<rect x="2422.5" y="68.0" width="850.0" height="153.0" rx="5" fill="#EDEDED" stroke="#808080" stroke-width="1.6"/>
+<text x="2847.5" y="136.7" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">Executive PDF</text>
+<text x="2847.5" y="156.9" font-size="10.6" fill="#333" text-anchor="middle">.pdf</text>
+<rect x="2422.5" y="284.7" width="850.0" height="153.0" rx="5" fill="#EDEDED" stroke="#808080" stroke-width="1.6"/>
+<text x="2847.5" y="353.4" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">Technical report</text>
+<text x="2847.5" y="373.7" font-size="10.6" fill="#333" text-anchor="middle">.docx (per project)</text>
+<rect x="2422.5" y="501.5" width="850.0" height="153.0" rx="5" fill="#EDEDED" stroke="#808080" stroke-width="1.6"/>
+<text x="2847.5" y="570.2" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">Findings &amp; inventory</text>
+<text x="2847.5" y="590.4" font-size="10.6" fill="#333" text-anchor="middle">.xlsx (13 sheets)</text>
+<rect x="2422.5" y="718.2" width="850.0" height="153.0" rx="5" fill="#EDEDED" stroke="#808080" stroke-width="1.6"/>
+<text x="2847.5" y="786.9" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">Dashboard</text>
+<text x="2847.5" y="807.2" font-size="10.6" fill="#333" text-anchor="middle">.html (offline)</text>
+<rect x="2422.5" y="935.0" width="850.0" height="153.0" rx="5" fill="#EDEDED" stroke="#808080" stroke-width="1.6"/>
+<text x="2847.5" y="1003.7" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">Machine export</text>
+<text x="2847.5" y="1023.9" font-size="10.6" fill="#333" text-anchor="middle">.json</text>
+<rect x="2422.5" y="1151.8" width="850.0" height="153.0" rx="5" fill="#EDEDED" stroke="#808080" stroke-width="1.6"/>
+<text x="2847.5" y="1220.4" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">SBOM</text>
+<text x="2847.5" y="1240.7" font-size="10.6" fill="#333" text-anchor="middle">CycloneDX .cdx.json</text>
+<rect x="2422.5" y="1368.5" width="850.0" height="153.0" rx="5" fill="#EDEDED" stroke="#808080" stroke-width="1.6"/>
+<text x="2847.5" y="1437.2" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">D365 assessment</text>
+<text x="2847.5" y="1457.4" font-size="10.6" fill="#333" text-anchor="middle">.docx/.xlsx/.json</text>
+<rect x="2422.5" y="1585.2" width="850.0" height="153.0" rx="5" fill="#EDEDED" stroke="#808080" stroke-width="1.6"/>
+<text x="2847.5" y="1653.9" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">Claude guide</text>
+<text x="2847.5" y="1674.2" font-size="10.6" fill="#333" text-anchor="middle">CLAUDE_ANALYSIS_GUIDE.md</text>
+</svg>

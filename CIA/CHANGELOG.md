@@ -30,11 +30,14 @@
 ### Added
 - **Per-run architecture diagrams (draw.io)**: every analysis now also produces `CIA_Architecture_<RUN>.drawio` - an
   editable draw.io drawing with a **Portfolio** page (discovered projects + dashed cross-project similarity/reuse
-  edges) and a per-project **architecture** page for the largest projects (components grouped by kind: entry points,
-  APIs/endpoints, DB access/tables/relations, integrations, auth, jobs, UI, CI/IaC). Rendered by the new dependency-
-  free emitter `cia/reporting/drawio.py`; it is a new report format (`drawio`, on by default). Open it in
-  diagrams.net / VS Code and export to Visio `.vsdx` with File → Export as → VSDX. Unlike `docs/diagrams/`, which
-  documents CIA itself, this documents the **analysed** software.
+  edges) and, for the largest projects: a per-project **architecture** page (components grouped by kind: entry points,
+  APIs/endpoints, DB access/tables/relations, integrations, auth, jobs, UI, CI/IaC), a per-project **ERD** page
+  (database tables with their columns and foreign-key edges, from `db_table` / `db_relation` evidence) and a
+  per-project **level-1 DFD** page (the application process, its data stores - DB/queue/cache cylinders - and the
+  external systems it calls, with clients inferred from HTTP endpoints). Pages appear only where the static analysis
+  found the matching evidence. Rendered by the new dependency-free emitter `cia/reporting/drawio.py`; it is a new
+  report format (`drawio`, on by default). Open it in diagrams.net / VS Code and export to Visio `.vsdx` with
+  File → Export as → VSDX. Unlike `docs/diagrams/`, which documents CIA itself, this documents the **analysed** software.
 - **Documentation diagrams** (`docs/diagrams/`): a generated draw.io drawing `CIA_Documentation.drawio` (5 pages:
   core database ERD, Dynamics 365 ERD, analysis-pipeline process flow, level-1 data-flow diagram, and report-
   generation flow) with PDF and SVG previews. Generated from the real schema and pipeline by

@@ -441,3 +441,43 @@ def test_drawio_architecture_output(cia_home, tmp_path):
     assert root.tag == "mxfile"
     names = [d.get("name") for d in root.findall("diagram")]
     assert "Portfolio" in names and len(names) >= 1
+    # the webapp project has an endpoint + db_access, so a level-1 DFD page is produced
+    assert any((n or "").startswith("DFD:") for n in names)
+
+
+def test_drawio_erd_and_dfd_builders(tmp_path):
+    """ERD (tables + FK edges) and DFD (stores + external entities) are built from component data."""
+    import xml.etree.ElementTree as ET
+
+    from cia.reporting import drawio as D
+
+    p = {"id": 1, "uid": "P1", "name": "shop", "primary_language": "Python", "kind": "app"}
+    tables = [
+        {"kind": "db_table", "name": "users", "metadata": {"columns": [{"name": "id", "type": "int", "pk": True}, {"name": "email", "type": "text"}]}},
+        {"kind": "db_table", "name": "orders", "metadata": {"columns": [{"name": "id", "type": "int", "pk": True}, {"name": "user_id", "type": "int"}]}},
+    ]
+    rels = [{"kind": "db_relation", "name": "fk", "metadata": {"from_table": "orders", "to_table": "users", "columns": ["user_id"]}}]
+    erd = D._erd_page(p, tables, rels)
+    assert erd is not None and erd.name.startswith("ERD:")
+    assert {n.title for n in erd.nodes} >= {"users", "orders"}
+    assert erd.edges and erd.edges[0].label  # a foreign-key edge with a label
+
+    flows = [
+        {"kind": "endpoint", "name": "GET /x", "metadata": {}},
+        {"kind": "integration", "name": "stripe", "metadata": {"host": "api.stripe.com"}},
+        {"kind": "queue", "name": "q", "metadata": {"technology": "RabbitMQ"}},
+    ]
+    dfd = D._dfd_page(p, flows + tables)
+    assert dfd is not None and dfd.name.startswith("DFD:")
+    titles = {n.title for n in dfd.nodes}
+    assert any(t.startswith("External: api.stripe.com") for t in titles)
+    assert any(t.startswith("Queue: RabbitMQ") for t in titles)
+
+    out = D.write_drawio([erd, dfd], tmp_path / "x.drawio")
+    root = ET.fromstring(out.read_text(encoding="utf-8"))  # well-formed
+    styles = [c.get("style", "") for d in root.findall("diagram")
+              for c in d.find("mxGraphModel").find("root").findall("mxCell")]
+    assert any("cylinder3" in s for s in styles)  # data stores render as cylinders
+    # ERD foreign-key edge connects two table cells
+    edges = [c for d in root.findall("diagram") for c in d.find("mxGraphModel").find("root").findall("mxCell") if c.get("edge") == "1"]
+    assert edges and all(c.get("source") and c.get("target") for c in edges)

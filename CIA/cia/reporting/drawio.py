@@ -4,7 +4,9 @@ draw.io files open for free in diagrams.net (web / desktop / the VS Code extensi
 `.vsdx` in one click (File -> Export as -> VSDX), which is the reliable way to get a Visio file. This
 module is a small, dependency-free emitter plus ``build_architecture_drawio`` that turns a run's projects,
 their cross-project similarity and their architecture components into a multi-page .drawio produced
-alongside the other reports (``CIA_Architecture_<RUN>.drawio``).
+alongside the other reports (``CIA_Architecture_<RUN>.drawio``): a portfolio map, and for the largest
+projects a component map, an ERD (tables + foreign keys) and a level-1 DFD, each emitted only where the
+static analysis found the matching evidence.
 """
 
 from __future__ import annotations
@@ -42,6 +44,7 @@ class Node:
     fill: str = "#DCE6F1"
     line: str = "#4472A8"
     align: str = "left"
+    shape: str = ""  # "" rounded box | "store" cylinder (data store) | "ext" plain rectangle (external entity)
 
 
 @dataclass
@@ -86,7 +89,13 @@ def _node_value(n: Node) -> str:
 
 
 def _node_style(n: Node) -> str:
-    base = f"rounded=1;whiteSpace=wrap;html=1;fillColor={n.fill};strokeColor={n.line};fontSize=11;"
+    common = f"whiteSpace=wrap;html=1;fillColor={n.fill};strokeColor={n.line};fontSize=11;"
+    if n.shape == "store":  # data store -> cylinder
+        return f"shape=cylinder3;boundedLbl=1;{common}align=center;verticalAlign=middle;"
+    if n.shape == "ext":  # external entity -> plain rectangle
+        base = common
+    else:  # default: rounded box
+        base = "rounded=1;" + common
     if n.align == "left":
         return base + "align=left;verticalAlign=top;spacingLeft=8;spacingTop=4;spacingRight=6;"
     return base + "align=center;verticalAlign=middle;"
@@ -207,9 +216,121 @@ def _project_page(p: dict, comps: list[dict]) -> Page | None:
     return page
 
 
-def build_architecture_drawio(session: Session, ctx: Any, path: Path, max_project_pages: int = 8) -> Path | None:
-    """Build CIA_Architecture_<RUN>.drawio from the run's projects, similarity and components.
+def _column_rows(meta: dict) -> list[str]:
+    """Format a db_table's columns (from its metadata) as ERD rows, PK marked."""
+    cols = meta.get("columns") or []
+    rows: list[str] = []
+    for col in cols[:12]:
+        if isinstance(col, dict):
+            nm = str(col.get("name") or "?")
+            ty = str(col.get("type") or "").strip()
+            pk = " (PK)" if col.get("pk") or col.get("primary_key") else ""
+            rows.append(f"{nm}: {ty}{pk}" if ty else f"{nm}{pk}")
+        else:
+            rows.append(str(col))
+    extra = len(cols) - 12
+    if extra > 0:
+        rows.append(f"(+{extra} more columns)")
+    return rows
 
+
+def _erd_page(p: dict, tables: list[dict], rels: list[dict]) -> Page | None:
+    """ERD of the analysed project: db_table nodes (+columns) with db_relation foreign-key edges."""
+    if not tables or (not rels and len(tables) < 2):
+        return None
+    tables = tables[:24]
+    name_to_id: dict[str, str] = {}
+    specs: list[tuple[str, str, list[str]]] = []
+    for i, t in enumerate(tables):
+        nid = f"t{i}"
+        name_to_id[str(t["name"])] = nid
+        specs.append((nid, str(t["name"]), _column_rows(t.get("metadata") or {})))
+    cols_per = 4
+    row_count = (len(specs) + cols_per - 1) // cols_per
+    pos = _grid(len(specs), cols_per, x0=1.0, y0=1.0, dx=13.5, dy=4.2)
+    page = Page(f"ERD: {p['name']}"[:40], 56.0, max(10.0, 1.8 + 4.2 * row_count),
+                note=f"Database schema of project '{p['name']}' (uid {p['uid']}) - tables and foreign keys parsed from "
+                     "SQL DDL / ORM models (observed static evidence). Columns are capped at 12 per table; relations "
+                     "not shown here may still exist in the live database.")
+    for (nid, name, crows), (x, y) in zip(specs, pos):
+        page.nodes.append(Node(nid, name, crows, x, y, 12.0, box_h(crows), fill="#FCE4D6", line="#C55A11"))
+    seen: set[tuple[str, str]] = set()
+    for r in rels:
+        md = r.get("metadata") or {}
+        a, b = md.get("from_table"), md.get("to_table")
+        if a is None or b is None:
+            continue
+        ida, idb = name_to_id.get(str(a)), name_to_id.get(str(b))
+        if not ida or not idb or ida == idb or (ida, idb) in seen:
+            continue
+        seen.add((ida, idb))
+        cols = md.get("columns")
+        label = ",".join(str(c) for c in cols) if isinstance(cols, list) and cols else "FK"
+        page.edges.append(Edge(ida, idb, label=label[:40], color="#C55A11"))
+    return page
+
+
+def _dfd_page(p: dict, comps: list[dict]) -> Page | None:
+    """Level-1 data-flow / context diagram of the analysed project built from its components."""
+    by: dict[str, list[dict]] = {}
+    for c in comps:
+        by.setdefault(c["kind"], []).append(c)
+
+    def techs(items: list[dict], keys: tuple[str, ...]) -> list[str]:
+        out: list[str] = []
+        for c in items:
+            md = c.get("metadata") or {}
+            val = next((md[k] for k in keys if md.get(k)), None) or c.get("name")
+            out.append(str(val))
+        return list(dict.fromkeys(out))
+
+    endpoints = by.get("endpoint", []) + by.get("entry_point", [])
+    tables = by.get("db_table", [])
+    dbs = techs(by.get("db_access", []), ("technology", "engine", "host"))
+    hosts = techs(by.get("integration", []), ("host", "technology"))[:8]
+    mqs = techs(by.get("queue", []), ("technology", "engine"))
+    chs = techs(by.get("cache", []), ("technology", "engine"))
+    if not (endpoints or tables or dbs or hosts or mqs or chs):
+        return None
+
+    targets: list[tuple[str, str, str, str]] = []  # (title, shape, fill, line)
+    for d in dbs:
+        targets.append((f"DB: {d}", "store", "#FCE4D6", "#C55A11"))
+    if tables and not dbs:
+        targets.append((f"Database ({len(tables)} tables)", "store", "#FCE4D6", "#C55A11"))
+    for m in mqs:
+        targets.append((f"Queue: {m}", "store", "#E7D8F0", "#8E5FB0"))
+    for ch in chs:
+        targets.append((f"Cache: {ch}", "store", "#DEEBF7", "#2E75B6"))
+    for h in hosts:
+        targets.append((f"External: {h}", "ext", "#FFF2CC", "#BF9000"))
+
+    n = max(len(targets), 1)
+    page = Page(f"DFD: {p['name']}"[:40], 40.0, max(8.0, 1.6 + 2.0 * n + 1.5),
+                note=f"Level-1 data-flow / context diagram of project '{p['name']}' (uid {p['uid']}). The process reads/"
+                     "writes the data stores (cylinders) and talks to external systems (boxes). Clients are inferred "
+                     "from HTTP endpoints. Derived from static analysis; a live system may have more flows.")
+    mid_y = 0.8 + (n - 1) * 2.0 / 2
+    page.nodes.append(Node("__proj", p["name"][:46], [f"uid {p['uid']}", "(application process)"],
+                           2.0, mid_y, 9.0, box_h(["a", "b"]), fill=_HUB, line="#1F3A5F", align="center"))
+    if endpoints:
+        page.nodes.append(Node("clients", "API / web clients", ["(inferred from endpoints)"],
+                               2.0, max(0.4, mid_y - 2.6), 9.0, box_h(["a"]), fill="#FFF2CC", line="#BF9000",
+                               align="center", shape="ext"))
+        page.edges.append(Edge("clients", "__proj", label=f"calls ({len(endpoints)} endpoints)", color="#8A8A8A"))
+    for i, (title, shape, fill, line) in enumerate(targets):
+        tid = f"g{i}"
+        page.nodes.append(Node(tid, title, [], 22.0, 0.8 + i * 2.0, 13.0, 1.3, fill=fill, line=line,
+                               align="center", shape=shape))
+        page.edges.append(Edge("__proj", tid, color="#4472A8"))
+    return page
+
+
+def build_architecture_drawio(session: Session, ctx: Any, path: Path, max_project_pages: int = 8) -> Path | None:
+    """Build CIA_Architecture_<RUN>.drawio from the run's projects, similarity, components and schema.
+
+    Per top project the file holds an architecture-components page, plus an ERD (tables + foreign keys)
+    and a level-1 DFD of that project when the static analysis found schema / data-flow evidence.
     Returns the path, or None when there are no projects to draw.
     """
     from cia.reporting.context import project_components
@@ -220,8 +341,21 @@ def build_architecture_drawio(session: Session, ctx: Any, path: Path, max_projec
     pages = [_portfolio_page(ctx, session)]
     top = sorted(projects, key=lambda p: p.get("code_lines", 0) or 0, reverse=True)[:max_project_pages]
     for p in top:
-        comps = project_components(session, ctx.run_id, p["id"], _COMPONENT_KINDS, 120)
+        pid = p["id"]
+        comps = project_components(session, ctx.run_id, pid, _COMPONENT_KINDS, 120)
         pg = _project_page(p, comps)
         if pg is not None:
             pages.append(pg)
+        tables = project_components(session, ctx.run_id, pid, ["db_table"], 300)
+        rels = project_components(session, ctx.run_id, pid, ["db_relation"], 400)
+        erd = _erd_page(p, tables, rels)
+        if erd is not None:
+            pages.append(erd)
+        flows = project_components(
+            session, ctx.run_id, pid,
+            ["endpoint", "entry_point", "db_access", "integration", "queue", "cache"], 400,
+        )
+        dfd = _dfd_page(p, flows + tables)
+        if dfd is not None:
+            pages.append(dfd)
     return write_drawio(pages, path)

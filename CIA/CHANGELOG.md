@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Fixed
+- **Windows: a phase could crash on non-Latin text** (`UnicodeEncodeError: 'charmap' codec ...`). Progress and
+  event lines were printed to a cp1252 stream, so a project name or symbol with Arabic (or other non-cp1252)
+  characters aborted the phase (e.g. architecture). Progress printing is now encoding-safe (`_safe_print`) and the
+  background worker is started with UTF-8 stdio (`PYTHONIOENCODING`/`PYTHONUTF8`). Regression test
+  `test_safe_print_survives_cp1252_stream`.
+- **Visio could not open the generated .vsdx** ("some parts are missing or invalid"). The shapes used an invalid
+  top-level `Char.Size` cell and the document referenced non-existent style sheets; font size is now set in a
+  proper `Character` section and the document header was simplified. Applies to both the per-run
+  `CIA_Architecture_<RUN>.vsdx` and `docs/diagrams/CIA_Documentation.vsdx` (regenerated).
+
 ### Performance
 - **Report generation at scale**: the findings workbook (XLSX) issued one SQLite query per identical-content
   duplicate group and one per architecture component to resolve its file path - tens of thousands of queries on a

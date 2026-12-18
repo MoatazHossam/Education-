@@ -94,8 +94,9 @@ def _node_shape(sid: int, n: Node, page_h: float) -> str:
         f'<Cell N="Width" V="{n.w:.3f}"/><Cell N="Height" V="{n.h:.3f}"/>'
         f'<Cell N="LocPinX" V="{n.w/2:.3f}" F="Width*0.5"/><Cell N="LocPinY" V="{n.h/2:.3f}" F="Height*0.5"/>'
         f'<Cell N="FillForegnd" V="{n.fill}"/><Cell N="LineColor" V="{n.line}"/>'
-        '<Cell N="LineWeight" V="0.013"/><Cell N="Rounding" V="0.06"/><Cell N="Char.Size" V="0.13"/>'
+        '<Cell N="LineWeight" V="0.013"/><Cell N="Rounding" V="0.06"/>'
         f'<Cell N="VerticalAlign" V="{valign}"/>'
+        '<Section N="Character"><Row IX="0"><Cell N="Size" V="0.13"/></Row></Section>'
         f'<Section N="Paragraph"><Row IX="0"><Cell N="HorzAlign" V="{halign}"/></Row></Section>'
         + _geom_rect()
         + f"<Text>{_esc(body)}</Text></Shape>"
@@ -123,7 +124,8 @@ def _edge_shape(sid: int, a: Node, b: Node, e: Edge, page_h: float) -> str:
         f'<Cell N="PinX" V="{(bX+eX)/2:.3f}"/><Cell N="PinY" V="{(bY+eY)/2:.3f}"/>'
         f'<Cell N="Width" V="{abs(eX-bX):.3f}"/><Cell N="Height" V="{abs(eY-bY):.3f}"/>'
         f'<Cell N="LineColor" V="{e.color}"/><Cell N="LineWeight" V="0.013"/>{dash}'
-        '<Cell N="EndArrow" V="4"/><Cell N="Char.Size" V="0.1"/>'
+        '<Cell N="EndArrow" V="4"/>'
+        '<Section N="Character"><Row IX="0"><Cell N="Size" V="0.1"/></Row></Section>'
         '<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/>'
         f'<Row T="MoveTo" IX="1"><Cell N="X" V="{bX:.3f}"/><Cell N="Y" V="{bY:.3f}"/></Row>'
         f'<Row T="LineTo" IX="2"><Cell N="X" V="{eX:.3f}"/><Cell N="Y" V="{eY:.3f}"/></Row></Section>'
@@ -185,8 +187,7 @@ def write_vsdx(pages: list[Page], out: Path) -> Path:
     )
     document_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
-        f'<VisioDocument xmlns="{NS}" xmlns:r="{RNS}" xml:space="preserve">'
-        '<DocumentSettings DefaultTextStyle="0" DefaultLineStyle="0" DefaultFillStyle="0" DefaultGuideStyle="0"/></VisioDocument>'
+        f'<VisioDocument xmlns="{NS}" xmlns:r="{RNS}" xml:space="preserve"></VisioDocument>'
     )
     document_rels = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'

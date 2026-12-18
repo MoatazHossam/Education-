@@ -225,3 +225,18 @@ def test_cli_smoke(cia_home, make_zip, monkeypatch):
     assert res.exit_code == 0 and '"ok": true' in res.output
     res = runner.invoke(app, ["runs"])
     assert res.exit_code == 0
+
+
+def test_safe_print_survives_cp1252_stream(monkeypatch):
+    """Progress/event output must never crash on a cp1252 stream (Windows) with non-Latin text."""
+    import io
+    import sys
+
+    from cia.services.context import _safe_print
+
+    buf = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict", write_through=True)
+    monkeypatch.setattr(sys, "stdout", buf)
+    _safe_print("  [architecture] P0296 مشروع-التقارير ١٢٣ \u2502\u2500 box")  # must not raise
+    buf.flush()
+    buf.seek(0)
+    assert buf.buffer.getvalue()  # something was written (lossy is fine)

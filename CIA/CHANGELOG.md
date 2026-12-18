@@ -14,6 +14,12 @@
   spread across the whole report, with no single hotspot, so a larger speedup would need bypassing python-docx's API.
 
 ### Added
+- **Per-run architecture diagrams (Visio)**: every analysis now also produces `CIA_Architecture_<RUN>.vsdx` - an
+  editable Visio workbook with a **Portfolio** page (discovered projects + dashed cross-project similarity/reuse
+  edges) and a per-project **architecture** page for the largest projects (components grouped by kind: entry points,
+  APIs/endpoints, DB access/tables/relations, integrations, auth, jobs, UI, CI/IaC). Rendered by the new dependency-
+  free emitter `cia/reporting/visio.py`; it is a new report format (`visio`, on by default). Unlike
+  `docs/diagrams/`, which documents CIA itself, this documents the **analysed** software.
 - **Documentation diagrams** (`docs/diagrams/`): a generated Visio workbook `CIA_Documentation.vsdx` (5 pages:
   core database ERD, Dynamics 365 ERD, analysis-pipeline process flow, level-1 data-flow diagram, and report-
   generation flow) with PDF and SVG previews. Generated from the real schema and pipeline by

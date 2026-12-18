@@ -40,6 +40,7 @@ dragging a backup folder onto `restore_cia.bat`.
 | Findings and inventory workbook (13 sheets) | `CIA_Findings_Inventory_<RUN>.xlsx` |
 | Interactive offline dashboard | `CIA_Dashboard_<RUN>.html` |
 | Machine-readable export | `CIA_Export_<RUN>.json` |
+| Architecture diagrams (Visio): portfolio map + per-project component maps | `CIA_Architecture_<RUN>.vsdx` |
 | Software bills of materials (CycloneDX) | `sbom\*.cdx.json` |
 | Dynamics 365 F&O assessment (12 deliverables) | `CIA_D365_Assessment_<RUN>.docx`, `CIA_D365_Inventory_<RUN>.xlsx`, `CIA_D365_<RUN>.json` |
 | Android packages (APK): manifest, permissions, exported components, native libraries, signature, secrets | "Android packages" section of the reports above, findings with scanner `cia-apk` |

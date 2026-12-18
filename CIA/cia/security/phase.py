@@ -267,6 +267,56 @@ def _dedup_sca(ctx: PipelineContext) -> int:
         return len(drop)
 
 
+def plan_calibration(findings: list[dict[str, Any]], is_recreatable) -> tuple[dict[int, dict[str, Any]], list[int]]:
+    """Decide how to merge findings that several scanners report at the same place (pure, testable).
+
+    findings: dicts with id, scanner, path, line, cwe, severity, confidence. A group is the findings that
+    share (path, line, cwe). When at least two *distinct* scanners corroborate a group, one survivor is kept
+    (preferring a finding whose scanner is not re-created by the security phase, i.e. the static 'cia' scan,
+    so deletions stay idempotent), calibrated to the group's max severity and high confidence; the remaining
+    re-creatable duplicates are dropped. Returns ({survivor_id: calibration}, [ids to delete]).
+    """
+    groups: dict[tuple, list[dict[str, Any]]] = defaultdict(list)
+    for f in findings:
+        if f.get("path") and f.get("line") and f.get("cwe"):
+            groups[(f["path"], f["line"], f["cwe"])].append(f)
+    updates: dict[int, dict[str, Any]] = {}
+    deletes: list[int] = []
+    for members in groups.values():
+        scanners = sorted({m["scanner"] for m in members})
+        if len(members) < 2 or len(scanners) < 2:
+            continue
+        survivor = sorted(members, key=lambda m: (is_recreatable(m["scanner"]), m["id"]))[0]
+        max_sev = max(members, key=lambda m: SEVERITY_WEIGHT.get(m["severity"], 0.0))["severity"]
+        updates[survivor["id"]] = {"severity": max_sev, "confidence": Confidence.HIGH,
+                                   "corroborated_by": scanners, "merged_count": len(members)}
+        deletes += [m["id"] for m in members if m["id"] != survivor["id"] and is_recreatable(m["scanner"])]
+    return updates, deletes
+
+
+def _calibrate_findings(ctx: PipelineContext) -> int:
+    """Merge cross-scanner duplicates into one calibrated finding. Returns the number of rows removed."""
+    with ctx.session() as s:
+        rows = s.execute(
+            select(SecurityFinding.id, SecurityFinding.scanner, SecurityFinding.path, SecurityFinding.line,
+                   SecurityFinding.cwe, SecurityFinding.severity, SecurityFinding.confidence, SecurityFinding.metadata_json)
+            .where(SecurityFinding.run_id == ctx.run_id)
+        ).all()
+        findings = [{"id": r[0], "scanner": r[1], "path": r[2], "line": r[3], "cwe": r[4],
+                     "severity": r[5], "confidence": r[6]} for r in rows]
+        meta_by_id = {r[0]: r[7] for r in rows}
+        updates, deletes = plan_calibration(findings, lambda sc: sc in PHASE_SCANNERS)
+        for fid, cal in updates.items():
+            meta = json.loads(meta_by_id[fid]) if meta_by_id.get(fid) else {}
+            meta["corroborated_by"] = cal["corroborated_by"]
+            meta["merged_count"] = cal["merged_count"]
+            s.execute(update(SecurityFinding).where(SecurityFinding.id == fid).values(
+                severity=cal["severity"], confidence=cal["confidence"], metadata_json=json.dumps(meta)))
+        if deletes:
+            s.execute(delete(SecurityFinding).where(SecurityFinding.id.in_(deletes)))
+    return len(deletes)
+
+
 def risk_summary(findings: list[tuple[str, str, str, str, str]]) -> dict[str, Any]:
     """findings: list of (severity, confidence, verification_status, finding_class, rule_id)."""
     sev = Counter(f[0] for f in findings)
@@ -343,10 +393,12 @@ def run_security_scan(ctx: PipelineContext) -> None:
     statuses = run_external_tools(ctx)
     ctx.cancel.check()
     n_dedup = _dedup_sca(ctx)
+    n_merged = _calibrate_findings(ctx)
     ctx.progress(done=4, message="risk summaries", force=True)
     _project_risk(ctx)
     ran = [t for t, st in statuses.items() if st == "ok"]
     live = live_sca_scanners_ok(statuses)
     dedup_note = f"; {n_dedup} curated advisory match(es) superseded by {', '.join(live)}" if n_dedup else ""
-    ctx.progress(done=5, message=f"{n_files} sensitive-file findings, {n_apk} APK(s) inspected, {n_adv} advisory matches{dedup_note}; "
+    merge_note = f"; {n_merged} cross-tool duplicate(s) merged" if n_merged else ""
+    ctx.progress(done=5, message=f"{n_files} sensitive-file findings, {n_apk} APK(s) inspected, {n_adv} advisory matches{dedup_note}{merge_note}; "
                  f"external tools run: {', '.join(ran) or 'none'}", force=True)

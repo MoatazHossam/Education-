@@ -46,7 +46,7 @@ Effort: **S** ≈ days · **M** ≈ 1–2 weeks · **L** ≈ a month+. Each item
 | P1-3 | Verified secret detection (validate, not just match) — **done** (offline shape/checksum) | High | M | Med |
 | P2-1 | Intraprocedural data-flow / taint for injection sinks | High | L | Med |
 | P2-2 | IaC / container misconfiguration scanning (Trivy/Checkov) | Med | S–M | Low |
-| P2-3 | Severity/confidence calibration + de-duplication across tools | Med | M | Low |
+| P2-3 | Severity/confidence calibration + de-duplication across tools — **done** | Med | M | Low |
 | P3-1 | Reachability / dependency-usage filtering for SCA | Med | L | Med |
 | P3-2 | Interprocedural / cross-file taint | High | L+ | High |
 
@@ -94,8 +94,15 @@ injection findings (still not whole-program proofs).
 **P2-2 IaC / container misconfiguration.** Wire Trivy misconfig and/or Checkov for Dockerfiles, Compose, k8s,
 Terraform. *Unlocks:* a named misconfiguration category with remediation.
 
-**P2-3 Calibration & de-duplication.** When CIA's own rules and external tools report the same issue, merge by
-a shared fingerprint and present one calibrated severity/confidence. *Unlocks:* cleaner, less noisy reports.
+**P2-3 Calibration & de-duplication. — Done.** When CIA's own static rules and external tools (Semgrep, Trivy,
+gitleaks, …) report the same issue at the same `path:line:CWE`, CIA now merges them into one finding
+(`plan_calibration` / `_calibrate_findings` in `cia/security/phase.py`): it keeps a single survivor — preferring
+the finding from the static `cia` scan, which the security phase does not re-create, so the merge stays idempotent
+— sets its severity to the group's maximum, raises its confidence to high (corroboration by ≥2 distinct scanners),
+and records `corroborated_by` and `merged_count` in the finding's metadata. Only the re-creatable duplicate rows are
+removed. Dependency findings are de-duplicated separately (the curated list is a fallback once a live scanner runs,
+P1-1). *Unlocked:* cleaner, less noisy reports where tool agreement raises confidence instead of inflating counts.
+The P2 tier's remaining items are P2-1 (intraprocedural taint) and P2-2 (IaC/container misconfiguration).
 
 ### P3 — advanced (diminishing returns, higher risk)
 

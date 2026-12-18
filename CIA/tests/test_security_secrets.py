@@ -188,3 +188,66 @@ def test_performance_50k_lines():
     assert big <= 12 * max(small, 0.05), f"super-linear scan time: 10k lines {small:.2f}s, 50k lines {big:.2f}s"
     assert big < CIASettings().analysis.per_file_time_budget_seconds
     assert not any(f.rule_id == LIMITED_RULE_ID for f in findings)  # scanned completely, not cut short by the budget
+
+
+# --------------------------------------------------------------------- P1-3 shape verification
+def _gh_token_with_valid_crc() -> str:
+    """Build a classic GitHub token whose last 6 chars are the correct Base62 CRC32 of the body."""
+    import zlib
+
+    from cia.security.secrets import _b62_encode
+
+    body = "a1B2c3D4e5" + "F6g7H8i9J0" + "k1L2m3N4o5"  # 30 base62 chars
+    crc = _b62_encode(zlib.crc32(body.encode("ascii")) & 0xFFFFFFFF).rjust(6, "0")
+    return "ghp" + "_" + body + crc
+
+
+def _jwt(payload_segment: str) -> str:
+    import base64
+
+    def seg(obj) -> str:
+        return base64.urlsafe_b64encode(json.dumps(obj, separators=(",", ":")).encode()).rstrip(b"=").decode()
+
+    header = seg({"alg": "HS256", "typ": "JWT"})
+    # a hyphen in the signature keeps the value from looking like a dotted code identifier
+    return f"{header}.{payload_segment}.sig-Natur3Value00"
+
+
+def test_verify_secret_shape_units():
+    from cia.security.secrets import verify_secret_shape
+
+    assert verify_secret_shape("github_token", _gh_token_with_valid_crc())[0] == "confirmed"
+    assert verify_secret_shape("github_token", "ghp_" + "a" * 30 + "000000")[0] == "unverified"  # confirm-only: never 'invalid'
+    import base64
+
+    good_payload = base64.urlsafe_b64encode(json.dumps({"sub": "123", "role": "admin"}).encode()).rstrip(b"=").decode()
+    assert verify_secret_shape("jwt", _jwt(good_payload))[0] == "confirmed"
+    assert verify_secret_shape("jwt", "eyJhbGciOi.notthree")[0] == "invalid"
+    assert verify_secret_shape("sendgrid_key", "SG." + "A" * 22 + "." + "B" * 43)[0] == "confirmed"
+    assert verify_secret_shape("sendgrid_key", "SG.short.short")[0] == "invalid"
+    assert verify_secret_shape("google_api_key", "AIza" + "x" * 35) == ("unverified", "")  # no verifier -> unchanged
+
+
+def test_github_token_checksum_confirms_and_masks():
+    tok = _gh_token_with_valid_crc()
+    findings = scan("config.py", "Python", f'GITHUB_TOKEN = "{tok}"')
+    gh = [f for f in findings if f.rule_id == "CIA-SEC-SECRET-GITHUB-TOKEN"]
+    assert gh, "github token not detected"
+    f = gh[0]
+    assert f.verification == Verification.CONFIRMED and f.confidence == Confidence.HIGH
+    assert "verified offline" in f.description.lower()
+    assert tok not in json.dumps(asdict(f))  # the raw secret never appears in the finding
+
+
+def test_valid_jwt_confirmed_malformed_downgraded():
+    import base64
+
+    good_payload = base64.urlsafe_b64encode(json.dumps({"sub": "u1", "scope": "read"}).encode()).rstrip(b"=").decode()
+    good = _jwt(good_payload)
+    bad = _jwt("eyJ" + "A" * 14)  # valid base64url, but decodes to non-JSON -> not a real JWT
+
+    gf = [f for f in scan("t.py", "Python", f'tok = "{good}"') if f.rule_id == "CIA-SEC-SECRET-JWT"]
+    bf = [f for f in scan("t.py", "Python", f'tok = "{bad}"') if f.rule_id == "CIA-SEC-SECRET-JWT"]
+    assert gf and gf[0].verification == Verification.CONFIRMED
+    assert bf and bf[0].verification == Verification.HEURISTIC and bf[0].confidence == Confidence.LOW
+    assert "false positive" in bf[0].description.lower()

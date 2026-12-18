@@ -8,10 +8,13 @@
   characters aborted the phase (e.g. architecture). Progress printing is now encoding-safe (`_safe_print`) and the
   background worker is started with UTF-8 stdio (`PYTHONIOENCODING`/`PYTHONUTF8`). Regression test
   `test_safe_print_survives_cp1252_stream`.
-- **Visio could not open the generated .vsdx** ("some parts are missing or invalid"). The shapes used an invalid
-  top-level `Char.Size` cell and the document referenced non-existent style sheets; font size is now set in a
-  proper `Character` section and the document header was simplified. Applies to both the per-run
-  `CIA_Architecture_<RUN>.vsdx` and `docs/diagrams/CIA_Documentation.vsdx` (regenerated).
+- **Diagrams would not open in Microsoft Visio** ("some parts are missing or invalid"). A programmatically
+  assembled `.vsdx` package proved too fragile for Visio to open reliably, even after correcting the shape
+  definitions, so the architecture and documentation diagrams are now emitted as **draw.io `.drawio`** files
+  instead. A `.drawio` opens for free in [diagrams.net](https://app.diagrams.net/), the draw.io desktop app and
+  the VS Code extension, and exports to a Visio `.vsdx` in one click (**File → Export as → VSDX**) using
+  draw.io's own exporter. Applies to both the per-run `CIA_Architecture_<RUN>.drawio` and
+  `docs/diagrams/CIA_Documentation.drawio` (regenerated); the old `.vsdx` emitter was removed.
 
 ### Performance
 - **Report generation at scale**: the findings workbook (XLSX) issued one SQLite query per identical-content
@@ -25,13 +28,14 @@
   spread across the whole report, with no single hotspot, so a larger speedup would need bypassing python-docx's API.
 
 ### Added
-- **Per-run architecture diagrams (Visio)**: every analysis now also produces `CIA_Architecture_<RUN>.vsdx` - an
-  editable Visio workbook with a **Portfolio** page (discovered projects + dashed cross-project similarity/reuse
+- **Per-run architecture diagrams (draw.io)**: every analysis now also produces `CIA_Architecture_<RUN>.drawio` - an
+  editable draw.io drawing with a **Portfolio** page (discovered projects + dashed cross-project similarity/reuse
   edges) and a per-project **architecture** page for the largest projects (components grouped by kind: entry points,
   APIs/endpoints, DB access/tables/relations, integrations, auth, jobs, UI, CI/IaC). Rendered by the new dependency-
-  free emitter `cia/reporting/visio.py`; it is a new report format (`visio`, on by default). Unlike
-  `docs/diagrams/`, which documents CIA itself, this documents the **analysed** software.
-- **Documentation diagrams** (`docs/diagrams/`): a generated Visio workbook `CIA_Documentation.vsdx` (5 pages:
+  free emitter `cia/reporting/drawio.py`; it is a new report format (`drawio`, on by default). Open it in
+  diagrams.net / VS Code and export to Visio `.vsdx` with File → Export as → VSDX. Unlike `docs/diagrams/`, which
+  documents CIA itself, this documents the **analysed** software.
+- **Documentation diagrams** (`docs/diagrams/`): a generated draw.io drawing `CIA_Documentation.drawio` (5 pages:
   core database ERD, Dynamics 365 ERD, analysis-pipeline process flow, level-1 data-flow diagram, and report-
   generation flow) with PDF and SVG previews. Generated from the real schema and pipeline by
   `scripts/make_diagrams.py` (pure standard library), so they can be kept in sync with the code. Linked from the README.

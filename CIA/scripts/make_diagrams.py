@@ -1,14 +1,15 @@
-"""Generate CIA documentation diagrams as a native Visio .vsdx (and SVG previews).
+"""Generate CIA documentation diagrams as a draw.io (.drawio) file (and SVG previews).
 
 Pages: (1) core database ERD, (2) Dynamics 365 ERD, (3) analysis pipeline process flow,
 (4) data-flow diagram (DFD), (5) report-generation flow.
 
 The diagram model (nodes + edges + layout) is defined in Python and emitted as:
-  - a multi-page .vsdx (Open Packaging Convention ZIP of Visio 2013+ XML parts), and
+  - a multi-page .drawio (draw.io / mxGraph XML), and
   - one .svg per page for quick preview in any browser.
 
-Coordinates in the model use a top-left origin with Y pointing down (easy to read); they are
-converted to Visio's bottom-left, Y-up inches when the .vsdx is written. Pure standard library.
+A .drawio opens for free in diagrams.net (web / desktop / the VS Code extension) and exports to a
+Visio .vsdx in one click (File -> Export as -> VSDX). Coordinates use a top-left origin with Y
+pointing down, which is draw.io's own convention, so they are used as-is. Pure standard library.
 
 Usage:
     python scripts/make_diagrams.py --out docs/diagrams
@@ -18,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import html
-import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -42,7 +42,7 @@ EDGE = "#8A8A8A"
 EDGE_FK = "#4472A8"
 WHITE = "#FFFFFF"
 
-# text metrics (inches) shared by the .vsdx box sizing and the SVG preview, so they stay consistent
+# text metrics (inches) shared by the .drawio box sizing and the SVG preview, so they stay consistent
 TITLE_H = 0.34
 LINE_H = 0.205
 PAD = 0.16
@@ -278,187 +278,82 @@ def build_pages() -> list[Page]:
     return pages
 
 
-# ============================================================================ Visio .vsdx
-NS = "http://schemas.microsoft.com/office/visio/2012/main"
-RNS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+# ============================================================================ draw.io (.drawio)
+# draw.io / mxGraph XML. Opens for free in diagrams.net (web / desktop / the VS Code extension) and
+# exports to Visio .vsdx in one click (File -> Export as -> VSDX), which is the reliable way to get a
+# Visio file. One <diagram> per page; ids are prefixed per page so they stay unique across the file.
+S = 64.0  # inches -> drawio units
 
 
 def esc(s: str) -> str:
+    """Escape a string for an XML attribute value (also used as SVG text)."""
     return html.escape(s, quote=True)
 
 
-def _geom_rect() -> str:
-    return (
-        '<Section N="Geometry" IX="0">'
-        '<Cell N="NoFill" V="0"/><Cell N="NoLine" V="0"/>'
-        '<Row T="RelMoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row>'
-        '<Row T="RelLineTo" IX="2"><Cell N="X" V="1"/><Cell N="Y" V="0"/></Row>'
-        '<Row T="RelLineTo" IX="3"><Cell N="X" V="1"/><Cell N="Y" V="1"/></Row>'
-        '<Row T="RelLineTo" IX="4"><Cell N="X" V="0"/><Cell N="Y" V="1"/></Row>'
-        '<Row T="RelLineTo" IX="5"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row>'
-        "</Section>"
-    )
+def _esc_text(s: str) -> str:
+    """Escape text for an HTML fragment (&, <, >)."""
+    return html.escape(s, quote=False)
 
 
-def _node_shape(sid: int, n: Node, page_h: float) -> str:
-    # convert top-left/Y-down to Visio center/Y-up
-    cx = n.x + n.w / 2
-    cy = page_h - (n.y + n.h / 2)
-    body = n.title if not n.rows else n.title + "\n" + "\n".join(n.rows)
-    halign = "0" if n.align == "left" else "1"
-    valign = "1" if n.align == "center" else "0"
-    return (
-        f'<Shape ID="{sid}" NameU="{esc(n.nid)}" Name="{esc(n.nid)}" Type="Shape">'
-        f'<Cell N="PinX" V="{cx:.3f}"/><Cell N="PinY" V="{cy:.3f}"/>'
-        f'<Cell N="Width" V="{n.w:.3f}"/><Cell N="Height" V="{n.h:.3f}"/>'
-        f'<Cell N="LocPinX" V="{n.w/2:.3f}" F="Width*0.5"/><Cell N="LocPinY" V="{n.h/2:.3f}" F="Height*0.5"/>'
-        f'<Cell N="FillForegnd" V="{n.fill}"/><Cell N="LineColor" V="{n.line}"/>'
-        '<Cell N="LineWeight" V="0.013"/><Cell N="Rounding" V="0.06"/>'
-        f'<Cell N="VerticalAlign" V="{valign}"/>'
-        '<Section N="Character"><Row IX="0"><Cell N="Size" V="0.13"/></Row></Section>'
-        f'<Section N="Paragraph"><Row IX="0"><Cell N="HorzAlign" V="{halign}"/></Row></Section>'
-        + _geom_rect()
-        + f"<Text>{esc(body)}</Text></Shape>"
-    )
+def _node_value(n: Node) -> str:
+    """Build the node's HTML label fragment (the caller XML-attribute-escapes it)."""
+    title = f"<b>{_esc_text(n.title)}</b>"
+    if not n.rows:
+        return title
+    body = "<br>".join(_esc_text(r).replace("\n", "<br>") for r in n.rows)
+    if n.align == "left":
+        sep = '<hr size="1" style="border:none;border-top:1px solid #9db3cc;margin:3px 0"/>'
+        return title + sep + body
+    return title + "<br>" + body
 
 
-def _edge_shape(sid: int, a: Node, b: Node, e: Edge, page_h: float) -> str:
-    # anchor at nearest box-edge midpoints
-    ax, ay = a.x + a.w / 2, a.y + a.h / 2
-    bx, by = b.x + b.w / 2, b.y + b.h / 2
-    # pick connection points on the facing edges (simple heuristic)
-    def anchor(n: Node, tx: float, ty: float):
-        cx, cy = n.x + n.w / 2, n.y + n.h / 2
-        dx, dy = tx - cx, ty - cy
-        if abs(dx) * n.h >= abs(dy) * n.w:  # left/right
-            px = n.x + n.w if dx >= 0 else n.x
-            py = cy
-        else:  # top/bottom
-            px = cx
-            py = n.y + n.h if dy >= 0 else n.y
-        return px, py
-    x1, y1 = anchor(a, bx, by)
-    x2, y2 = anchor(b, ax, ay)
-    # to Visio coords
-    bX, bY = x1, page_h - y1
-    eX, eY = x2, page_h - y2
-    dash = '<Cell N="LinePattern" V="2"/>' if e.dashed else '<Cell N="LinePattern" V="1"/>'
-    txt = f"<Text>{esc(e.label)}</Text>" if e.label else ""
-    return (
-        f'<Shape ID="{sid}" NameU="edge{sid}" Name="edge{sid}" Type="Shape">'
-        f'<Cell N="BeginX" V="{bX:.3f}"/><Cell N="BeginY" V="{bY:.3f}"/>'
-        f'<Cell N="EndX" V="{eX:.3f}"/><Cell N="EndY" V="{eY:.3f}"/>'
-        f'<Cell N="PinX" V="{(bX+eX)/2:.3f}"/><Cell N="PinY" V="{(bY+eY)/2:.3f}"/>'
-        f'<Cell N="Width" V="{abs(eX-bX):.3f}"/><Cell N="Height" V="{abs(eY-bY):.3f}"/>'
-        f'<Cell N="LineColor" V="{e.color}"/><Cell N="LineWeight" V="0.013"/>{dash}'
-        '<Cell N="EndArrow" V="4"/>'
-        '<Section N="Character"><Row IX="0"><Cell N="Size" V="0.1"/></Row></Section>'
-        '<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/>'
-        f'<Row T="MoveTo" IX="1"><Cell N="X" V="{bX:.3f}"/><Cell N="Y" V="{bY:.3f}"/></Row>'
-        f'<Row T="LineTo" IX="2"><Cell N="X" V="{eX:.3f}"/><Cell N="Y" V="{eY:.3f}"/></Row>'
-        "</Section>"
-        f"{txt}</Shape>"
-    )
+def _node_style(n: Node) -> str:
+    base = (f"rounded=1;whiteSpace=wrap;html=1;fillColor={n.fill};strokeColor={n.line};"
+            f"fontColor={n.text};fontSize=11;")
+    if n.align == "left":
+        return base + "align=left;verticalAlign=top;spacingLeft=8;spacingTop=4;spacingRight=6;"
+    return base + "align=center;verticalAlign=middle;"
 
 
-def page_xml(page: Page) -> str:
-    byid = {n.nid: n for n in page.nodes}
-    shapes = []
-    sid = 1
-    for n in page.nodes:
-        shapes.append(_node_shape(sid, n, page.h))
-        sid += 1
-    # note box
+def page_xml(page: Page, pi: int) -> str:
+    pfx = f"p{pi}_"
+    out = [
+        f'<diagram id="{pfx}d" name="{esc(page.name)}">',
+        f'<mxGraphModel dx="1200" dy="800" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" '
+        f'arrows="1" fold="1" page="1" pageScale="1" pageWidth="{int(page.w * S)}" '
+        f'pageHeight="{int(page.h * S)}" math="0" shadow="0" background="#ffffff"><root>'
+        f'<mxCell id="{pfx}0"/><mxCell id="{pfx}1" parent="{pfx}0"/>',
+    ]
+    nodes = list(page.nodes)
     if page.note:
-        note = Node("_note", "Note", [page.note], 0.6, page.h - 1.4, min(page.w - 1.2, 30.0), 1.1, fill="#FFFDE7", line="#BFae00", align="left")
-        shapes.append(_node_shape(sid, note, page.h))
-        sid += 1
-    for e in page.edges:
-        if e.a in byid and e.b in byid and e.a != e.b:  # self-references are noted in the box text
-            shapes.append(_edge_shape(sid, byid[e.a], byid[e.b], e, page.h))
-            sid += 1
-    return (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
-        f'<PageContents xmlns="{NS}" xmlns:r="{RNS}" xml:space="preserve">'
-        "<Shapes>" + "".join(shapes) + "</Shapes></PageContents>"
-    )
-
-
-def write_vsdx(pages: list[Page], out: Path) -> Path:
-    ct = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
-          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
-          '<Default Extension="xml" ContentType="application/xml"/>',
-          '<Override PartName="/visio/document.xml" ContentType="application/vnd.ms-visio.drawing.main+xml"/>',
-          '<Override PartName="/visio/pages/pages.xml" ContentType="application/vnd.ms-visio.pages+xml"/>']
-    for i in range(len(pages)):
-        ct.append(f'<Override PartName="/visio/pages/page{i+1}.xml" ContentType="application/vnd.ms-visio.page+xml"/>')
-    ct.append('<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>')
-    ct.append('<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>')
-    ct.append("</Types>")
-    content_types = "".join(ct)
-
-    root_rels = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-        '<Relationship Id="rId1" Type="http://schemas.microsoft.com/visio/2010/relationships/document" Target="visio/document.xml"/>'
-        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/core-properties" Target="docProps/core.xml"/>'
-        '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>'
-        "</Relationships>"
-    )
-    core_xml = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
-        'xmlns:dc="http://purl.org/dc/elements/1.1/">'
-        "<dc:title>CIA documentation diagrams</dc:title><dc:creator>CIA</dc:creator></cp:coreProperties>"
-    )
-    app_xml = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
-        "<Application>CIA make_diagrams.py</Application></Properties>"
-    )
-    document_xml = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
-        f'<VisioDocument xmlns="{NS}" xmlns:r="{RNS}" xml:space="preserve"></VisioDocument>'
-    )
-    document_rels = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-        '<Relationship Id="rId1" Type="http://schemas.microsoft.com/visio/2010/relationships/pages" Target="pages/pages.xml"/>'
-        "</Relationships>"
-    )
-    pg = [f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<Pages xmlns="{NS}" xmlns:r="{RNS}" xml:space="preserve">']
-    for i, page in enumerate(pages):
-        pg.append(
-            f'<Page ID="{i}" NameU="{esc(page.name)}" Name="{esc(page.name)}" ViewScale="-1" '
-            f'ViewCenterX="{page.w/2:.3f}" ViewCenterY="{page.h/2:.3f}">'
-            "<PageSheet>"
-            f'<Cell N="PageWidth" V="{page.w:.3f}"/><Cell N="PageHeight" V="{page.h:.3f}"/>'
-            '<Cell N="DrawingScaleType" V="0"/>'
-            "</PageSheet>"
-            f'<Rel r:id="rId{i+1}"/></Page>'
+        nodes.append(Node("_note", "Note", [page.note], 0.6, page.h - 1.2,
+                          min(page.w - 1.2, 30.0), 0.9, fill="#FFFDE7", line="#BFAE00", align="left"))
+    for n in nodes:
+        out.append(
+            f'<mxCell id="{esc(pfx + n.nid)}" value="{esc(_node_value(n))}" style="{_node_style(n)}" '
+            f'vertex="1" parent="{pfx}1"><mxGeometry x="{int(n.x * S)}" y="{int(n.y * S)}" '
+            f'width="{int(n.w * S)}" height="{int(n.h * S)}" as="geometry"/></mxCell>'
         )
-    pg.append("</Pages>")
-    pages_xml = "".join(pg)
-    pr = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">']
-    for i in range(len(pages)):
-        pr.append(f'<Relationship Id="rId{i+1}" Type="http://schemas.microsoft.com/visio/2010/relationships/page" Target="page{i+1}.xml"/>')
-    pr.append("</Relationships>")
-    pages_rels = "".join(pr)
+    ids = {n.nid for n in page.nodes}
+    for i, e in enumerate(page.edges):
+        if e.a not in ids or e.b not in ids or e.a == e.b:  # self-references are noted in the box text
+            continue
+        style = f"edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor={e.color};fontSize=10;"
+        if e.dashed:
+            style += "dashed=1;"
+        out.append(
+            f'<mxCell id="{esc(pfx + "e" + str(i))}" value="{esc(e.label)}" style="{style}" edge="1" parent="{pfx}1" '
+            f'source="{esc(pfx + e.a)}" target="{esc(pfx + e.b)}">'
+            f'<mxGeometry relative="1" as="geometry"/></mxCell>'
+        )
+    out.append("</root></mxGraphModel></diagram>")
+    return "".join(out)
 
+
+def write_drawio(pages: list[Page], out: Path) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", content_types)
-        z.writestr("_rels/.rels", root_rels)
-        z.writestr("docProps/core.xml", core_xml)
-        z.writestr("docProps/app.xml", app_xml)
-        z.writestr("visio/document.xml", document_xml)
-        z.writestr("visio/_rels/document.xml.rels", document_rels)
-        z.writestr("visio/pages/pages.xml", pages_xml)
-        z.writestr("visio/pages/_rels/pages.xml.rels", pages_rels)
-        for i, page in enumerate(pages):
-            z.writestr(f"visio/pages/page{i+1}.xml", page_xml(page))
+    body = "".join(page_xml(p, i) for i, p in enumerate(pages))
+    out.write_text(f'<mxfile host="CIA" type="device">{body}</mxfile>', encoding="utf-8")
     return out
 
 
@@ -562,12 +457,12 @@ def main() -> None:
     a = ap.parse_args()
     out = Path(a.out)
     pages = build_pages()
-    vsdx = write_vsdx(pages, out / "CIA_Documentation.vsdx")
+    drawio = write_drawio(pages, out / "CIA_Documentation.drawio")
     svgs = []
     for i, page in enumerate(pages):
         slug = f"{i+1}_" + "".join(c if c.isalnum() else "_" for c in page.name.lower()).strip("_")
         svgs.append(write_svg(page, out / f"{slug}.svg"))
-    print("wrote", vsdx)
+    print("wrote", drawio)
     for sv in svgs:
         print("wrote", sv)
 

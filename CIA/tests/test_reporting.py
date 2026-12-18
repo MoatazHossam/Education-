@@ -425,24 +425,19 @@ def test_xlsx_duplicate_groups_and_component_paths(cia_home, tmp_path):
     assert any(r[2] == "GET /api/items" and r[4] for r in comps)  # component's File path column is resolved
 
 
-def test_visio_architecture_output(cia_home, tmp_path):
-    """Per-run architecture .vsdx is produced, is a valid Visio package, and has a Portfolio page."""
+def test_drawio_architecture_output(cia_home, tmp_path):
+    """Per-run architecture .drawio is produced, is well-formed mxGraph, and has a Portfolio page."""
     import xml.etree.ElementTree as ET
-    import zipfile
 
     from cia.reporting.generate import generate_reports
 
     run_id = build_populated_run(cia_home, tmp_path)
-    outs = generate_reports(cia_home, run_id, formats=["visio"])
-    vpaths = [p for k, p in outs if k == "visio"]
-    assert vpaths, "no visio output produced"
-    vp = vpaths[0]
-    assert vp.suffix == ".vsdx" and vp.exists()
-    z = zipfile.ZipFile(str(vp))
-    assert z.testzip() is None
-    for n in z.namelist():
-        if n.endswith((".xml", ".rels")):
-            ET.fromstring(z.read(n))  # well-formed
-    pages = [n for n in z.namelist() if n.startswith("visio/pages/page") and n.endswith(".xml") and n[-5].isdigit()]
-    assert pages, "no page parts"
-    assert "Portfolio" in z.read("visio/pages/pages.xml").decode("utf-8")
+    outs = generate_reports(cia_home, run_id, formats=["drawio"])
+    dpaths = [p for k, p in outs if k == "drawio"]
+    assert dpaths, "no drawio output produced"
+    dp = dpaths[0]
+    assert dp.suffix == ".drawio" and dp.exists()
+    root = ET.fromstring(dp.read_text(encoding="utf-8"))  # well-formed mxfile
+    assert root.tag == "mxfile"
+    names = [d.get("name") for d in root.findall("diagram")]
+    assert "Portfolio" in names and len(names) >= 1

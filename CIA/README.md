@@ -59,6 +59,7 @@ Samples generated from the synthetic sample archive are in [`samples/`](samples/
 | [D365_FO](docs/D365_FO.md) | Dynamics 365 Finance & Operations module |
 | [SECURITY](docs/SECURITY.md) | threat model and defences |
 | [SECURITY_ROADMAP](docs/SECURITY_ROADMAP.md) | prioritised plan to strengthen security coverage (and what it can never claim) |
+| [diagrams](docs/diagrams/) | Visio (.vsdx) + PDF/SVG: database ERD, pipeline, data-flow and report-generation diagrams |
 | [TESTING](docs/TESTING.md) | test suite and results |
 | [LIMITATIONS](docs/LIMITATIONS.md) | what CIA does not do / cannot claim |
 | [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) | common problems |

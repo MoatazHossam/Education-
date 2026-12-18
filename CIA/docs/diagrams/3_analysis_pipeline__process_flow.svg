@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1870" height="3400" viewBox="0 0 1870 3400" font-family="Segoe UI, Arial, sans-serif">
+<rect width="1870" height="3400" fill="white"/>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,3 L0,6 z" fill="#8A8A8A"/></marker></defs>
+<line x1="892.5" y1="195.5" x2="892.5" y2="289.0" stroke="#4E8A4E" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="892.5" y1="433.5" x2="892.5" y2="505.7" stroke="#4E8A4E" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="892.5" y1="650.2" x2="892.5" y2="722.5" stroke="#4E8A4E" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="892.5" y1="867.0" x2="892.5" y2="939.3" stroke="#4E8A4E" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="892.5" y1="1083.8" x2="892.5" y2="1156.0" stroke="#4E8A4E" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="892.5" y1="1300.5" x2="892.5" y2="1372.8" stroke="#4E8A4E" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="892.5" y1="1517.3" x2="892.5" y2="1589.5" stroke="#4E8A4E" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="892.5" y1="1734.0" x2="892.5" y2="1806.3" stroke="#4E8A4E" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="892.5" y1="1950.8" x2="892.5" y2="2023.0" stroke="#4E8A4E" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="892.5" y1="2167.5" x2="892.5" y2="2239.8" stroke="#4E8A4E" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="892.5" y1="2384.3" x2="892.5" y2="2456.5" stroke="#4E8A4E" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="892.5" y1="2601.0" x2="892.5" y2="2673.3" stroke="#4E8A4E" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="892.5" y1="2817.8" x2="892.5" y2="2890.0" stroke="#4E8A4E" stroke-width="1.6" marker-end="url(#arrow)" />
+<line x1="892.5" y1="3034.5" x2="892.5" y2="3106.8" stroke="#4E8A4E" stroke-width="1.6" marker-end="url(#arrow)" />
+<rect x="51.0" y="3281.0" width="1768.0" height="93.5" rx="5" fill="#FFFDE7" stroke="#BFAE00" stroke-width="1.6"/>
+<text x="61.2" y="3304.8" font-size="13.2" font-weight="bold" fill="#1F3A5F">Note</text>
+<line x1="51.0" y1="3315.0" x2="1819.0" y2="3315.0" stroke="#BFAE00" stroke-width="0.8" opacity="0.6"/>
+<text x="61.2" y="3332.0" font-size="10.6" fill="#333">Sequential phases; progress persisted in phase_status, so runs are resumable and cancellable. A phase failure is recorded and the run continues where it can.</text>
+<rect x="510.0" y="85.0" width="765.0" height="110.5" rx="5" fill="#FFF2CC" stroke="#BF9000" stroke-width="1.6"/>
+<text x="892.5" y="132.4" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">START</text>
+<text x="892.5" y="152.7" font-size="10.6" fill="#333" text-anchor="middle">cia analyze &lt;archive.zip&gt;</text>
+<rect x="510.0" y="289.0" width="765.0" height="144.5" rx="5" fill="#E2EFDA" stroke="#4E8A4E" stroke-width="1.6"/>
+<text x="892.5" y="353.4" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">1. Archive validation</text>
+<text x="892.5" y="373.7" font-size="10.6" fill="#333" text-anchor="middle">SHA-256, central directory, zip-bomb / zip-slip / symlink guards</text>
+<rect x="510.0" y="505.7" width="765.0" height="144.5" rx="5" fill="#E2EFDA" stroke="#4E8A4E" stroke-width="1.6"/>
+<text x="892.5" y="570.2" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">2. Extraction</text>
+<text x="892.5" y="590.4" font-size="10.6" fill="#333" text-anchor="middle">safe streaming extract; nested archives; per-entry limits</text>
+<rect x="510.0" y="722.5" width="765.0" height="144.5" rx="5" fill="#E2EFDA" stroke="#4E8A4E" stroke-width="1.6"/>
+<text x="892.5" y="786.9" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">3. Inventory</text>
+<text x="892.5" y="807.2" font-size="10.6" fill="#333" text-anchor="middle">type/language/encoding; hashing; git status; eligibility</text>
+<rect x="510.0" y="939.3" width="765.0" height="144.5" rx="5" fill="#E2EFDA" stroke="#4E8A4E" stroke-width="1.6"/>
+<text x="892.5" y="1003.7" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">4. Project discovery</text>
+<text x="892.5" y="1023.9" font-size="10.6" fill="#333" text-anchor="middle">detect projects, ecosystems, frameworks, READMEs</text>
+<rect x="510.0" y="1156.0" width="765.0" height="144.5" rx="5" fill="#E2EFDA" stroke="#4E8A4E" stroke-width="1.6"/>
+<text x="892.5" y="1220.4" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">5. Static analysis</text>
+<text x="892.5" y="1240.7" font-size="10.6" fill="#333" text-anchor="middle">per-file analyzers (workers); symbols, imports, components</text>
+<rect x="510.0" y="1372.8" width="765.0" height="144.5" rx="5" fill="#E2EFDA" stroke="#4E8A4E" stroke-width="1.6"/>
+<text x="892.5" y="1437.2" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">6. Dynamics 365 F&amp;O</text>
+<text x="892.5" y="1457.4" font-size="10.6" fill="#333" text-anchor="middle">X++/metadata parse; best-practice rules (if present)</text>
+<rect x="510.0" y="1589.5" width="765.0" height="144.5" rx="5" fill="#E2EFDA" stroke="#4E8A4E" stroke-width="1.6"/>
+<text x="892.5" y="1653.9" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">7. Dependency analysis</text>
+<text x="892.5" y="1674.2" font-size="10.6" fill="#333" text-anchor="middle">manifests/lockfiles; SBOM; advisory matches</text>
+<rect x="510.0" y="1806.3" width="765.0" height="144.5" rx="5" fill="#E2EFDA" stroke="#4E8A4E" stroke-width="1.6"/>
+<text x="892.5" y="1870.7" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">8. Security scanning</text>
+<text x="892.5" y="1890.9" font-size="10.6" fill="#333" text-anchor="middle">file/secret/advisory + APK + external tools</text>
+<rect x="510.0" y="2023.0" width="765.0" height="144.5" rx="5" fill="#E2EFDA" stroke="#4E8A4E" stroke-width="1.6"/>
+<text x="892.5" y="2087.4" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">9. Quality analysis</text>
+<text x="892.5" y="2107.7" font-size="10.6" fill="#333" text-anchor="middle">metrics, thresholds, Ruff/ESLint/radon</text>
+<rect x="510.0" y="2239.8" width="765.0" height="144.5" rx="5" fill="#E2EFDA" stroke="#4E8A4E" stroke-width="1.6"/>
+<text x="892.5" y="2304.2" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">10. Architecture</text>
+<text x="892.5" y="2324.4" font-size="10.6" fill="#333" text-anchor="middle">diagrams, entry points, main paths</text>
+<rect x="510.0" y="2456.5" width="765.0" height="144.5" rx="5" fill="#E2EFDA" stroke="#4E8A4E" stroke-width="1.6"/>
+<text x="892.5" y="2520.9" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">11. Cross-project</text>
+<text x="892.5" y="2541.2" font-size="10.6" fill="#333" text-anchor="middle">duplicates, similarity, reuse</text>
+<rect x="510.0" y="2673.3" width="765.0" height="144.5" rx="5" fill="#E2EFDA" stroke="#4E8A4E" stroke-width="1.6"/>
+<text x="892.5" y="2737.7" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">12. AI packets</text>
+<text x="892.5" y="2757.9" font-size="10.6" fill="#333" text-anchor="middle">local packets; nothing sent unless enabled</text>
+<rect x="510.0" y="2890.0" width="765.0" height="144.5" rx="5" fill="#E2EFDA" stroke="#4E8A4E" stroke-width="1.6"/>
+<text x="892.5" y="2954.4" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">13. Report generation</text>
+<text x="892.5" y="2974.7" font-size="10.6" fill="#333" text-anchor="middle">PDF / DOCX / XLSX / HTML / JSON / SBOM / D365 / AI guide</text>
+<rect x="510.0" y="3106.8" width="765.0" height="110.5" rx="5" fill="#EDEDED" stroke="#808080" stroke-width="1.6"/>
+<text x="892.5" y="3154.2" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">END — reports in reports/&lt;RUN-ID&gt;/</text>
+<text x="892.5" y="3174.4" font-size="10.6" fill="#333" text-anchor="middle">COMPLETE or INCOMPLETE (coverage banner)</text>
+<rect x="1445.0" y="1360.0" width="357.0" height="221.0" rx="5" fill="#FCE4D6" stroke="#C55A11" stroke-width="1.6"/>
+<text x="1623.5" y="1437.7" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">SQLite</text>
+<text x="1623.5" y="1452.8" font-size="13.2" font-weight="bold" fill="#1F3A5F" text-anchor="middle">(cia.db)</text>
+<text x="1623.5" y="1473.1" font-size="10.6" fill="#333" text-anchor="middle">every phase reads/writes here</text>
+<text x="1623.5" y="1490.5" font-size="10.6" fill="#333" text-anchor="middle">phase_status, files, findings,</text>
+<text x="1623.5" y="1507.9" font-size="10.6" fill="#333" text-anchor="middle">reports, ...</text>
+</svg>

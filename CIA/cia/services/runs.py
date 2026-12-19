@@ -179,7 +179,10 @@ def prepare_resume(settings: CIASettings, run_id: str) -> None:
 def list_runs(settings: CIASettings, limit: int = 100) -> list[dict[str, Any]]:
     init_db(settings.database_path)
     with session_scope(settings.database_path) as s:
-        rows = s.execute(select(AnalysisRun).order_by(AnalysisRun.created_at.desc()).limit(limit)).scalars().all()
+        rows = s.execute(
+            select(AnalysisRun).where(AnalysisRun.status != RunStatus.DELETING)
+            .order_by(AnalysisRun.created_at.desc()).limit(limit)
+        ).scalars().all()
         return [run_summary(r) for r in rows]
 
 
@@ -204,6 +207,26 @@ def run_summary(r: AnalysisRun) -> dict[str, Any]:
     }
 
 
+def mark_run_deleting(settings: CIASettings, run_id: str) -> None:
+    """Flag a run for deletion in one fast single-row write so it leaves the listings immediately.
+
+    Deleting a large run is slow (SQLite cascades through every ``files``/``security_findings``/… row, then
+    the multi-GB extracted workspace is removed from disk). Doing that inside the HTTP request makes the
+    request hang and the row appear "stuck" in the dashboard. Instead the dashboard flags the run here
+    (instant), hides ``deleting`` runs from listings, and runs the heavy :func:`delete_run` in the
+    background. Refuses an active run (cancel it first)."""
+    def _mark() -> None:
+        with session_scope(settings.database_path) as s:
+            run = s.get(AnalysisRun, run_id)
+            if run is None:
+                raise CIAError(f"unknown run {run_id}")
+            if run.status in RunStatus.ACTIVE and pid_alive(run.worker_pid):
+                raise CIAError("cancel the run before deleting it")
+            run.status = RunStatus.DELETING
+
+    _with_lock_retry(_mark, "mark the run for deletion")
+
+
 def _delete_run_rows(settings: CIASettings, run_id: str) -> Path:
     """Delete a run and its cascaded rows in one transaction; return the run's workspace path."""
     with session_scope(settings.database_path) as s:
@@ -223,6 +246,26 @@ def delete_run(settings: CIASettings, run_id: str, delete_files: bool = True) ->
     ws = _with_lock_retry(lambda: _delete_run_rows(settings, run_id), "delete the run")
     if delete_files:
         _remove_run_files(settings, run_id, ws)
+
+
+def sweep_deleting_runs(settings: CIASettings) -> int:
+    """Finish any runs left in the ``deleting`` state by a previous session (e.g. the dashboard was closed
+    mid-delete). Best-effort: a failure to clean one run never blocks the others. Returns how many were
+    removed. Safe to call on every dashboard startup; a no-op when nothing is pending."""
+    try:
+        with session_scope(settings.database_path) as s:
+            ids = [r for (r,) in s.execute(
+                select(AnalysisRun.id).where(AnalysisRun.status == RunStatus.DELETING)).all()]
+    except Exception:
+        return 0
+    cleaned = 0
+    for rid in ids:
+        try:
+            delete_run(settings, rid)
+            cleaned += 1
+        except Exception:
+            pass
+    return cleaned
 
 
 def _remove_run_files(settings: CIASettings, run_id: str, ws: Path | None) -> None:

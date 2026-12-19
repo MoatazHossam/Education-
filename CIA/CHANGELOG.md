@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Fixed
+- **Deleting a large run appeared to hang / the row kept coming back.** Deleting a run cascades through every
+  `files` / `security_findings` / `imports` row (hundreds of thousands for a multi-GB codebase) and then removes
+  the extracted workspace from disk - all of which ran *inside* the HTTP request. For big runs the DELETE request
+  stayed pending (the dashboard row never disappeared, and a refresh during the delete showed it again); small runs
+  deleted instantly. The dashboard now **flags the run as `deleting` in one fast write** (so it leaves the listing
+  immediately) and performs the heavy cascade delete + workspace/report/log removal **in the background**; a run
+  left mid-delete by a closed dashboard is finished on next startup (`sweep_deleting_runs`). The `cia delete` CLI
+  command still deletes synchronously. Regression tests cover the instant flag, the active-run guard and the
+  startup sweep.
 - **Starting or deleting a run could fail with "database is locked"** when another CIA window or an active
   analysis held the SQLite write lock. Both `create_run` and `delete_run` now go through a shared retry helper
   (`_with_lock_retry`) that retries the transient lock briefly and, if it persists, raises a clear message (shown

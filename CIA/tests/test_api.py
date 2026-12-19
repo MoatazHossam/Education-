@@ -326,6 +326,54 @@ def test_delete_run_persistent_lock_raises_clear_error(cia_home, monkeypatch):
     assert "busy" in str(ei.value).lower()
 
 
+def test_mark_run_deleting_hides_run_immediately(cia_home, make_zip):
+    """A delete flags the run (fast) so it leaves listings at once; the row + files go in the background."""
+    from cia.core.constants import RunStatus
+    from cia.services.runs import create_run, list_runs, mark_run_deleting
+
+    run_id = create_run(cia_home, make_zip({"x/a.py": "a = 1\n"}))
+    assert any(r["id"] == run_id for r in list_runs(cia_home))
+    mark_run_deleting(cia_home, run_id)
+    # Hidden from listings right away, but the row still exists (to be cleaned in the background).
+    assert all(r["id"] != run_id for r in list_runs(cia_home))
+    with session_scope(cia_home.database_path) as s:
+        assert s.get(AnalysisRun, run_id).status == RunStatus.DELETING
+
+
+def test_mark_run_deleting_refuses_active_run(cia_home, make_zip):
+    import os
+
+    from cia.core.constants import RunStatus
+    from cia.core.errors import CIAError
+    from cia.services.runs import create_run, mark_run_deleting
+
+    run_id = create_run(cia_home, make_zip({"x/a.py": "a = 1\n"}))
+    with session_scope(cia_home.database_path) as s:
+        run = s.get(AnalysisRun, run_id)
+        run.status = RunStatus.RUNNING
+        run.worker_pid = os.getpid()  # a live pid -> must refuse until cancelled
+    with pytest.raises(CIAError) as ei:
+        mark_run_deleting(cia_home, run_id)
+    assert "cancel" in str(ei.value).lower()
+
+
+def test_sweep_deleting_runs_finishes_pending(cia_home, make_zip):
+    """A run left in the 'deleting' state (crash mid-delete) is cleaned up by the startup sweep."""
+    from cia.core.constants import RunStatus
+    from cia.services.runs import create_run, sweep_deleting_runs
+
+    run_id = create_run(cia_home, make_zip({"x/a.py": "a = 1\n"}))
+    ws = cia_home.workspace_dir / run_id
+    assert ws.exists()
+    with session_scope(cia_home.database_path) as s:
+        s.get(AnalysisRun, run_id).status = RunStatus.DELETING
+    assert sweep_deleting_runs(cia_home) == 1
+    assert not ws.exists()
+    with session_scope(cia_home.database_path) as s:
+        assert s.get(AnalysisRun, run_id) is None
+    assert sweep_deleting_runs(cia_home) == 0  # nothing left to do
+
+
 # ----------------------------------------------------------------------- data endpoints
 def test_projects_list_and_detail(client, populated):
     d = client.get(f"/api/runs/{populated}/projects").json()

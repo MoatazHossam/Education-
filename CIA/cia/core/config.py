@@ -152,6 +152,9 @@ class AnalysisSettings(BaseModel):
     max_source_file_lines: int = 50_000
     max_line_length_for_patterns: int = 4000
     per_file_time_budget_seconds: float = 20.0
+    # Interprocedural / cross-file Python taint (security roadmap P3-2); whole-program, read-only AST pass.
+    interprocedural_taint: bool = True
+    interproc_max_files: int = 2000
     batch_timeout_seconds: int = 600
     excluded_dir_names: list[str] = Field(default_factory=lambda: list(DEFAULT_EXCLUDED_DIRS))
     generated_file_patterns: list[str] = Field(default_factory=lambda: list(DEFAULT_GENERATED_PATTERNS))

@@ -33,6 +33,22 @@
   spread across the whole report, with no single hotspot, so a larger speedup would need bypassing python-docx's API.
 
 ### Added
+- **Interprocedural / cross-file taint analysis for Python - security roadmap P3-2**: a new whole-program pass
+  (`cia/security/interproc.py`, scanner `cia-taint`, rules `CIA-TAINT-IP-{SQLI,CMDI,CODE}`) follows request input
+  (`request.*` / `input()`) **across function calls and across files** within a project, in two read-only AST
+  passes (nothing is executed). It first computes conservative per-function summaries in a fixpoint - can the
+  function return request input, which parameters flow to its return value, and which parameters reach an injection
+  sink - then reports two shapes the per-function pass (P2-1) cannot see: a value **returned** by a (possibly
+  distant) function that reaches a sink in the caller, and request input **passed into** a function that reaches a
+  sink with that argument. Each finding names both ends of the flow with `file:line`. Call resolution is
+  name-based (a same-file definition, or the *only* project-wide definition of that name; ambiguous names are
+  skipped), so confidence is **medium** when both ends are in one file and **low** when the flow crosses files;
+  dynamic dispatch, monkey-patching and `getattr` are not followed, and a finding is a high-signal *candidate*, not
+  a proof of exploitability. Findings run under the `cia-taint` scanner (re-runs are idempotent; cross-tool
+  calibration can merge them with a corroborating finding at the same place). New settings
+  `analysis.interprocedural_taint` (default `true`) and `analysis.interproc_max_files` (default 2000). This
+  completes every planned security-roadmap item (P1-P3). Tests in `tests/test_security_interproc.py` (unit +
+  end-to-end through the pipeline).
 - **SCA reachability filtering - security roadmap P3-1**: a dependency-vulnerability finding for a **direct**
   pypi/npm package that the declaring project never imports is now **down-ranked** (confidence lowered one notch and
   tagged `reachability: declared_not_imported`, with a note), so real exposure is prioritised over declared-but-

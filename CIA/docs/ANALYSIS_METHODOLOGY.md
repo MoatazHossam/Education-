@@ -90,7 +90,20 @@ For **Python**, injection findings are additionally backed by **intraprocedural 
 tracks values from request input (`request.*` / `input()`) to SQL/command/code-evaluation sinks within a single
 function, so a parameterised or sanitised query is not flagged while a query built from request data over several
 statements is. It is intraprocedural (values are not followed across function calls) and does not prove
-exploitability. When CIA's own rules and external tools report the same issue at one `path:line:CWE`, the findings
+exploitability.
+
+An additional **interprocedural / cross-file taint** pass (`cia/security/interproc.py`, scanner `cia-taint`,
+rules `CIA-TAINT-IP-*`) then follows the same request input *across function calls and files* within a project,
+using two read-only AST passes (nothing is executed): it first computes conservative per-function summaries
+(can the function return request input? which parameters flow to its return value, and which reach a sink?) in a
+fixpoint, then reports request input that is **returned** by one function and reaches a sink in another, or
+**passed into** a function that reaches a sink with that argument - naming both ends with `file:line`. Call
+resolution is name-based (a same-file definition, or the only project-wide definition of that name; ambiguous
+names are skipped), so confidence is **medium** when both ends are in one file and **low** when the flow crosses
+files; dynamic dispatch and monkey-patching are not followed, and a finding is a high-signal candidate, not a
+proof. It can be disabled with `analysis.interprocedural_taint=false`.
+
+When CIA's own rules and external tools report the same issue at one `path:line:CWE`, the findings
 are merged into one calibrated finding (agreement raises confidence).
 
 A dependency-vulnerability finding for a **direct** pypi/npm package the project declares but never imports is

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -27,7 +28,20 @@ def create_app(
     """Build the dashboard app. ``launcher`` starts an analysis worker (default: detached process)."""
     settings.ensure_dirs()
     init_db(settings.database_path)
-    app = FastAPI(title=f"{APP_NAME} (CIA)", version=__version__, docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
+
+    @asynccontextmanager
+    async def _lifespan(_app: FastAPI):
+        # Finish any run left in the "deleting" state (e.g. the dashboard was closed mid-delete) in the
+        # background so it never lingers. No-op when nothing is pending; failures never block startup.
+        import threading
+
+        from cia.services.runs import sweep_deleting_runs
+
+        threading.Thread(target=sweep_deleting_runs, args=(settings,), daemon=True).start()
+        yield
+
+    app = FastAPI(title=f"{APP_NAME} (CIA)", version=__version__, docs_url=None, redoc_url=None,
+                  openapi_url="/api/openapi.json", lifespan=_lifespan)
     app.state.settings = settings
     app.state.api_token = get_or_create_token(settings)
     if launcher is None:

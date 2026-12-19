@@ -7,6 +7,7 @@ footer repeats the banner (COMPLETE / INCOMPLETE) and the analysis ID.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
@@ -27,6 +28,35 @@ from cia import APP_NAME
 from cia.core.constants import Severity, Verification
 from cia.reporting.common import basis_label, fmt_bytes, fmt_dt, fmt_int, fmt_pct, ref, safe_evidence, severity_label
 from cia.reporting.context import ReportContext
+
+# Right-to-left shaping. ReportLab does not reshape Arabic letters into their connected forms or apply the
+# Unicode bidirectional algorithm, so Arabic comes out disconnected and in reversed order. When these two
+# optional libraries are present, RTL runs are reshaped + reordered to visual order before drawing; without
+# them, text is left unchanged (English is unaffected either way).
+try:
+    import arabic_reshaper
+
+    try:
+        from bidi.algorithm import get_display
+    except Exception:  # pragma: no cover - newer python-bidi moved the symbol
+        from bidi import get_display
+    _RTL_OK = True
+except Exception:  # pragma: no cover - libraries not installed
+    _RTL_OK = False
+
+# Hebrew, Arabic, Syriac, Thaana, Arabic Supplement/Extended-A and the Arabic Presentation Forms.
+_RTL_RE = re.compile(r"[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0780-\u07BF\u0750-\u077F\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]")
+
+
+def _shape_rtl(s: str) -> str:
+    """Reshape + reorder Arabic/Hebrew runs to visual order for ReportLab. No-op for text with no RTL
+    characters, or when the optional libraries are unavailable."""
+    if not (_RTL_OK and s and _RTL_RE.search(s)):
+        return s
+    try:
+        return get_display(arabic_reshaper.reshape(s))
+    except Exception:  # pragma: no cover - never let shaping break report generation
+        return s
 
 SEV_COLORS = {
     Severity.CRITICAL: colors.HexColor("#8B0000"),
@@ -103,7 +133,9 @@ class _Writer:
         if limit and len(s) > limit:
             s = s[: limit - 1] + "\u2026"
         if not self.unicode:
-            s = s.encode("cp1252", "replace").decode("cp1252")
+            s = s.encode("cp1252", "replace").decode("cp1252")  # standard (non-Unicode) font: Arabic cannot render
+        else:
+            s = _shape_rtl(s)  # reshape + reorder Arabic/Hebrew so it renders correctly with a Unicode font
         return escape(s)
 
     def p(self, text: str, style: str = "body") -> Paragraph:

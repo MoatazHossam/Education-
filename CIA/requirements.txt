@@ -15,6 +15,10 @@ python-docx==1.2.0
 lxml==6.2.1
 reportlab==5.1.3
 pillow==13.0.0
+# Right-to-left shaping for Arabic/Hebrew in the PDF reports (ReportLab does not reshape or reorder RTL text).
+# Both are pure Python, so install.bat never needs a compiler.
+arabic-reshaper==3.0.0
+python-bidi==0.4.2
 openpyxl==3.1.5
 et_xmlfile==2.0.0
 psutil==7.2.2

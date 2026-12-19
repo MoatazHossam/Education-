@@ -145,6 +145,29 @@ def test_django_urls_and_models():
     assert any(c.kind == "db_relation" and c.metadata["to_table"] == "Customer" for c in r.components)
 
 
+def test_odoo_models_columns_and_relations():
+    """Odoo models inherit models.Model like Django but declare fields via fields.* and identify by _name;
+    columns and Many2one/One2many/Many2many relations must be extracted (not an empty, relation-less table)."""
+    src = (
+        "from odoo import models, fields\n"
+        "class SaleOrder(models.Model):\n"
+        "    _name = 'sale.order'\n"
+        "    _description = 'Sales Order'\n"
+        "    name = fields.Char(required=True)\n"
+        "    amount_total = fields.Float()\n"
+        "    partner_id = fields.Many2one('res.partner', string='Customer')\n"
+        "    line_ids = fields.One2many('sale.order.line', 'order_id')\n"
+        "    tag_ids = fields.Many2many(comodel_name='crm.tag')\n"
+    )
+    r = run(src, name="sale_order.py")
+    table = next(c for c in r.components if c.kind == "db_table")
+    assert table.name == "sale.order" and table.metadata["orm"] == "Odoo" and table.metadata["model"] == "SaleOrder"
+    assert {"name", "amount_total", "partner_id", "line_ids", "tag_ids"} <= set(table.metadata["columns"])
+    rels = {c.metadata["to_table"] for c in r.components if c.kind == "db_relation"}
+    assert {"res.partner", "sale.order.line", "crm.tag"} <= rels
+    assert all(c.metadata["from_table"] == "sale.order" for c in r.components if c.kind == "db_relation")
+
+
 def test_python2_falls_back_to_patterns():
     src = "import os\nclass Old:\n    def m(self):\n        print 'hello'\n\ndef f(x):\n    return x\n"
     r = run(src)

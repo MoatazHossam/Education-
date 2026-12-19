@@ -3,6 +3,39 @@
 ## Unreleased
 
 ### Fixed
+- **Database ERD (in the per-project architecture diagram): tables came out tiny and relationships were not
+  drawn, especially for Odoo projects.** Odoo models inherit `models.Model` (the same base as Django) but declare
+  their columns with `fields.Char(...)` / `fields.Many2one(...)` and identify themselves with `_name`, none of
+  which the Python analyzer recognised - so Odoo tables were detected with **no columns** (hence tiny boxes) and
+  **no relations** (hence no edges). The analyzer now understands Odoo: it reads `_name`/`_inherit` as the table
+  identity, `fields.*` as columns, and `Many2one`/`One2many`/`Many2many` (positional or `comodel_name=`) as
+  relations. The ERD renderer now also (a) matches a relation's endpoints to a table node by **model name or
+  table name**, normalised (so a Django FK to `Customer` connects to the `customers` table, and Odoo dotted names
+  like `sale.order` resolve), and (b) **sizes the boxes to their content** so tables are readable. Relations to
+  tables outside the analysed project (e.g. framework/core models) are simply not drawn. Regression tests for the
+  Odoo analyzer and the ERD endpoint matching.
+- **Arabic (and other right-to-left) text was garbled in the PDF reports** - letters appeared disconnected and
+  in reversed order (e.g. project names from Arabic source trees). ReportLab does not reshape Arabic into its
+  connected presentation forms or apply the Unicode bidirectional algorithm, so RTL runs are now reshaped and
+  reordered to visual order (via `arabic-reshaper` + `python-bidi`, both pure-Python) before they are drawn, for
+  every PDF field, table cell and chart label. English text is unaffected; if the two libraries are missing, text
+  is rendered unchanged rather than failing. The DOCX/HTML reports already render RTL correctly (Word and browsers
+  shape it themselves). Regression test for the shaping helper.
+- **Windows: an optional tool installed in CIA's venv could fail with "[WinError 193] %1 is not a valid Win32
+  application"** (seen with checkov). A pip console script is installed both as ``name.exe`` (a real launcher)
+  and as an extension-less ``name`` (a plain Python entry-point script); when CIA's venv was not on ``PATH`` the
+  tool lookup probed the extension-less ``name`` first, which Windows cannot execute. The lookup now tries the
+  executable forms (``.exe`` / ``.cmd`` / ``.bat``) before the extension-less name on Windows. Regression test
+  for the candidate ordering.
+- **Deleting a large run appeared to hang / the row kept coming back.** Deleting a run cascades through every
+  `files` / `security_findings` / `imports` row (hundreds of thousands for a multi-GB codebase) and then removes
+  the extracted workspace from disk - all of which ran *inside* the HTTP request. For big runs the DELETE request
+  stayed pending (the dashboard row never disappeared, and a refresh during the delete showed it again); small runs
+  deleted instantly. The dashboard now **flags the run as `deleting` in one fast write** (so it leaves the listing
+  immediately) and performs the heavy cascade delete + workspace/report/log removal **in the background**; a run
+  left mid-delete by a closed dashboard is finished on next startup (`sweep_deleting_runs`). The `cia delete` CLI
+  command still deletes synchronously. Regression tests cover the instant flag, the active-run guard and the
+  startup sweep.
 - **Starting or deleting a run could fail with "database is locked"** when another CIA window or an active
   analysis held the SQLite write lock. Both `create_run` and `delete_run` now go through a shared retry helper
   (`_with_lock_retry`) that retries the transient lock briefly and, if it persists, raises a clear message (shown

@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -308,12 +308,16 @@ def resume_run(request: Request, run_id: str) -> dict[str, Any]:
 
 
 @router.delete("/runs/{run_id}")
-def delete_run(request: Request, run_id: str) -> dict[str, Any]:
+def delete_run(request: Request, run_id: str, background: BackgroundTasks) -> dict[str, Any]:
     settings = get_settings(request)
+    # Flag the run as deleting (a fast single-row write) so it disappears from the dashboard at once, then
+    # do the slow cascade delete + workspace/report/log removal in the background. A big run (hundreds of
+    # thousands of rows, a multi-GB workspace) would otherwise make this request hang.
     try:
-        run_service.delete_run(settings, run_id)
+        run_service.mark_run_deleting(settings, run_id)
     except CIAError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
+    background.add_task(run_service.delete_run, settings, run_id)
     return {"run_id": run_id, "deleted": True}
 
 

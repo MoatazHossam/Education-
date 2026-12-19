@@ -29,6 +29,7 @@ class RunStatus:
     FAILED = "failed"
     CANCELLED = "cancelled"
     INTERRUPTED = "interrupted"  # process died / stopped; resumable
+    DELETING = "deleting"  # soft-deleted: hidden from listings while its rows + files are removed in the background
 
     ACTIVE = {QUEUED, RUNNING}
     RESUMABLE = {FAILED, CANCELLED, INTERRUPTED}

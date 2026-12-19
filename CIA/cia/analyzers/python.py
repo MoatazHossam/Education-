@@ -426,17 +426,33 @@ class _Visitor(ast.NodeVisitor):
         _ = dnames
 
     def _orm_model(self, node: ast.ClassDef, bases: list[str]) -> None:
-        is_django = any(b.endswith("models.Model") or b == "Model" and "django.db" in "".join(self._modules) for b in bases)
-        tablename = None
+        mods = "".join(self._modules)
+        tablename = None  # SQLAlchemy __tablename__
+        odoo_name = None  # Odoo _name / _inherit (its "table" identity, e.g. 'sale.order')
         is_sqla = False
+        is_odoo = False
         for stmt in node.body:
-            if isinstance(stmt, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__tablename__" for t in stmt.targets):
-                tablename = _const_str(stmt.value)
-                is_sqla = True
-        if any(b in ("Base", "DeclarativeBase", "db.Model", "SQLModel") or b.endswith(".Base") for b in bases) and (tablename or "sqlalchemy" in "".join(self._modules) or "sqlmodel" in "".join(self._modules)):
+            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                tid = stmt.targets[0].id
+                if tid == "__tablename__":
+                    tablename = _const_str(stmt.value)
+                    is_sqla = True
+                elif tid in ("_name", "_inherit"):
+                    is_odoo = True
+                    if odoo_name is None:
+                        odoo_name = _const_str(stmt.value)
+        # Odoo models inherit models.Model / TransientModel / AbstractModel - the same models.Model base as
+        # Django - so they are told apart by the odoo import and the _name/_inherit attributes.
+        base_is_model = any(b.endswith(("models.Model", "models.TransientModel", "models.AbstractModel")) for b in bases)
+        if base_is_model and (is_odoo or "odoo" in mods or "openerp" in mods):
+            is_odoo = True
+        is_django = not is_odoo and any(b.endswith("models.Model") or (b == "Model" and "django.db" in mods) for b in bases)
+        if any(b in ("Base", "DeclarativeBase", "db.Model", "SQLModel") or b.endswith(".Base") for b in bases) and (tablename or "sqlalchemy" in mods or "sqlmodel" in mods):
             is_sqla = True
-        if not (is_django or is_sqla):
+        if not (is_django or is_sqla or is_odoo):
             return
+        orm = "Odoo" if is_odoo else ("Django" if is_django else "SQLAlchemy")
+        table = odoo_name or tablename or node.name
         fields: list[str] = []
         for stmt in node.body:
             target = None
@@ -448,14 +464,20 @@ class _Visitor(ast.NodeVisitor):
             if target is None or target.startswith("__"):
                 continue
             call_name = _dotted(value.func) if isinstance(value, ast.Call) else ""
-            if is_django and call_name.split(".")[-1].endswith("Field") or call_name.split(".")[-1] in ("ForeignKey", "OneToOneField", "ManyToManyField"):
+            parts = call_name.split(".")
+            last = parts[-1]
+            via_fields = len(parts) >= 2 and parts[-2] == "fields"  # Odoo: fields.Char(...), fields.Many2one(...)
+            if is_django and (last.endswith("Field") or last in ("ForeignKey", "OneToOneField", "ManyToManyField")):
                 fields.append(target)
-            elif is_sqla and (call_name.split(".")[-1] in ("Column", "mapped_column", "relationship", "Field") or value is None):
+            elif is_sqla and (last in ("Column", "mapped_column", "relationship", "Field") or value is None):
+                fields.append(target)
+            elif is_odoo and via_fields:
                 fields.append(target)
             if isinstance(value, ast.Call):
-                last = call_name.split(".")[-1]
                 target_table = None
-                if last in ("ForeignKey", "OneToOneField", "ManyToManyField") and value.args:
+                if is_odoo and via_fields and last in ("Many2one", "One2many", "Many2many") and value.args:
+                    target_table = _const_str(value.args[0])  # Odoo comodel_name, e.g. 'res.partner'
+                elif last in ("ForeignKey", "OneToOneField", "ManyToManyField") and value.args:
                     target_table = _const_str(value.args[0]) or _dotted(value.args[0])
                 for a in value.args:
                     if isinstance(a, ast.Call) and _dotted(a.func).split(".")[-1] == "ForeignKey" and a.args:
@@ -463,19 +485,18 @@ class _Visitor(ast.NodeVisitor):
                         if ref:
                             target_table = ref.split(".")[0]
                 for kw in value.keywords:
-                    if kw.arg == "foreign_key":
+                    if kw.arg in ("foreign_key", "comodel_name"):
                         ref = _const_str(kw.value)
                         if ref:
-                            target_table = ref.split(".")[0]
+                            target_table = ref if is_odoo else ref.split(".")[0]
                 if target_table:
-                    src = tablename or node.name
-                    self.comps.add(ComponentRec(kind="db_relation", name=f"{src}->{target_table}", line=stmt.lineno, confidence="high",
-                                                detail=f"{'Django' if is_django else 'SQLAlchemy'} relation field {target}",
-                                                metadata={"from_table": src, "to_table": target_table, "columns": [target],
-                                                          "relation": last, "orm": "Django" if is_django else "SQLAlchemy"}))
-        self.comps.add(ComponentRec(kind="db_table", name=tablename or node.name, line=node.lineno, confidence="high",
-                                    detail=f"{'Django' if is_django else 'SQLAlchemy'} model {node.name}",
-                                    metadata={"orm": "Django" if is_django else "SQLAlchemy", "model": node.name, "columns": fields[:200]}))
+                    self.comps.add(ComponentRec(kind="db_relation", name=f"{table}->{target_table}", line=stmt.lineno, confidence="high",
+                                                detail=f"{orm} relation field {target}",
+                                                metadata={"from_table": table, "to_table": target_table, "columns": [target],
+                                                          "relation": last, "orm": orm}))
+        self.comps.add(ComponentRec(kind="db_table", name=table, line=node.lineno, confidence="high",
+                                    detail=f"{orm} model {node.name}",
+                                    metadata={"orm": orm, "model": node.name, "name": table, "columns": fields[:200]}))
 
     # ----------------------------------------------------------------- statements / calls
     def visit_Try(self, node: ast.Try) -> None:

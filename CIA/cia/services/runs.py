@@ -24,6 +24,24 @@ from cia.database.models import AnalysisRun, PhaseStatus
 from cia.database.session import init_db, session_scope
 
 
+def _with_lock_retry(action, what: str, attempts: int = 6):
+    """Run a DB write, retrying briefly on SQLite 'database is locked' (a concurrent CIA window or an
+    active analysis). On persistent lock, raise a clear CIAError instead of a raw OperationalError/500."""
+    last: OperationalError | None = None
+    for attempt in range(attempts):
+        try:
+            return action()
+        except OperationalError as exc:
+            if "locked" not in str(exc).lower():
+                raise
+            last = exc
+            time.sleep(0.4 * (attempt + 1))
+    raise CIAError(
+        f"the database is busy (locked) while trying to {what} - another CIA window or a running analysis "
+        "may be using it. Close any other CIA windows, wait for an active run to finish, then try again."
+    ) from last
+
+
 def create_run(
     settings: CIASettings,
     source: str | Path,
@@ -49,25 +67,29 @@ def create_run(
     ws = ws_root / run_id
     ws.mkdir(parents=True, exist_ok=True)
     extraction = (ws / "extracted") if kind == "zip" else src
-    with session_scope(settings.database_path) as s:
-        s.add(
-            AnalysisRun(
-                id=run_id,
-                label=label,
-                source_path=str(src),
-                source_kind=kind,
-                source_filename=src.name,
-                source_size_bytes=src.stat().st_size if kind == "zip" else None,
-                workspace_path=str(ws),
-                extraction_path=str(extraction),
-                status=RunStatus.QUEUED,
-                expected_projects_json=json.dumps(expected_projects) if expected_projects else None,
-                parent_run_id=parent_run_id,
-                config_json=json.dumps(settings.snapshot(), default=str),
+
+    def _insert() -> None:
+        with session_scope(settings.database_path) as s:
+            s.add(
+                AnalysisRun(
+                    id=run_id,
+                    label=label,
+                    source_path=str(src),
+                    source_kind=kind,
+                    source_filename=src.name,
+                    source_size_bytes=src.stat().st_size if kind == "zip" else None,
+                    workspace_path=str(ws),
+                    extraction_path=str(extraction),
+                    status=RunStatus.QUEUED,
+                    expected_projects_json=json.dumps(expected_projects) if expected_projects else None,
+                    parent_run_id=parent_run_id,
+                    config_json=json.dumps(settings.snapshot(), default=str),
+                )
             )
-        )
-        for i, name in enumerate(PHASE_NAMES):
-            s.add(PhaseStatus(run_id=run_id, phase=name, order=i, status=PhaseState.PENDING))
+            for i, name in enumerate(PHASE_NAMES):
+                s.add(PhaseStatus(run_id=run_id, phase=name, order=i, status=PhaseState.PENDING))
+
+    _with_lock_retry(_insert, "start the analysis")
     return run_id
 
 
@@ -197,25 +219,8 @@ def _delete_run_rows(settings: CIASettings, run_id: str) -> Path:
 
 def delete_run(settings: CIASettings, run_id: str, delete_files: bool = True) -> None:
     # The cascade delete is one write transaction; if another CIA window or an active run holds the
-    # SQLite write lock it can surface as "database is locked" even with busy_timeout. Retry briefly,
-    # then report it as a clear, user-facing condition instead of a 500.
-    ws: Path | None = None
-    last: OperationalError | None = None
-    for attempt in range(6):
-        try:
-            ws = _delete_run_rows(settings, run_id)
-            break
-        except OperationalError as exc:
-            if "locked" not in str(exc).lower():
-                raise
-            last = exc
-            time.sleep(0.4 * (attempt + 1))
-    else:
-        raise CIAError(
-            "the database is busy (locked) - another CIA window or a running analysis may be using it. "
-            "Close other CIA windows (or stop the duplicate on the other port), wait for active runs to finish, "
-            "then delete again."
-        ) from last
+    # SQLite write lock it can surface as "database is locked". Retry briefly, then report it clearly.
+    ws = _with_lock_retry(lambda: _delete_run_rows(settings, run_id), "delete the run")
     if delete_files:
         _remove_run_files(settings, run_id, ws)
 

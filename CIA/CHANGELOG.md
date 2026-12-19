@@ -3,10 +3,11 @@
 ## Unreleased
 
 ### Fixed
-- **Deleting a run could fail with "database is locked"** when another CIA window (e.g. a second dashboard on a
-  different port) or an active analysis held the SQLite write lock during the cascade delete. `delete_run` now
-  retries the transient lock briefly and, if it persists, raises a clear message (shown as a 409 in the dashboard)
-  telling the user to close the other CIA window / wait for active runs - instead of surfacing a 500 traceback.
+- **Starting or deleting a run could fail with "database is locked"** when another CIA window or an active
+  analysis held the SQLite write lock. Both `create_run` and `delete_run` now go through a shared retry helper
+  (`_with_lock_retry`) that retries the transient lock briefly and, if it persists, raises a clear message (shown
+  as a 400/409 in the dashboard) telling the user to close the other CIA window / wait for active runs - instead of
+  surfacing a 500 traceback. Run one dashboard per database.
 - **Windows: a phase could crash on non-Latin text** (`UnicodeEncodeError: 'charmap' codec ...`). Progress and
   event lines were printed to a cp1252 stream, so a project name or symbol with Arabic (or other non-cp1252)
   characters aborted the phase (e.g. architecture). Progress printing is now encoding-safe (`_safe_print`) and the

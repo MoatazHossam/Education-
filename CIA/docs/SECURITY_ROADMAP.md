@@ -48,7 +48,7 @@ Effort: **S** ≈ days · **M** ≈ 1–2 weeks · **L** ≈ a month+. Each item
 | P2-2 | IaC / container misconfiguration scanning (Trivy/Checkov) — **done** (Checkov + Trivy misconfig) | Med | S–M | Low |
 | P2-3 | Severity/confidence calibration + de-duplication across tools — **done** | Med | M | Low |
 | P3-1 | Reachability / dependency-usage filtering for SCA — **done** (Python/npm) | Med | L | Med |
-| P3-2 | Interprocedural / cross-file taint | High | L+ | High |
+| P3-2 | Interprocedural / cross-file taint — **done** (Python) | High | L+ | High |
 
 ### P1 — highest value, low risk
 
@@ -114,8 +114,8 @@ the finding from the static `cia` scan, which the security phase does not re-cre
 and records `corroborated_by` and `merged_count` in the finding's metadata. Only the re-creatable duplicate rows are
 removed. Dependency findings are de-duplicated separately (the curated list is a fallback once a live scanner runs,
 P1-1). *Unlocked:* cleaner, less noisy reports where tool agreement raises confidence instead of inflating counts.
-With P2-1 done as well, the whole P2 tier is complete; only the advanced P3 items (reachability filtering for SCA,
-interprocedural/cross-file taint) remain.
+With P2-1 done as well, the whole P2 tier is complete; the advanced P3 items (reachability filtering for SCA,
+interprocedural/cross-file taint) are now done too.
 
 ### P3 — advanced (diminishing returns, higher risk)
 
@@ -130,11 +130,23 @@ ecosystems where the package→module mapping is unreliable (maven, go, nuget, �
 packages. *Risk handled:* dynamic imports mean "unused" is uncertain, so the finding stays, just at lower
 confidence, with a clear note to verify.
 
-**P3-2 Interprocedural / cross-file taint.** Whole-program data flow. Highest value, but large and error-prone;
-only with a strong test corpus and clear confidence labelling.
-
-**P3-2 Interprocedural / cross-file taint.** Whole-program data flow. Highest value, but large and error-prone;
-only with a strong test corpus and clear confidence labelling.
+**P3-2 Interprocedural / cross-file taint. — Done (Python).** `cia/security/interproc.py` follows request
+input *across function calls and across files* within one project, in two read-only AST passes (nothing is
+executed). Pass 1 computes conservative per-function summaries in a fixpoint: whether a function can *return*
+request-derived input, which parameters propagate to its return value, and which parameters *reach an injection
+sink* inside it (directly or transitively through calls). Pass 2 seeds taint from `request.*`/`input()` and
+reports two cross-function shapes the per-function pass (P2-1) cannot see: a value **returned** by a (possibly
+distant) function that reaches a sink in the caller, and request input **passed into** a function that reaches a
+sink with that argument. Findings carry rule ids `CIA-TAINT-IP-{SQLI,CMDI,CODE}` (CWE-89/78/95), name both ends
+of the flow with `file:line`, and run under the `cia-taint` scanner (so re-runs are idempotent and cross-tool
+calibration can merge them with a corroborating finding at the same place). *Honest limits (by design):* call
+resolution is **name-based** — a call resolves to a same-file definition or to the *only* project-wide definition
+of that name; genuinely ambiguous names are left unresolved (fewer false positives, some false negatives), and
+dynamic dispatch / monkey-patching / `getattr` are not followed. Confidence is **medium** when both ends resolve
+within one file and **low** when the flow crosses files (cross-file name resolution is less certain); a finding is
+a high-signal *candidate*, not a proof of exploitability. Sources are the same `request`/`input()` heuristic as
+P2-1. Other languages still rely on the pattern rules and Semgrep. It can be turned off with
+`analysis.interprocedural_taint=false`. This completes every planned roadmap item (P1–P3).
 
 ## Separate track — not part of CIA's static core
 

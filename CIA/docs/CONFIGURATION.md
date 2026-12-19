@@ -60,6 +60,7 @@ tools:
 | `analyze_excluded_dirs` / `analyze_generated_files` | `false` | include them in deep analysis |
 | `use_analysis_cache` | `true` | content-addressed result cache: unchanged files are not re-parsed in later runs |
 | `per_file_time_budget_seconds` / `batch_timeout_seconds` | 20 / 600 | hang protection; a hung file is isolated and recorded as failed |
+| `interprocedural_taint` / `interproc_max_files` | `true` / 2000 | Python-only cross-file taint (security P3-2): follows request input across function calls within a project (read-only AST). Set `false` to skip it; `interproc_max_files` caps how many Python files per project are analysed |
 | `similarity_enabled`, `similar_file_threshold` (0.80), `project_similarity_threshold` (0.30), `max_lsh_bucket_size` | | cross-project intelligence |
 | `long_function_lines` (80), `high_complexity` (15), `very_high_complexity` (30), `deep_nesting` (5), `long_file_lines` (1000), `max_function_params` (7) | | quality thresholds |
 

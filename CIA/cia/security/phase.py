@@ -25,12 +25,14 @@ from cia.core.constants import Confidence, Severity, Verification
 from cia.database.models import Dependency, FileRecord, ImportRecord, Project, SecurityFinding, ToolRun
 from cia.security.advisories import CURATED_ON, DISCLAIMER, match_dependency, normalize_name
 from cia.security.external import EXTERNAL_SCANNERS, EXTERNAL_TOOLS, LIVE_SCA_SCANNERS, run_external_tools
+from cia.security.interproc import analyze_project_taint
 from cia.services.context import PipelineContext
 
 FILE_SCANNER = "cia-files"
 ADVISORY_SCANNER = "cia-advisories"
 APK_SCANNER = "cia-apk"
-PHASE_SCANNERS = (FILE_SCANNER, ADVISORY_SCANNER, APK_SCANNER, *EXTERNAL_SCANNERS)
+TAINT_SCANNER = "cia-taint"
+PHASE_SCANNERS = (FILE_SCANNER, ADVISORY_SCANNER, APK_SCANNER, TAINT_SCANNER, *EXTERNAL_SCANNERS)
 MAX_APKS = 500
 
 SEVERITY_WEIGHT = {Severity.CRITICAL: 10.0, Severity.HIGH: 5.0, Severity.MEDIUM: 2.0, Severity.LOW: 0.5, Severity.INFO: 0.0}
@@ -408,6 +410,65 @@ def _reachability_filter(ctx: PipelineContext) -> int:
     return n
 
 
+# ---- P3-2: interprocedural / cross-file Python taint -------------------------------------------
+def _interproc_taint(ctx: PipelineContext) -> int:
+    """Whole-program (per project) Python taint: request input reaching an injection sink across calls.
+
+    Reads each non-vendor, non-generated Python file of a project (read-only AST; nothing executed) and
+    runs ``analyze_project_taint``. Findings sit under the ``cia-taint`` scanner, so a re-run of the
+    security phase deletes and re-creates them idempotently. The per-function pass (scanner ``cia``,
+    rule ``CIA-TAINT-*``) still runs during static analysis; this pass adds only the cross-function
+    flows (rules ``CIA-TAINT-IP-*``) that the per-function pass cannot see.
+    """
+    if not getattr(ctx.settings.analysis, "interprocedural_taint", True):
+        return 0
+    with ctx.session() as s:
+        rows = s.execute(
+            select(FileRecord.id, FileRecord.rel_path, FileRecord.project_id)
+            .where(FileRecord.run_id == ctx.run_id, FileRecord.language == "Python",
+                   FileRecord.is_vendor.is_(False), FileRecord.is_generated.is_(False))
+            .order_by(FileRecord.rel_path)
+        ).all()
+    if not rows:
+        return 0
+    by_proj: dict[int | None, list[tuple[int, str]]] = defaultdict(list)
+    for fid, rel, pid in rows:
+        by_proj[pid].append((fid, rel))
+    max_files = int(getattr(ctx.settings.analysis, "interproc_max_files", 2000))
+    max_bytes = int(getattr(ctx.settings.analysis, "max_source_file_bytes", 2 * 1024 * 1024))
+    out: list[dict[str, Any]] = []
+    for pid, items in by_proj.items():
+        ctx.cancel.check()
+        files: dict[str, str] = {}
+        fid_by_path: dict[str, int] = {}
+        for fid, rel in items[:max_files]:
+            try:
+                p = ctx.abs_path(rel)
+                if p.stat().st_size > max_bytes:
+                    continue
+                files[rel] = p.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            fid_by_path[rel] = fid
+        if not files:
+            continue
+        for f in analyze_project_taint(files):
+            meta = {"analysis": "interprocedural_taint", "basis": "cross_function_data_flow", "flow_kind": f.kind,
+                    "sink_location": f"{f.callee_path}:{f.callee_line}", "callee": f.callee_qual}
+            out.append({
+                "run_id": ctx.run_id, "project_id": pid, "file_id": fid_by_path.get(f.path), "path": f.path, "line": f.line,
+                "rule_id": f.rule_id, "category": f.category, "finding_class": "vulnerability",
+                "severity": f.severity, "confidence": f.confidence, "verification_status": Verification.POTENTIAL,
+                "title": f.title[:300], "description": f.description[:3000], "evidence": f.evidence,
+                "remediation": ("Use parameterised queries, pass command arguments as a list without a shell, or avoid "
+                                "dynamic evaluation; validate and sanitise request input at the trust boundary."),
+                "scanner": TAINT_SCANNER, "cwe": f.cwe,
+                "fingerprint": _fp(f.rule_id, f.path, f.line, f.callee_qual), "metadata_json": json.dumps(meta)})
+    with ctx.session() as s:
+        ctx.bulk_insert(s, SecurityFinding, out)
+    return len(out)
+
+
 def risk_summary(findings: list[tuple[str, str, str, str, str]]) -> dict[str, Any]:
     """findings: list of (severity, confidence, verification_status, finding_class, rule_id)."""
     sev = Counter(f[0] for f in findings)
@@ -484,6 +545,8 @@ def run_security_scan(ctx: PipelineContext) -> None:
     statuses = run_external_tools(ctx)
     ctx.cancel.check()
     n_dedup = _dedup_sca(ctx)
+    n_taint = _interproc_taint(ctx)
+    ctx.cancel.check()
     n_merged = _calibrate_findings(ctx)
     n_unused = _reachability_filter(ctx)
     ctx.progress(done=4, message="risk summaries", force=True)
@@ -491,7 +554,8 @@ def run_security_scan(ctx: PipelineContext) -> None:
     ran = [t for t, st in statuses.items() if st == "ok"]
     live = live_sca_scanners_ok(statuses)
     dedup_note = f"; {n_dedup} curated advisory match(es) superseded by {', '.join(live)}" if n_dedup else ""
+    taint_note = f"; {n_taint} interprocedural taint finding(s)" if n_taint else ""
     merge_note = f"; {n_merged} cross-tool duplicate(s) merged" if n_merged else ""
     unused_note = f"; {n_unused} down-ranked as declared-but-not-imported" if n_unused else ""
-    ctx.progress(done=5, message=f"{n_files} sensitive-file findings, {n_apk} APK(s) inspected, {n_adv} advisory matches{dedup_note}{merge_note}{unused_note}; "
+    ctx.progress(done=5, message=f"{n_files} sensitive-file findings, {n_apk} APK(s) inspected, {n_adv} advisory matches{dedup_note}{taint_note}{merge_note}{unused_note}; "
                  f"external tools run: {', '.join(ran) or 'none'}", force=True)

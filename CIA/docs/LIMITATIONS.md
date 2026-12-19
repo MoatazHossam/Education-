@@ -29,7 +29,11 @@ tools or partially analysed files). This page lists the standing ones.
   and X++ use comment/string-aware **pattern** analysis with brace matching. Pattern analysis can miss constructs
   (macros, unusual formatting, generated code) and does not resolve types, overloads or call targets.
 - Complexity for non-Python languages is a **keyword-count estimate**, labelled as such.
-- No data-flow / taint analysis: injection findings are patterns ("user input may reach a query"), not proofs.
+- Data-flow / taint analysis is **Python-only** and a high-signal *candidate*, never a proof: an intraprocedural
+  pass within a function, plus an interprocedural / cross-file pass that follows request input across calls using
+  name-based call resolution (dynamic dispatch, monkey-patching and `getattr` are not followed; cross-file matches
+  are lower confidence). For every other language, injection findings are patterns ("user input may reach a
+  query"), not data flow. No pass proves exploitability.
 - Import resolution is static and convention-based (Python packages, relative JS imports, Java/PHP paths, C#
   namespaces); dynamic imports, path aliases, dependency injection and reflection are not resolved.
 - Projects are never built or executed, so runtime behaviour, configuration-dependent paths and generated code

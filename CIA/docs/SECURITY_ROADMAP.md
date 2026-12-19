@@ -44,7 +44,7 @@ Effort: **S** ≈ days · **M** ≈ 1–2 weeks · **L** ≈ a month+. Each item
 | P1-1 | Real SCA with a live vulnerability DB (Trivy/Grype/OSV) — **done** (Trivy + OSV-Scanner) | High | M | Low |
 | P1-2 | Expanded, curated Semgrep rule packs per language — **done** (27 rules, 7 languages) | High | M | Low |
 | P1-3 | Verified secret detection (validate, not just match) — **done** (offline shape/checksum) | High | M | Med |
-| P2-1 | Intraprocedural data-flow / taint for injection sinks | High | L | Med |
+| P2-1 | Intraprocedural data-flow / taint for injection sinks — **done** (Python) | High | L | Med |
 | P2-2 | IaC / container misconfiguration scanning (Trivy/Checkov) — **done** (Checkov + Trivy misconfig) | Med | S–M | Low |
 | P2-3 | Severity/confidence calibration + de-duplication across tools — **done** | Med | M | Low |
 | P3-1 | Reachability / dependency-usage filtering for SCA | Med | L | Med |
@@ -86,10 +86,18 @@ contacting the provider, which CIA does not do.
 
 ### P2 — deeper analysis
 
-**P2-1 Intraprocedural data-flow / taint.** Within a function, track tainted sources (request input) to sinks
-(query/exec). Turns injection findings from "pattern" into "data-flow evidence within the function," cutting
-false positives/negatives. Start with Python (`ast`), then the pattern languages. *Unlocks:* "data-flow-based"
-injection findings (still not whole-program proofs).
+**P2-1 Intraprocedural data-flow / taint. — Done (Python).** `cia/security/taint.py` reads each Python file's
+AST and, within a single function (or the module top level), tracks values that come from request input
+(`request.*` / `input()`) through assignments, f-strings, `%`/`+`/`.format()`/`.join()` and flags when such a
+value reaches an injection sink: SQL `execute`/`executemany`/`executescript`/`raw` (CWE-89), `os.system` /
+`os.popen` / `subprocess(..., shell=True)` / `subprocess.getoutput` (CWE-78), or `eval` / `exec` / `compile`
+(CWE-95). This cuts false positives - a parameterised `cur.execute("… %s", (user,))`, an `int()`-coerced or
+`shlex.quote()`-escaped value, and reassignment to a constant are **not** flagged - and false negatives - a query
+built over several statements **is**. Findings carry "intraprocedural data-flow evidence" and medium confidence.
+*Unlocked:* data-flow-backed injection findings. *Limits (honest):* it is intraprocedural (does not follow values
+across calls - that is P3-2), sources are `request`/`input()` (a value passed into a route handler as a parameter
+is not treated as tainted), and it does not prove exploitability. Other languages still rely on the pattern rules
+and Semgrep; porting taint to them is future work. This completes the P2 tier.
 
 **P2-2 IaC / container misconfiguration. — Done.** **Checkov** is wired as an IaC scanner
 (`parse_checkov` / `_run_checkov` in `cia/security/external.py`) for Dockerfiles, Compose, Kubernetes,
@@ -106,7 +114,8 @@ the finding from the static `cia` scan, which the security phase does not re-cre
 and records `corroborated_by` and `merged_count` in the finding's metadata. Only the re-creatable duplicate rows are
 removed. Dependency findings are de-duplicated separately (the curated list is a fallback once a live scanner runs,
 P1-1). *Unlocked:* cleaner, less noisy reports where tool agreement raises confidence instead of inflating counts.
-The P2 tier's remaining item is P2-1 (intraprocedural taint).
+With P2-1 done as well, the whole P2 tier is complete; only the advanced P3 items (reachability filtering for SCA,
+interprocedural/cross-file taint) remain.
 
 ### P3 — advanced (diminishing returns, higher risk)
 

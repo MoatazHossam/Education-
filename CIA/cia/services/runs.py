@@ -7,10 +7,12 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import delete, select
+from sqlalchemy.exc import OperationalError
 
 from cia.core.config import CIASettings
 from cia.core.constants import PHASE_NAMES, PhaseState, RunStatus
@@ -180,7 +182,8 @@ def run_summary(r: AnalysisRun) -> dict[str, Any]:
     }
 
 
-def delete_run(settings: CIASettings, run_id: str, delete_files: bool = True) -> None:
+def _delete_run_rows(settings: CIASettings, run_id: str) -> Path:
+    """Delete a run and its cascaded rows in one transaction; return the run's workspace path."""
     with session_scope(settings.database_path) as s:
         run = s.get(AnalysisRun, run_id)
         if run is None:
@@ -189,6 +192,30 @@ def delete_run(settings: CIASettings, run_id: str, delete_files: bool = True) ->
             raise CIAError("cancel the run before deleting it")
         ws = Path(run.workspace_path)
         s.execute(delete(AnalysisRun).where(AnalysisRun.id == run_id))
+    return ws
+
+
+def delete_run(settings: CIASettings, run_id: str, delete_files: bool = True) -> None:
+    # The cascade delete is one write transaction; if another CIA window or an active run holds the
+    # SQLite write lock it can surface as "database is locked" even with busy_timeout. Retry briefly,
+    # then report it as a clear, user-facing condition instead of a 500.
+    ws: Path | None = None
+    last: OperationalError | None = None
+    for attempt in range(6):
+        try:
+            ws = _delete_run_rows(settings, run_id)
+            break
+        except OperationalError as exc:
+            if "locked" not in str(exc).lower():
+                raise
+            last = exc
+            time.sleep(0.4 * (attempt + 1))
+    else:
+        raise CIAError(
+            "the database is busy (locked) - another CIA window or a running analysis may be using it. "
+            "Close other CIA windows (or stop the duplicate on the other port), wait for active runs to finish, "
+            "then delete again."
+        ) from last
     # Only ever delete CIA's own workspace directory (never a user-supplied input directory).
-    if delete_files and ws.exists() and ws.name == run_id:
+    if delete_files and ws is not None and ws.exists() and ws.name == run_id:
         shutil.rmtree(ws, ignore_errors=True)

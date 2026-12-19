@@ -81,8 +81,17 @@ CWE, masked evidence, remediation and scanner source:
 | Potential vulnerability | strong pattern or a dependency version inside a known advisory range |
 | Heuristic warning | weak signal needing review |
 
-Dependency advisories come from a small **embedded reference list** (curation date stated) and from trivy if
-installed - neither is presented as a complete or current vulnerability database. No findings ≠ secure.
+Dependency advisories come from a small **embedded reference list** (curation date stated) and from trivy /
+osv-scanner against a live vulnerability database when installed - the embedded list is not presented as a complete
+or current database and is only a fallback once a live scanner runs. When installed, checkov (and trivy's misconfig
+scanner) add infrastructure-as-code `misconfiguration` findings for Dockerfiles, Compose, Kubernetes and Terraform.
+
+For **Python**, injection findings are additionally backed by **intraprocedural data-flow (taint) analysis**: CIA
+tracks values from request input (`request.*` / `input()`) to SQL/command/code-evaluation sinks within a single
+function, so a parameterised or sanitised query is not flagged while a query built from request data over several
+statements is. It is intraprocedural (values are not followed across function calls) and does not prove
+exploitability. When CIA's own rules and external tools report the same issue at one `path:line:CWE`, the findings
+are merged into one calibrated finding (agreement raises confidence). No findings ≠ secure.
 
 ## 6. Dependencies and SBOM
 Direct and (from lockfiles) transitive dependencies, version specs and resolved versions, dev/test scope,

@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Fixed
+- **Deleting a run could fail with "database is locked"** when another CIA window (e.g. a second dashboard on a
+  different port) or an active analysis held the SQLite write lock during the cascade delete. `delete_run` now
+  retries the transient lock briefly and, if it persists, raises a clear message (shown as a 409 in the dashboard)
+  telling the user to close the other CIA window / wait for active runs - instead of surfacing a 500 traceback.
 - **Windows: a phase could crash on non-Latin text** (`UnicodeEncodeError: 'charmap' codec ...`). Progress and
   event lines were printed to a cp1252 stream, so a project name or symbol with Arabic (or other non-cp1252)
   characters aborted the phase (e.g. architecture). Progress printing is now encoding-safe (`_safe_print`) and the
@@ -28,6 +32,16 @@
   spread across the whole report, with no single hotspot, so a larger speedup would need bypassing python-docx's API.
 
 ### Added
+- **Intraprocedural data-flow (taint) analysis for Python - security roadmap P2-1**: `cia/security/taint.py` reads
+  each Python file's AST and, within a single function (or the module top level), tracks values from request input
+  (`request.*` / `input()`) through assignments, f-strings, `%`/`+`/`.format()`/`.join()` and flags when one reaches
+  an injection sink - SQL `execute`/`raw` (CWE-89), `os.system`/`os.popen`/`subprocess(..., shell=True)`/
+  `subprocess.getoutput` (CWE-78) or `eval`/`exec`/`compile` (CWE-95). A finding means CIA saw the value *flow* from
+  source to sink in the same function, so a parameterised `cur.execute("… %s", (user,))`, an `int()`-coerced or
+  `shlex.quote()`-escaped value, and reassignment to a constant are **not** flagged, while a query built over several
+  statements **is**. Findings carry "intraprocedural data-flow evidence" at medium confidence. It is intraprocedural
+  (does not follow values across function calls - that is the future P3-2), request/`input()` are the only sources,
+  and it never executes the code. This completes the P2 tier of the security roadmap.
 - **Delete previous runs from the dashboard**: the "Previous analyses" list on the dashboard home page now has a
   per-run **Delete** button (with a confirmation) that calls the existing `DELETE /api/runs/{id}` endpoint, so a run
   and its findings, reports and extracted workspace files can be removed without the CLI (`cia delete <RUN-ID>`

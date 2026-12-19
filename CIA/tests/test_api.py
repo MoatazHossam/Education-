@@ -255,6 +255,40 @@ def test_delete_run(client, token, cia_home, make_zip):
     assert client.get(f"/api/runs/{run_id}").status_code == 404
 
 
+def test_delete_run_retries_transient_lock(cia_home, monkeypatch):
+    """A transient 'database is locked' (e.g. a second CIA window) is retried, not surfaced as a 500."""
+    from sqlalchemy.exc import OperationalError
+
+    from cia.services import runs as R
+
+    calls = {"n": 0}
+
+    def flaky(settings, run_id):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise OperationalError("DELETE FROM analysis_runs", {}, Exception("database is locked"))
+        return cia_home.workspace_dir / run_id  # does not exist -> file cleanup is skipped
+
+    monkeypatch.setattr(R, "_delete_run_rows", flaky)
+    monkeypatch.setattr(R.time, "sleep", lambda *_a: None)
+    R.delete_run(cia_home, "RUN-x")  # must not raise
+    assert calls["n"] == 3
+
+
+def test_delete_run_persistent_lock_raises_clear_error(cia_home, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    from cia.core.errors import CIAError
+    from cia.services import runs as R
+
+    monkeypatch.setattr(R, "_delete_run_rows",
+                        lambda s, r: (_ for _ in ()).throw(OperationalError("DELETE", {}, Exception("database is locked"))))
+    monkeypatch.setattr(R.time, "sleep", lambda *_a: None)
+    with pytest.raises(CIAError) as ei:
+        R.delete_run(cia_home, "RUN-x")
+    assert "busy" in str(ei.value).lower()
+
+
 # ----------------------------------------------------------------------- data endpoints
 def test_projects_list_and_detail(client, populated):
     d = client.get(f"/api/runs/{populated}/projects").json()

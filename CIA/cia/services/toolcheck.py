@@ -27,13 +27,14 @@ VERSION_ARGS: dict[str, list[str]] = {
     "gitleaks": ["version"],
     "trivy": ["--version"],
     "osv-scanner": ["--version"],
+    "checkov": ["--version"],
     "syft": ["version"],
     "pylint": ["--version"],
     "radon": [],  # python library, version via importlib.metadata
     "git": ["--version"],
     "xppc": [],
 }
-OPTIONAL_TOOLS = ["ruff", "eslint", "pylint", "radon", "semgrep", "gitleaks", "trivy", "osv-scanner", "syft"]
+OPTIONAL_TOOLS = ["ruff", "eslint", "pylint", "radon", "semgrep", "gitleaks", "trivy", "osv-scanner", "checkov", "syft"]
 
 
 @dataclass

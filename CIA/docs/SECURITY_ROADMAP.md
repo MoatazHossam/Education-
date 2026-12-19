@@ -45,7 +45,7 @@ Effort: **S** ≈ days · **M** ≈ 1–2 weeks · **L** ≈ a month+. Each item
 | P1-2 | Expanded, curated Semgrep rule packs per language — **done** (27 rules, 7 languages) | High | M | Low |
 | P1-3 | Verified secret detection (validate, not just match) — **done** (offline shape/checksum) | High | M | Med |
 | P2-1 | Intraprocedural data-flow / taint for injection sinks | High | L | Med |
-| P2-2 | IaC / container misconfiguration scanning (Trivy/Checkov) | Med | S–M | Low |
+| P2-2 | IaC / container misconfiguration scanning (Trivy/Checkov) — **done** (Checkov + Trivy misconfig) | Med | S–M | Low |
 | P2-3 | Severity/confidence calibration + de-duplication across tools — **done** | Med | M | Low |
 | P3-1 | Reachability / dependency-usage filtering for SCA | Med | L | Med |
 | P3-2 | Interprocedural / cross-file taint | High | L+ | High |
@@ -91,8 +91,12 @@ contacting the provider, which CIA does not do.
 false positives/negatives. Start with Python (`ast`), then the pattern languages. *Unlocks:* "data-flow-based"
 injection findings (still not whole-program proofs).
 
-**P2-2 IaC / container misconfiguration.** Wire Trivy misconfig and/or Checkov for Dockerfiles, Compose, k8s,
-Terraform. *Unlocks:* a named misconfiguration category with remediation.
+**P2-2 IaC / container misconfiguration. — Done.** **Checkov** is wired as an IaC scanner
+(`parse_checkov` / `_run_checkov` in `cia/security/external.py`) for Dockerfiles, Compose, Kubernetes,
+Terraform, CloudFormation and more; each failed check becomes a `misconfiguration` finding with the check id and
+remediation guideline. It runs offline (`--skip-download`; bundled policies only). Trivy's `misconfig` scanner was
+already parsed by `parse_trivy`, so both engines feed the same category. New setting `tools.checkov` (default on).
+*Unlocked:* a named misconfiguration finding class with remediation, for the analysed project's own IaC.
 
 **P2-3 Calibration & de-duplication. — Done.** When CIA's own static rules and external tools (Semgrep, Trivy,
 gitleaks, …) report the same issue at the same `path:line:CWE`, CIA now merges them into one finding
@@ -102,7 +106,7 @@ the finding from the static `cia` scan, which the security phase does not re-cre
 and records `corroborated_by` and `merged_count` in the finding's metadata. Only the re-creatable duplicate rows are
 removed. Dependency findings are de-duplicated separately (the curated list is a fallback once a live scanner runs,
 P1-1). *Unlocked:* cleaner, less noisy reports where tool agreement raises confidence instead of inflating counts.
-The P2 tier's remaining items are P2-1 (intraprocedural taint) and P2-2 (IaC/container misconfiguration).
+The P2 tier's remaining item is P2-1 (intraprocedural taint).
 
 ### P3 — advanced (diminishing returns, higher risk)
 

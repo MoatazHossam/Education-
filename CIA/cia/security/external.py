@@ -1,4 +1,4 @@
-"""Optional external security tools: gitleaks, semgrep, trivy, osv-scanner, syft.
+"""Optional external security tools: gitleaks, semgrep, trivy, osv-scanner, checkov, syft.
 
 * Tools are only used when installed (PATH, CIA's venv or ``tools.paths``); nothing is downloaded.
 * One tool at a time, each with ``tools.timeout_seconds``.
@@ -11,6 +11,9 @@
   (``--offline-vulnerabilities``), refreshing the local OSV database only when ``tools.allow_network`` is
   true (``--download-offline-databases``); the cache timestamp per ecosystem is recorded. When such a
   scanner runs, CIA's small embedded curated advisory list is kept only as an offline fallback.
+* Infrastructure-as-code misconfiguration: checkov scans Dockerfiles, Compose, Kubernetes, Terraform,
+  CloudFormation, ... against its bundled policies and runs with ``--skip-download`` (no network); each
+  failed check becomes a ``misconfiguration`` finding with the check id and remediation guideline.
 * Every invocation is recorded in ``tool_runs`` (ok / missing / disabled / failed / timeout).
 * Anything a tool prints that could be a secret is re-masked before storage.
 """
@@ -34,8 +37,8 @@ from cia.database.models import FileRecord, SecurityFinding, ToolRun
 from cia.services.context import PipelineContext
 from cia.services.toolcheck import find_tool, run_tool, safe_env, tool_version
 
-EXTERNAL_SCANNERS = ("gitleaks", "semgrep", "trivy", "osv-scanner")
-EXTERNAL_TOOLS = ("gitleaks", "semgrep", "trivy", "osv-scanner", "syft")
+EXTERNAL_SCANNERS = ("gitleaks", "semgrep", "trivy", "osv-scanner", "checkov")
+EXTERNAL_TOOLS = ("gitleaks", "semgrep", "trivy", "osv-scanner", "checkov", "syft")
 # Scanners that check dependencies against a live vulnerability database (as opposed to CIA's
 # small embedded curated advisory list). When one of these runs, the curated list is a fallback.
 LIVE_SCA_SCANNERS = ("osv-scanner", "trivy", "grype")
@@ -249,6 +252,40 @@ def _osv_db_cache_info() -> dict[str, str] | None:
     return info or None
 
 
+def parse_checkov(data: Any, root: Path) -> list[dict[str, Any]]:
+    """Parse ``checkov -o json`` output into infrastructure-misconfiguration findings.
+
+    Checkov emits one result block per framework (dockerfile, terraform, kubernetes, …), or a single
+    block when only one framework is present. Community checks carry no CWE and usually no severity, so
+    severity defaults to medium; the check id and guideline are preserved as evidence.
+    """
+    blocks = data if isinstance(data, list) else ([data] if isinstance(data, dict) else [])
+    out = []
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        framework = block.get("check_type")
+        for c in (block.get("results") or {}).get("failed_checks") or []:
+            rng = c.get("file_line_range") or []
+            path = _rel(c.get("file_abs_path") or c.get("file_path") or c.get("repo_file_path"), root)
+            check_id = c.get("check_id") or "MISCONF"
+            name = str(c.get("check_name") or check_id)
+            resource = c.get("resource")
+            out.append({
+                "path": path, "line": rng[0] if rng else None, "rule_id": f"CHECKOV-{check_id}",
+                "category": "misconfiguration", "finding_class": "misconfiguration",
+                "severity": map_severity(c.get("severity")), "confidence": Confidence.HIGH,
+                "verification_status": Verification.POTENTIAL,
+                "title": f"{check_id}: {name}"[:300] + (f" ({resource})" if resource else ""),
+                "description": (name + (f" Guideline: {c.get('guideline')}" if c.get("guideline") else ""))[:1500],
+                "evidence": f"{path or framework}: {resource or check_id}"[:300],
+                "remediation": str(c.get("guideline") or "Review and harden the flagged infrastructure configuration."),
+                "scanner": "checkov", "cwe": None,
+                "metadata": {"check_id": check_id, "bc_check_id": c.get("bc_check_id"), "framework": framework, "resource": resource},
+            })
+    return out
+
+
 # ------------------------------------------------------------------------------------------ runner
 def _record_tool(ctx: PipelineContext, tool: str, status: str, **kw: Any) -> None:
     with ctx.session() as s:
@@ -436,6 +473,22 @@ def _run_osv(ctx, path, version, out_dir, root, timeout) -> str:
     return _finish(ctx, "osv-scanner", version, res, items, details=details, output_path=report)
 
 
+def _run_checkov(ctx, path, version, out_dir, root, timeout) -> str:
+    # Offline IaC scan: --skip-download keeps checkov from fetching remote checks; bundled policies only.
+    cmd = [path, "-d", str(root), "-o", "json", "--compact", "--quiet", "--skip-download"]
+    for d in _excluded_dirs(ctx):
+        cmd += ["--skip-path", f"/{d}/"]
+    res = run_tool("checkov", cmd, out_dir, timeout)
+    # checkov exits 0 (no failed checks) or 1 (failed checks found); other codes are errors.
+    if res.status == "ok" and res.exit_code not in (0, 1, None):
+        res.status = "failed"
+    data = _load_json(res.stdout_path) if res.status == "ok" and res.stdout_path else None
+    items = parse_checkov(data, root) if res.status == "ok" else None
+    details = {"frameworks": sorted({b.get("check_type") for b in (data if isinstance(data, list) else [data]) if isinstance(b, dict)})
+               if data else None, "network": "offline (--skip-download; bundled policies only)"}
+    return _finish(ctx, "checkov", version, res, items, details=details, output_path=res.stdout_path)
+
+
 def _run_syft(ctx, path, version, out_dir, root, timeout) -> str:
     sbom_dir = ctx.outputs_dir / "sbom"
     sbom_dir.mkdir(parents=True, exist_ok=True)
@@ -450,4 +503,5 @@ def _run_syft(ctx, path, version, out_dir, root, timeout) -> str:
     return _finish(ctx, "syft", version, res, None)
 
 
-_RUNNERS = {"gitleaks": _run_gitleaks, "semgrep": _run_semgrep, "trivy": _run_trivy, "osv-scanner": _run_osv, "syft": _run_syft}
+_RUNNERS = {"gitleaks": _run_gitleaks, "semgrep": _run_semgrep, "trivy": _run_trivy, "osv-scanner": _run_osv,
+            "checkov": _run_checkov, "syft": _run_syft}

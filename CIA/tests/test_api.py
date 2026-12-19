@@ -284,6 +284,34 @@ def test_delete_run_retries_transient_lock(cia_home, monkeypatch):
     assert calls["n"] == 3
 
 
+def test_with_lock_retry_helper(monkeypatch):
+    """The shared retry helper (used by create_run and delete_run) retries a transient lock, re-raises a
+    non-lock OperationalError unchanged, and converts a persistent lock to a clear CIAError."""
+    from sqlalchemy.exc import OperationalError
+
+    from cia.core.errors import CIAError
+    from cia.services import runs as R
+
+    monkeypatch.setattr(R.time, "sleep", lambda *_a: None)
+
+    calls = {"n": 0}
+
+    def flaky():
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise OperationalError("INSERT", {}, Exception("database is locked"))
+        return "ok"
+
+    assert R._with_lock_retry(flaky, "do a thing") == "ok" and calls["n"] == 3
+
+    with pytest.raises(CIAError) as ei:
+        R._with_lock_retry(lambda: (_ for _ in ()).throw(OperationalError("X", {}, Exception("database is locked"))), "start the analysis")
+    assert "busy" in str(ei.value).lower() and "start the analysis" in str(ei.value)
+
+    with pytest.raises(OperationalError):  # a non-lock error is not swallowed
+        R._with_lock_retry(lambda: (_ for _ in ()).throw(OperationalError("X", {}, Exception("no such table"))), "x")
+
+
 def test_delete_run_persistent_lock_raises_clear_error(cia_home, monkeypatch):
     from sqlalchemy.exc import OperationalError
 

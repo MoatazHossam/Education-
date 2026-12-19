@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from cia.security.external import map_severity, parse_gitleaks, parse_osv, parse_semgrep, parse_trivy, parse_trivy_version
+from cia.security.external import map_severity, parse_checkov, parse_gitleaks, parse_osv, parse_semgrep, parse_trivy, parse_trivy_version
 
 ROOT = Path("/work/run/extracted")
 FAKE = "Zq8" + "Lm2" + "Xv9" + "Rt4" + "Pk7"
@@ -142,6 +142,34 @@ def test_plan_calibration_all_recreatable_and_guards():
     assert deletes == [11]  # survivor is the lowest id (10), the other re-creatable dup is removed
     assert updates[10]["severity"] == "critical"  # max severity wins
     assert 12 not in updates  # a finding without a line is not merged
+
+
+def test_checkov_parser_misconfigurations():
+    data = [
+        {"check_type": "dockerfile", "results": {"failed_checks": [
+            {"check_id": "CKV_DOCKER_3", "check_name": "Ensure a user is created", "severity": None,
+             "file_abs_path": str(ROOT / "svc/Dockerfile"), "file_line_range": [1, 4], "resource": "svc/Dockerfile.FROM",
+             "guideline": "Add a non-root USER."}]}},
+        {"check_type": "terraform", "results": {"failed_checks": [
+            {"check_id": "CKV_AWS_24", "check_name": "Security group allows 0.0.0.0/0 on port 22", "severity": "HIGH",
+             "file_abs_path": str(ROOT / "infra/main.tf"), "file_line_range": [5, 12], "resource": "aws_security_group.sg"}]}},
+    ]
+    out = parse_checkov(data, ROOT)
+    assert len(out) == 2
+    by = {o["rule_id"]: o for o in out}
+    d = by["CHECKOV-CKV_DOCKER_3"]
+    assert d["path"] == "svc/Dockerfile" and d["line"] == 1 and d["finding_class"] == "misconfiguration"
+    assert d["category"] == "misconfiguration" and d["severity"] == "medium"  # no severity -> default medium
+    assert "non-root USER" in d["remediation"] and d["scanner"] == "checkov"
+    tf = by["CHECKOV-CKV_AWS_24"]
+    assert tf["path"] == "infra/main.tf" and tf["line"] == 5 and tf["severity"] == "high"  # HIGH -> high
+    assert tf["metadata"]["framework"] == "terraform"
+
+
+def test_checkov_parser_single_block_and_empty():
+    # a single dict (not a list) is accepted; no failed_checks -> no findings
+    assert parse_checkov({"check_type": "kubernetes", "results": {"failed_checks": []}}, ROOT) == []
+    assert parse_checkov(None, ROOT) == []
 
 
 def test_map_severity():

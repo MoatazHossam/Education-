@@ -28,6 +28,11 @@
   spread across the whole report, with no single hotspot, so a larger speedup would need bypassing python-docx's API.
 
 ### Added
+- **IaC / container misconfiguration scanning - security roadmap P2-2**: `checkov` is now a supported external
+  scanner. When installed it scans Dockerfiles, Compose, Kubernetes, Terraform, CloudFormation and more against its
+  bundled policies and records each failed check as a `misconfiguration` finding with the check id and remediation
+  guideline. It runs offline (`--skip-download`), and Trivy's existing `misconfig` scanner feeds the same category.
+  New setting `tools.checkov` (default on); verified end to end against Dockerfile and Terraform fixtures.
 - **Cross-tool finding calibration & de-duplication - security roadmap P2-3**: when CIA's own static rules and
   external tools (Semgrep, Trivy, gitleaks, …) report the same issue at the same `path:line:CWE`, the findings are
   merged into one. CIA keeps a single survivor (preferring the static `cia` finding, which the security phase does

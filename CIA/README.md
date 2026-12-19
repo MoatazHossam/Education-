@@ -71,4 +71,4 @@ Samples generated from the synthetic sample archive are in [`samples/`](samples/
 ## Requirements
 Windows 10/11 (Linux also works), Python 3.11-3.13, 8 GB RAM minimum (32 GB recommended for multi-GB archives),
 free disk space of about 3x the archive size. Docker/WSL2 are optional. Optional external tools (ruff, ESLint,
-pylint, Semgrep, Gitleaks, Trivy, OSV-Scanner, Syft, Microsoft `xppc.exe`) are used only if already installed.
+pylint, Semgrep, Gitleaks, Trivy, OSV-Scanner, Checkov, Syft, Microsoft `xppc.exe`) are used only if already installed.

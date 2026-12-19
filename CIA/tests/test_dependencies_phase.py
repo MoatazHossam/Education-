@@ -130,7 +130,8 @@ def test_security_phase_files_advisories_risk(run):
             assert "not evidence of security" in r["statement"] and 0 <= r["security_risk_index"] <= 100
             assert r["risk_index_basis"] == "heuristic"
         tools = {t.tool: t.status for t in s.execute(select(ToolRun).where(ToolRun.run_id == run_id)).scalars()}
-        assert tools == {"gitleaks": "disabled", "semgrep": "disabled", "trivy": "disabled", "osv-scanner": "disabled", "syft": "disabled"}
+        assert tools == {"gitleaks": "disabled", "semgrep": "disabled", "trivy": "disabled", "osv-scanner": "disabled",
+                         "checkov": "disabled", "syft": "disabled"}
 
 
 def test_phases_are_idempotent(run):
@@ -168,8 +169,9 @@ def test_missing_tools_are_recorded_not_errors(cia_home, make_zip, run_pipeline_
         ph = s.execute(select(PhaseStatus).where(PhaseStatus.run_id == run_id, PhaseStatus.phase == "security_scan")).scalar_one()
         assert ph.status == "completed" and ph.errors == 0
         msgs = [e.message for e in s.execute(select(RunEvent).where(RunEvent.run_id == run_id, RunEvent.code == "tool_missing")).scalars()]
-    assert tools == {"gitleaks": "missing", "semgrep": "missing", "trivy": "missing", "osv-scanner": "missing", "syft": "missing"}
-    assert len(msgs) == 5
+    assert tools == {"gitleaks": "missing", "semgrep": "missing", "trivy": "missing", "osv-scanner": "missing",
+                     "checkov": "missing", "syft": "missing"}
+    assert len(msgs) == 6
 
 
 def test_osv_scanner_live_sca(cia_home, make_zip, run_pipeline_for):
@@ -198,6 +200,32 @@ def test_osv_scanner_live_sca(cia_home, make_zip, run_pipeline_for):
         assert osv, "osv-scanner produced no findings for known-vulnerable packages"
         assert all(f.finding_class == "dependency" for f in osv)
         assert any(any(tag in (f.rule_id or "") for tag in ("CVE-", "GHSA", "PYSEC")) for f in osv)
+
+
+def test_checkov_iac_misconfig(cia_home, make_zip, run_pipeline_for):
+    """End-to-end IaC misconfiguration scan via checkov (skipped unless the tool is installed)."""
+    import shutil
+
+    if not shutil.which("checkov"):
+        pytest.skip("checkov is not installed on PATH")
+    cia_home.tools.enabled = True
+    for t in ("gitleaks", "semgrep", "trivy", "osv_scanner", "syft"):
+        setattr(cia_home.tools, t, False)
+    cia_home.tools.checkov = True
+    z = make_zip({
+        "infra/Dockerfile": "FROM ubuntu:latest\nRUN apt-get update\nCMD [\"/run.sh\"]\n",
+        "infra/main.tf": 'resource "aws_s3_bucket" "b" {\n  bucket = "x"\n  acl    = "public-read"\n}\n',
+    }, "iac.zip")
+    run_id = run_pipeline_for(z, phases=PHASES)
+    with session_scope(cia_home.database_path) as s:
+        tr = {t.tool: t.status for t in s.execute(select(ToolRun).where(ToolRun.run_id == run_id)).scalars()}
+        assert tr.get("checkov") == "ok", tr
+        mis = list(s.execute(
+            select(SecurityFinding).where(SecurityFinding.run_id == run_id, SecurityFinding.scanner == "checkov")
+        ).scalars())
+        assert mis, "checkov produced no misconfiguration findings"
+        assert all(f.finding_class == "misconfiguration" for f in mis)
+        assert any((f.rule_id or "").startswith("CHECKOV-CKV_") for f in mis)
 
 
 def test_sbom_cyclonedx(run, tmp_path):

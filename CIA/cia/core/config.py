@@ -191,6 +191,7 @@ class ExternalToolSettings(BaseModel):
     gitleaks: bool = True
     trivy: bool = True
     osv_scanner: bool = True
+    checkov: bool = True
     syft: bool = True
     timeout_seconds: int = 1800
     # When False (default) CIA asks tools not to contact the network (e.g. trivy

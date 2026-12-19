@@ -32,6 +32,15 @@
   spread across the whole report, with no single hotspot, so a larger speedup would need bypassing python-docx's API.
 
 ### Added
+- **SCA reachability filtering - security roadmap P3-1**: a dependency-vulnerability finding for a **direct**
+  pypi/npm package that the declaring project never imports is now **down-ranked** (confidence lowered one notch and
+  tagged `reachability: declared_not_imported`, with a note), so real exposure is prioritised over declared-but-
+  unused packages. The check compares the package against the modules the project actually imports (`ImportRecord`),
+  with a package→module alias map (e.g. `PyYAML`→`yaml`, `beautifulsoup4`→`bs4`). It **only ever down-ranks - never
+  drops a finding and never changes its severity** - is skipped when the project records no imports or for
+  ecosystems where the package→module mapping is unreliable (maven/go/nuget/…), and applies only to direct
+  dependencies (a transitive dependency is used via its parent). Dynamic imports mean "unused" is uncertain, so the
+  finding stays, just at lower confidence, with a clear note to verify.
 - **Intraprocedural data-flow (taint) analysis for Python - security roadmap P2-1**: `cia/security/taint.py` reads
   each Python file's AST and, within a single function (or the module top level), tracks values from request input
   (`request.*` / `input()`) through assignments, f-strings, `%`/`+`/`.format()`/`.join()` and flags when one reaches

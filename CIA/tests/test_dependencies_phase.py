@@ -202,6 +202,43 @@ def test_osv_scanner_live_sca(cia_home, make_zip, run_pipeline_for):
         assert any(any(tag in (f.rule_id or "") for tag in ("CVE-", "GHSA", "PYSEC")) for f in osv)
 
 
+def test_reachability_downranks_declared_but_unused(cia_home, make_zip, run_pipeline_for):
+    """A vulnerable direct dependency the code never imports is down-ranked; an imported one is not."""
+    import json
+    import shutil
+
+    if not shutil.which("osv-scanner"):
+        pytest.skip("osv-scanner is not installed on PATH")
+    cia_home.tools.enabled = True
+    for t in ("gitleaks", "semgrep", "trivy", "checkov", "syft"):
+        setattr(cia_home.tools, t, False)
+    cia_home.tools.osv_scanner = True
+    cia_home.tools.allow_network = True
+    # pyyaml is imported (as `yaml`); requests is declared but never imported. Both are vulnerable.
+    z = make_zip({
+        "svc/requirements.txt": "requests==2.19.1\nPyYAML==5.1\n",
+        "svc/app.py": "import yaml\n\n\ndef load(s):\n    return yaml.safe_load(s)\n",
+    }, "reach.zip")
+    run_id = run_pipeline_for(z, phases=["validation", "extraction", "inventory", "discovery",
+                                         "static_analysis", "dependencies", "security_scan"])
+    with session_scope(cia_home.database_path) as s:
+        osv = list(s.execute(
+            select(SecurityFinding).where(SecurityFinding.run_id == run_id, SecurityFinding.scanner == "osv-scanner")
+        ).scalars())
+        assert osv, "osv-scanner produced no findings"
+        by_pkg = {}
+        for f in osv:
+            pkg = (json.loads(f.metadata_json) or {}).get("package", "")
+            by_pkg.setdefault(pkg, []).append(f)
+        assert "requests" in by_pkg and "pyyaml" in by_pkg
+        # requests: declared, not imported -> tagged and down-ranked (not the default high)
+        assert all((json.loads(f.metadata_json) or {}).get("reachability") == "declared_not_imported" for f in by_pkg["requests"])
+        assert all(f.confidence != "high" for f in by_pkg["requests"])
+        # pyyaml: imported as `yaml` -> untouched, still high confidence, no reachability tag
+        assert all((json.loads(f.metadata_json) or {}).get("reachability") is None for f in by_pkg["pyyaml"])
+        assert any(f.confidence == "high" for f in by_pkg["pyyaml"])
+
+
 def test_checkov_iac_misconfig(cia_home, make_zip, run_pipeline_for):
     """End-to-end IaC misconfiguration scan via checkov (skipped unless the tool is installed)."""
     import shutil

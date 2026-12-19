@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Fixed
+- **Database ERD (in the per-project architecture diagram): tables came out tiny and relationships were not
+  drawn, especially for Odoo projects.** Odoo models inherit `models.Model` (the same base as Django) but declare
+  their columns with `fields.Char(...)` / `fields.Many2one(...)` and identify themselves with `_name`, none of
+  which the Python analyzer recognised - so Odoo tables were detected with **no columns** (hence tiny boxes) and
+  **no relations** (hence no edges). The analyzer now understands Odoo: it reads `_name`/`_inherit` as the table
+  identity, `fields.*` as columns, and `Many2one`/`One2many`/`Many2many` (positional or `comodel_name=`) as
+  relations. The ERD renderer now also (a) matches a relation's endpoints to a table node by **model name or
+  table name**, normalised (so a Django FK to `Customer` connects to the `customers` table, and Odoo dotted names
+  like `sale.order` resolve), and (b) **sizes the boxes to their content** so tables are readable. Relations to
+  tables outside the analysed project (e.g. framework/core models) are simply not drawn. Regression tests for the
+  Odoo analyzer and the ERD endpoint matching.
 - **Arabic (and other right-to-left) text was garbled in the PDF reports** - letters appeared disconnected and
   in reversed order (e.g. project names from Arabic source trees). ReportLab does not reshape Arabic into its
   connected presentation forms or apply the Unicode bidirectional algorithm, so RTL runs are now reshaped and

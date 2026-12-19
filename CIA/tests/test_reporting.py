@@ -495,3 +495,32 @@ def test_drawio_erd_and_dfd_builders(tmp_path):
     # ERD foreign-key edge connects two table cells
     edges = [c for d in root.findall("diagram") for c in d.find("mxGraphModel").find("root").findall("mxCell") if c.get("edge") == "1"]
     assert edges and all(c.get("source") and c.get("target") for c in edges)
+
+
+def test_erd_relation_matching_by_model_or_dotted_name():
+    """A relation that names the model/class (Django) or a dotted Odoo _name must still connect to the table
+    node even when the node is named after the SQL table - otherwise edges silently vanish."""
+    from cia.reporting import drawio as D
+
+    p = {"id": 1, "uid": "P1", "name": "shop"}
+    # Node is named after the SQL table "customers"; the model/class is "Customer".
+    tables = [
+        {"kind": "db_table", "name": "orders", "metadata": {"model": "Order", "columns": []}},
+        {"kind": "db_table", "name": "customers", "metadata": {"model": "Customer", "columns": []}},
+    ]
+    # Django FK records to_table as the model name "Customer" (not the table "customers").
+    rels = [{"kind": "db_relation", "name": "fk", "metadata": {"from_table": "orders", "to_table": "Customer", "columns": ["customer_id"]}}]
+    erd = D._erd_page(p, tables, rels)
+    assert erd is not None and len(erd.edges) == 1  # matched by model name
+
+    # Odoo dotted names: _name 'sale.order' relates to comodel 'res.partner'.
+    odoo_tables = [
+        {"kind": "db_table", "name": "sale.order", "metadata": {"model": "SaleOrder", "columns": ["partner_id"]}},
+        {"kind": "db_table", "name": "res.partner", "metadata": {"model": "ResPartner", "columns": ["name"]}},
+    ]
+    odoo_rels = [{"kind": "db_relation", "name": "m2o", "metadata": {"from_table": "sale.order", "to_table": "res.partner", "columns": ["partner_id"]}}]
+    erd2 = D._erd_page(p, odoo_tables, odoo_rels)
+    assert erd2 is not None and len(erd2.edges) == 1
+    # A relation to a table outside the project (e.g. a core model) is simply not drawn, never crashes.
+    extra = odoo_rels + [{"kind": "db_relation", "name": "x", "metadata": {"from_table": "sale.order", "to_table": "ir.ui.view", "columns": ["view_id"]}}]
+    assert len(D._erd_page(p, odoo_tables, extra).edges) == 1

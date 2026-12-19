@@ -234,33 +234,61 @@ def _column_rows(meta: dict) -> list[str]:
     return rows
 
 
+def _erd_match_keys(*names: str) -> list[str]:
+    """Normalised lookup keys for an ERD endpoint, so a relation that names a model ('Customer', 'res.partner')
+    still matches the table node even when the node is named after the SQL table ('customers', 'res_partner')."""
+    out: list[str] = []
+    for raw in names:
+        s = (str(raw) if raw is not None else "").strip()
+        if not s:
+            continue
+        low = s.lower()
+        out += [s, low, low.split(".")[-1].split("\\")[-1], low.replace(".", "_"), low.replace("_", ".")]
+    seen: set[str] = set()
+    return [k for k in out if k and not (k in seen or seen.add(k))]
+
+
+def _erd_resolve(index: dict[str, str], name: Any) -> str | None:
+    for k in _erd_match_keys(name):
+        if k in index:
+            return index[k]
+    return None
+
+
 def _erd_page(p: dict, tables: list[dict], rels: list[dict]) -> Page | None:
     """ERD of the analysed project: db_table nodes (+columns) with db_relation foreign-key edges."""
     if not tables or (not rels and len(tables) < 2):
         return None
     tables = tables[:24]
-    name_to_id: dict[str, str] = {}
+    index: dict[str, str] = {}  # every alias (table name, model name, normalised forms) -> node id
     specs: list[tuple[str, str, list[str]]] = []
     for i, t in enumerate(tables):
         nid = f"t{i}"
-        name_to_id[str(t["name"])] = nid
-        specs.append((nid, str(t["name"]), _column_rows(t.get("metadata") or {})))
-    cols_per = 4
+        name = str(t["name"])
+        meta = t.get("metadata") or {}
+        for key in _erd_match_keys(name, str(meta.get("model") or ""), str(meta.get("name") or "")):
+            index.setdefault(key, nid)  # first table wins a shared alias
+        specs.append((nid, name, _column_rows(meta)))
+    # Size the boxes to their content so tables are readable (the previous fixed width made them cramped,
+    # and ORM tables with no detected columns came out as tiny title-only boxes).
+    longest = max((len(s) for _, name, rows in specs for s in (name, *rows)), default=12)
+    node_w = round(min(24.0, max(13.0, longest * 0.085 + 1.4)), 2)
+    max_h = max((box_h(rs) for _, _, rs in specs), default=2.0)
+    cols_per = 3
+    dx, dy = node_w + 2.0, max_h + 1.2
     row_count = (len(specs) + cols_per - 1) // cols_per
-    pos = _grid(len(specs), cols_per, x0=1.0, y0=1.0, dx=13.5, dy=4.2)
-    page = Page(f"ERD: {p['name']}"[:40], 56.0, max(10.0, 1.8 + 4.2 * row_count),
+    pos = _grid(len(specs), cols_per, x0=1.0, y0=1.2, dx=dx, dy=dy)
+    page = Page(f"ERD: {p['name']}"[:40], max(18.0, 1.0 + cols_per * dx), max(10.0, 1.8 + dy * row_count),
                 note=f"Database schema of project '{p['name']}' (uid {p['uid']}) - tables and foreign keys parsed from "
-                     "SQL DDL / ORM models (observed static evidence). Columns are capped at 12 per table; relations "
-                     "not shown here may still exist in the live database.")
+                     "SQL DDL / ORM models including Django, SQLAlchemy and Odoo (observed static evidence). Columns are "
+                     "capped at 12 per table; relations to tables outside this project (e.g. framework/core models) are "
+                     "not drawn, and relations not shown here may still exist in the live database.")
     for (nid, name, crows), (x, y) in zip(specs, pos):
-        page.nodes.append(Node(nid, name, crows, x, y, 12.0, box_h(crows), fill="#FCE4D6", line="#C55A11"))
+        page.nodes.append(Node(nid, name, crows, x, y, node_w, box_h(crows), fill="#FCE4D6", line="#C55A11"))
     seen: set[tuple[str, str]] = set()
     for r in rels:
         md = r.get("metadata") or {}
-        a, b = md.get("from_table"), md.get("to_table")
-        if a is None or b is None:
-            continue
-        ida, idb = name_to_id.get(str(a)), name_to_id.get(str(b))
+        ida, idb = _erd_resolve(index, md.get("from_table")), _erd_resolve(index, md.get("to_table"))
         if not ida or not idb or ida == idb or (ida, idb) in seen:
             continue
         seen.add((ida, idb))

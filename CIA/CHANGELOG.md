@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Fixed
+- **Windows: an optional tool installed in CIA's venv could fail with "[WinError 193] %1 is not a valid Win32
+  application"** (seen with checkov). A pip console script is installed both as ``name.exe`` (a real launcher)
+  and as an extension-less ``name`` (a plain Python entry-point script); when CIA's venv was not on ``PATH`` the
+  tool lookup probed the extension-less ``name`` first, which Windows cannot execute. The lookup now tries the
+  executable forms (``.exe`` / ``.cmd`` / ``.bat``) before the extension-less name on Windows. Regression test
+  for the candidate ordering.
 - **Deleting a large run appeared to hang / the row kept coming back.** Deleting a run cascades through every
   `files` / `security_findings` / `imports` row (hundreds of thousands for a multi-GB codebase) and then removes
   the extracted workspace from disk - all of which ran *inside* the HTTP request. For big runs the DELETE request

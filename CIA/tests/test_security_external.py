@@ -189,3 +189,16 @@ def test_pick_version_syft_multiline():
     assert _pick_version("gitleaks", "8.18.4") == "8.18.4"
     assert _pick_version("semgrep", "1.189.0\n") == "1.189.0"
     assert _pick_version("syft", "") is None
+
+
+def test_tool_candidates_prefer_executable_on_windows():
+    """On Windows a pip console script exists both as ``name`` (a plain entry-point script, which cannot be
+    executed - "[WinError 193] %1 is not a valid Win32 application") and ``name.exe``; the .exe must win.
+    On POSIX the plain name is the executable and comes first."""
+    from cia.services.toolcheck import _tool_candidates
+
+    win = _tool_candidates("checkov", True)
+    assert win[0] == "checkov.exe"          # a real launcher is tried before the extension-less script
+    assert win.index("checkov.exe") < win.index("checkov")
+    assert win == ["checkov.exe", "checkov.cmd", "checkov.bat", "checkov"]
+    assert _tool_candidates("checkov", False)[0] == "checkov"  # POSIX: the plain name is the executable

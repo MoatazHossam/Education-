@@ -55,12 +55,23 @@ def find_tool(name: str, settings: CIASettings) -> str | None:
     found = shutil.which(name)
     if found:
         return found
-    # Tools installed into CIA's own virtual environment (e.g. pip install ruff semgrep)
+    # Tools installed into CIA's own virtual environment (e.g. pip install ruff semgrep).
     scripts = Path(sys.executable).parent
-    for cand in (scripts / name, scripts / f"{name}.exe", scripts / f"{name}.cmd"):
-        if cand.exists():
-            return str(cand)
+    for cand in _tool_candidates(name, os.name == "nt"):
+        p = scripts / cand
+        if p.exists():
+            return str(p)
     return None
+
+
+def _tool_candidates(name: str, windows: bool) -> list[str]:
+    """Filenames to probe in the venv's scripts dir, most-preferred first. On Windows a pip console script
+    exists both as ``name.exe`` (a real launcher) and as an extension-less ``name`` (a plain Python
+    entry-point script); the extension-less one cannot be executed directly - running it raises
+    "[WinError 193] %1 is not a valid Win32 application" - so the executable forms must come first."""
+    if windows:
+        return [f"{name}.exe", f"{name}.cmd", f"{name}.bat", name]
+    return [name, f"{name}.exe", f"{name}.cmd"]
 
 
 def _pick_version(name: str, text: str) -> str | None:

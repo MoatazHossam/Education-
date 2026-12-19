@@ -307,6 +307,20 @@ def test_generate_all_formats_incomplete(cia_home, tmp_path, d365_section):
     assert PLANTED_SECRET not in text
 
 
+def test_pdf_shapes_arabic_rtl():
+    """Arabic in the PDF is reshaped into connected forms and reordered to visual order; Latin is untouched."""
+    from cia.reporting import pdf as P
+
+    if not P._RTL_OK:
+        pytest.skip("arabic-reshaper / python-bidi not installed")
+    assert P._shape_rtl("Odoo ERP 224") == "Odoo ERP 224"  # no RTL -> unchanged
+    arabic = "\u0645\u0631\u062d\u0628\u0627"  # "مرحبا"
+    shaped = P._shape_rtl(arabic)
+    assert shaped != arabic  # reshaped + reordered
+    assert any("\uFB50" <= c <= "\uFDFF" or "\uFE70" <= c <= "\uFEFF" for c in shaped)  # Arabic presentation forms
+    assert "Odoo 224" in P._shape_rtl(arabic + " Odoo 224")  # the Latin/number run stays intact
+
+
 def test_complete_banner_when_conditions_met(cia_home, tmp_path):
     from cia.reporting.generate import generate_reports
 

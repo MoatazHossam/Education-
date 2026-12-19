@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Fixed
+- **Arabic (and other right-to-left) text was garbled in the PDF reports** - letters appeared disconnected and
+  in reversed order (e.g. project names from Arabic source trees). ReportLab does not reshape Arabic into its
+  connected presentation forms or apply the Unicode bidirectional algorithm, so RTL runs are now reshaped and
+  reordered to visual order (via `arabic-reshaper` + `python-bidi`, both pure-Python) before they are drawn, for
+  every PDF field, table cell and chart label. English text is unaffected; if the two libraries are missing, text
+  is rendered unchanged rather than failing. The DOCX/HTML reports already render RTL correctly (Word and browsers
+  shape it themselves). Regression test for the shaping helper.
 - **Windows: an optional tool installed in CIA's venv could fail with "[WinError 193] %1 is not a valid Win32
   application"** (seen with checkov). A pip console script is installed both as ``name.exe`` (a real launcher)
   and as an extension-less ``name`` (a plain Python entry-point script); when CIA's venv was not on ``PATH`` the

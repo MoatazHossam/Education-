@@ -33,7 +33,10 @@ def static_version(static_dir: Path = STATIC_DIR) -> str:
 
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
-templates.env.globals["static_v"] = static_version()  # computed once per server start; static files change only on update
+# Called per render (``{{ static_v() }}``): the ?v= token reflects the static files' current contents, so after an
+# update the browser fetches the new CSS/JS even if the dashboard process was not restarted. Hashing ~3.6 MB of
+# static assets costs a few milliseconds and only happens on full page renders (not the JSON progress polling).
+templates.env.globals["static_v"] = static_version
 
 router = APIRouter()
 

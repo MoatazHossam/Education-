@@ -47,7 +47,7 @@ Effort: **S** ≈ days · **M** ≈ 1–2 weeks · **L** ≈ a month+. Each item
 | P2-1 | Intraprocedural data-flow / taint for injection sinks — **done** (Python) | High | L | Med |
 | P2-2 | IaC / container misconfiguration scanning (Trivy/Checkov) — **done** (Checkov + Trivy misconfig) | Med | S–M | Low |
 | P2-3 | Severity/confidence calibration + de-duplication across tools — **done** | Med | M | Low |
-| P3-1 | Reachability / dependency-usage filtering for SCA | Med | L | Med |
+| P3-1 | Reachability / dependency-usage filtering for SCA — **done** (Python/npm) | Med | L | Med |
 | P3-2 | Interprocedural / cross-file taint | High | L+ | High |
 
 ### P1 — highest value, low risk
@@ -58,8 +58,8 @@ SCA: they check dependencies against a real, dated advisory database. OSV-Scanne
 true (`--download-offline-databases`); the cache timestamp per ecosystem is recorded. When either scanner runs,
 the small curated advisory list becomes an offline fallback and curated matches a live scanner already reported
 are removed (de-duplicated by package + advisory id). *Unlocked:* "dependency vulnerabilities checked against a
-dated CVE/advisory database" instead of "a small curated reference." *Next (future):* Grype as a third engine,
-and SCA-reachability filtering (P3-1).
+dated CVE/advisory database" instead of "a small curated reference." *Next (future):* Grype as a third engine.
+(SCA-reachability filtering is now done - see P3-1.)
 
 **P1-2 Expanded Semgrep rule packs. — Done.** `config/semgrep/cia-rules.yml` grew to 27 curated rules across
 Python, JavaScript/TypeScript, Java, C#, PHP and Go: weak cryptography (CWE-327), disabled TLS verification
@@ -119,9 +119,19 @@ interprocedural/cross-file taint) remain.
 
 ### P3 — advanced (diminishing returns, higher risk)
 
-**P3-1 Reachability filtering for SCA.** Down-rank advisories for dependencies that are declared but not
-imported/used, to prioritise real exposure. *Risk:* dynamic imports make "unused" uncertain — only ever
-down-rank, never drop.
+**P3-1 Reachability filtering for SCA. — Done (Python/npm).** `_reachability_filter` in `cia/security/phase.py`
+compares each dependency-vulnerability finding's package against the modules the declaring project actually
+imports (`ImportRecord`). For a **direct** pypi/npm dependency that the project records imports but never imports
+(package→module mapping, including aliases such as `PyYAML`→`yaml`, `beautifulsoup4`→`bs4`), the finding's
+confidence is lowered one notch and it is tagged `reachability: declared_not_imported` with a note. It **only ever
+down-ranks, never drops and never changes severity**, is skipped when the project records no imports or for
+ecosystems where the package→module mapping is unreliable (maven, go, nuget, …), and applies only to direct deps
+(a transitive dependency is used via its parent). *Unlocked:* real exposure is prioritised over declared-but-unused
+packages. *Risk handled:* dynamic imports mean "unused" is uncertain, so the finding stays, just at lower
+confidence, with a clear note to verify.
+
+**P3-2 Interprocedural / cross-file taint.** Whole-program data flow. Highest value, but large and error-prone;
+only with a strong test corpus and clear confidence labelling.
 
 **P3-2 Interprocedural / cross-file taint.** Whole-program data flow. Highest value, but large and error-prone;
 only with a strong test corpus and clear confidence labelling.

@@ -91,7 +91,11 @@ tracks values from request input (`request.*` / `input()`) to SQL/command/code-e
 function, so a parameterised or sanitised query is not flagged while a query built from request data over several
 statements is. It is intraprocedural (values are not followed across function calls) and does not prove
 exploitability. When CIA's own rules and external tools report the same issue at one `path:line:CWE`, the findings
-are merged into one calibrated finding (agreement raises confidence). No findings ≠ secure.
+are merged into one calibrated finding (agreement raises confidence).
+
+A dependency-vulnerability finding for a **direct** pypi/npm package the project declares but never imports is
+**down-ranked** (confidence lowered, tagged `declared_not_imported`) to prioritise real exposure - never dropped,
+because dynamic imports make "unused" uncertain. No findings ≠ secure.
 
 ## 6. Dependencies and SBOM
 Direct and (from lockfiles) transitive dependencies, version specs and resolved versions, dev/test scope,

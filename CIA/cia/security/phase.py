@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy import delete, select, update
 
 from cia.core.constants import Confidence, Severity, Verification
-from cia.database.models import Dependency, FileRecord, Project, SecurityFinding, ToolRun
+from cia.database.models import Dependency, FileRecord, ImportRecord, Project, SecurityFinding, ToolRun
 from cia.security.advisories import CURATED_ON, DISCLAIMER, match_dependency, normalize_name
 from cia.security.external import EXTERNAL_SCANNERS, EXTERNAL_TOOLS, LIVE_SCA_SCANNERS, run_external_tools
 from cia.services.context import PipelineContext
@@ -317,6 +317,97 @@ def _calibrate_findings(ctx: PipelineContext) -> int:
     return len(deletes)
 
 
+# ---- P3-1: reachability filtering for dependency-vulnerability findings --------------------------
+# Package name -> imported top-level module for cases where they differ (PyPI).
+_PYPI_IMPORT_ALIASES = {
+    "pyyaml": "yaml", "beautifulsoup4": "bs4", "pillow": "pil", "scikit-learn": "sklearn",
+    "scikit-image": "skimage", "python-dateutil": "dateutil", "pyjwt": "jwt", "opencv-python": "cv2",
+    "msgpack-python": "msgpack", "protobuf": "google", "mysqlclient": "mysqldb", "psycopg2-binary": "psycopg2",
+    "python-jose": "jose", "pycryptodome": "crypto", "pymongo": "pymongo", "websocket-client": "websocket",
+}
+_REACHABILITY_ECOSYSTEMS = ("pypi", "npm")
+_CONF_DOWNRANK = {Confidence.HIGH: Confidence.MEDIUM, Confidence.MEDIUM: Confidence.LOW, Confidence.LOW: Confidence.LOW}
+
+
+def _module_candidates(ecosystem: str, name: str) -> set[str]:
+    n = (name or "").strip().lower()
+    if not n:
+        return set()
+    if ecosystem == "npm":
+        return {n}  # npm module specifier == package name (incl. @scope/name)
+    cands = {n, n.replace("-", "_"), n.replace("-", "").replace("_", ""), n.replace(".", "_")}
+    if n.startswith("python-"):
+        cands.add(n[len("python-"):])
+    alias = _PYPI_IMPORT_ALIASES.get(n)
+    if alias:
+        cands.add(alias)
+    return {c for c in cands if c}
+
+
+def _top_module(module: str) -> str:
+    """Top-level import target of a module string ('requests.adapters'->'requests', 'lodash/fp'->'lodash')."""
+    m = (module or "").strip().lower().replace("\\", "/")
+    if m.startswith("@"):  # npm scoped package: @scope/name/sub -> @scope/name
+        parts = m.split("/")
+        return "/".join(parts[:2])
+    return m.split("/")[0].split(".")[0]
+
+
+def _declared_unused(ecosystem: str, package: str, imported: set[str]) -> bool:
+    """True if none of the package's import names appear among the project's imports (never on empty imports)."""
+    if not imported:
+        return False
+    return not (_module_candidates(ecosystem, package) & imported)
+
+
+def _reachability_filter(ctx: PipelineContext) -> int:
+    """Down-rank dependency-vuln findings for DIRECT deps a project declares but never imports.
+
+    Only pypi/npm (where package->module mapping is tractable); only when the project records imports;
+    confidence is lowered one notch and the finding is tagged, never dropped and never re-severitised
+    (dynamic imports mean "unused" is uncertain). Returns the number of findings down-ranked.
+    """
+    with ctx.session() as s:
+        direct: dict[int | None, dict[str, str]] = defaultdict(dict)  # project_id -> {normalized_name: ecosystem}
+        for eco, name, pid in s.execute(
+            select(Dependency.ecosystem, Dependency.name, Dependency.project_id)
+            .where(Dependency.run_id == ctx.run_id, Dependency.is_direct.is_(True), Dependency.ecosystem.in_(_REACHABILITY_ECOSYSTEMS))
+        ).all():
+            direct[pid][normalize_name(eco, name)] = eco
+        imported: dict[int | None, set[str]] = defaultdict(set)
+        for module, pid, rel in s.execute(
+            select(ImportRecord.module, ImportRecord.project_id, ImportRecord.is_relative).where(ImportRecord.run_id == ctx.run_id)
+        ).all():
+            if not rel and module:
+                imported[pid].add(_top_module(module))
+        rows = s.execute(
+            select(SecurityFinding.id, SecurityFinding.project_id, SecurityFinding.confidence,
+                   SecurityFinding.description, SecurityFinding.metadata_json)
+            .where(SecurityFinding.run_id == ctx.run_id, SecurityFinding.finding_class == "dependency")
+        ).all()
+        n = 0
+        for fid, pid, confidence, description, meta_json in rows:
+            meta = json.loads(meta_json) if meta_json else {}
+            pkg = str(meta.get("package") or "").strip()
+            if not pkg or pid not in imported or not imported[pid]:
+                continue
+            proj_direct = direct.get(pid, {})
+            eco = next((proj_direct[k] for k in (normalize_name("pypi", pkg), normalize_name("npm", pkg), pkg.lower()) if k in proj_direct), None)
+            if eco is None:  # not a direct dependency we can map (e.g. transitive, or other ecosystem)
+                continue
+            if not _declared_unused(eco, pkg, imported[pid]):
+                continue
+            meta["reachability"] = "declared_not_imported"
+            note = (" Reachability: this is a direct dependency, but the project's code does not appear to import it "
+                    "(no matching import found) - it may be unused, so confidence was lowered. Dynamic imports are not "
+                    "detected, so verify before dismissing.")
+            s.execute(update(SecurityFinding).where(SecurityFinding.id == fid).values(
+                confidence=_CONF_DOWNRANK.get(confidence, confidence),
+                description=(description or "") + note, metadata_json=json.dumps(meta)))
+            n += 1
+    return n
+
+
 def risk_summary(findings: list[tuple[str, str, str, str, str]]) -> dict[str, Any]:
     """findings: list of (severity, confidence, verification_status, finding_class, rule_id)."""
     sev = Counter(f[0] for f in findings)
@@ -394,11 +485,13 @@ def run_security_scan(ctx: PipelineContext) -> None:
     ctx.cancel.check()
     n_dedup = _dedup_sca(ctx)
     n_merged = _calibrate_findings(ctx)
+    n_unused = _reachability_filter(ctx)
     ctx.progress(done=4, message="risk summaries", force=True)
     _project_risk(ctx)
     ran = [t for t, st in statuses.items() if st == "ok"]
     live = live_sca_scanners_ok(statuses)
     dedup_note = f"; {n_dedup} curated advisory match(es) superseded by {', '.join(live)}" if n_dedup else ""
     merge_note = f"; {n_merged} cross-tool duplicate(s) merged" if n_merged else ""
-    ctx.progress(done=5, message=f"{n_files} sensitive-file findings, {n_apk} APK(s) inspected, {n_adv} advisory matches{dedup_note}{merge_note}; "
+    unused_note = f"; {n_unused} down-ranked as declared-but-not-imported" if n_unused else ""
+    ctx.progress(done=5, message=f"{n_files} sensitive-file findings, {n_apk} APK(s) inspected, {n_adv} advisory matches{dedup_note}{merge_note}{unused_note}; "
                  f"external tools run: {', '.join(ran) or 'none'}", force=True)

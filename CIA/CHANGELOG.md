@@ -28,6 +28,10 @@
   spread across the whole report, with no single hotspot, so a larger speedup would need bypassing python-docx's API.
 
 ### Added
+- **Delete previous runs from the dashboard**: the "Previous analyses" list on the dashboard home page now has a
+  per-run **Delete** button (with a confirmation) that calls the existing `DELETE /api/runs/{id}` endpoint, so a run
+  and its findings, reports and extracted workspace files can be removed without the CLI (`cia delete <RUN-ID>`
+  still works too). Deleting an active run is refused until it is cancelled.
 - **IaC / container misconfiguration scanning - security roadmap P2-2**: `checkov` is now a supported external
   scanner. When installed it scans Dockerfiles, Compose, Kubernetes, Terraform, CloudFormation and more against its
   bundled policies and records each failed check as a `misconfiguration` finding with the check id and remediation

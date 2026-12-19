@@ -172,6 +172,21 @@
       api("POST", "/api/runs", body).then(function (d) { window.location.href = d.url; })
         .catch(function (e) { status.textContent = e.message; $("btn-start").disabled = false; });
     });
+
+    // Delete a previous run (removes its findings, reports and workspace files).
+    Array.prototype.forEach.call(document.querySelectorAll(".btn-del-run"), function (btn) {
+      btn.addEventListener("click", function () {
+        var id = btn.getAttribute("data-run");
+        if (!window.confirm("Delete run " + id + "?\n\nThis permanently removes its findings, reports and extracted files. It cannot be undone.")) return;
+        btn.disabled = true;
+        api("DELETE", "/api/runs/" + encodeURIComponent(id)).then(function () {
+          toast("Deleted run " + id + ".");
+          var row = btn.closest("tr"), body = $("runs-tbody");
+          if (row && row.parentNode) row.parentNode.removeChild(row);
+          if (body && !body.querySelector("tr")) window.location.reload();
+        }).catch(function (e) { toast(e.message, true); btn.disabled = false; });
+      });
+    });
   }
 
   // ---------------------------------------------------------------- run page

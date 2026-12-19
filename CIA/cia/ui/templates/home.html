@@ -63,14 +63,15 @@
         {% if runs %}
         <div class="table-responsive">
           <table class="table table-sm align-middle mb-0">
-            <thead><tr><th scope="col">Run</th><th scope="col">Status</th><th scope="col">Coverage</th><th scope="col">Source</th></tr></thead>
-            <tbody>
+            <thead><tr><th scope="col">Run</th><th scope="col">Status</th><th scope="col">Coverage</th><th scope="col">Source</th><th scope="col" class="text-end">Actions</th></tr></thead>
+            <tbody id="runs-tbody">
             {% for r in runs %}
               <tr>
                 <td><a href="/runs/{{ r.id }}" class="font-monospace small">{{ r.id }}</a>{% if r.label %}<div class="small text-body-secondary">{{ r.label }}</div>{% endif %}</td>
                 <td><span class="badge status-badge status-{{ r.status }}">{{ r.status }}</span></td>
                 <td class="small">{% if r.complete %}<span class="text-success">complete</span>{% elif r.complete == false %}<span class="text-warning-emphasis">incomplete</span>{% else %}–{% endif %}</td>
                 <td class="small text-break">{{ r.source_filename or r.source }}<div class="text-body-secondary">{{ (r.created_at or '')[:16] }}</div></td>
+                <td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger btn-del-run" data-run="{{ r.id }}" aria-label="Delete run {{ r.id }}">Delete</button></td>
               </tr>
             {% endfor %}
             </tbody>

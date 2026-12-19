@@ -416,6 +416,8 @@ def test_home_and_compare_pages(client, populated):
     r = client.get("/")
     assert r.status_code == 200 and "Start a new analysis" in r.text and "Previous analyses" in r.text
     assert populated in r.text
+    # each previous run offers a Delete action wired to the DELETE endpoint
+    assert "btn-del-run" in r.text and f'data-run="{populated}"' in r.text
     assert "Compare analysis runs" in client.get("/compare").text
 
 

@@ -29,6 +29,7 @@ from cia.core.masking import mask_in_text, mask_value, redact_line, secret_finge
 from cia.inventory.filetypes import is_test_path
 from cia.security import rules as R
 from cia.security import secrets as S
+from cia.security.taint import analyze_python_taint
 
 SCANNER_VERSION = "1.0.0"
 SCANNER_NAME = "cia"
@@ -192,6 +193,10 @@ def scan_text_with_notes(text: str, lines: list[str] | None, task: FileTask, set
                 rec = _check_from(stripped, lineno, docker_stages)
                 if rec is not None:
                     add(rec, "")
+    # ---- intraprocedural data-flow (taint) for Python: request input reaching an injection sink
+    if language == "Python":
+        for rec in analyze_python_taint(text):
+            add(rec, rec.evidence)
     if language == "Dockerfile" and not has_user_instruction and stopped_at is None and lines:
         r = R.DOCKER_NO_USER
         add(

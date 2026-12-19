@@ -45,7 +45,7 @@ CLI: `cia status <RUN-ID>` and `cia runs`.
   entries that are not yet verified, inventory and static analysis continue with pending files; results already in
   the database are kept.
 - **Delete**: the Delete button next to a run in "Previous analyses" on the dashboard home page, or
-  `cia delete <RUN-ID>`. This permanently removes the run and its findings, reports and extracted workspace files
+  `cia delete <RUN-ID>`. This permanently removes the run and its findings, reports, worker log and extracted workspace files
   (the original archive is never touched); cancel an active run before deleting it.
 
 ## 5. Explore the results

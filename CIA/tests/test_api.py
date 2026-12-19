@@ -248,10 +248,19 @@ def test_delete_run(client, token, cia_home, make_zip):
     run_id = create_run(cia_home, make_zip({"x/a.py": "a = 1\n"}))
     ws = cia_home.workspace_dir / run_id
     assert ws.exists()
+    # reports and a worker log for this run must also be removed on delete
+    reports = cia_home.reports_dir / run_id
+    reports.mkdir(parents=True, exist_ok=True)
+    (reports / "CIA_Executive_Report.pdf").write_bytes(b"%PDF-1.4 test\n")
+    log = cia_home.logs_dir / f"worker-{run_id}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("log line\n", encoding="utf-8")
     with session_scope(cia_home.database_path) as s:
         s.get(AnalysisRun, run_id).status = RunStatus.CANCELLED
     assert client.delete(f"/api/runs/{run_id}", headers=H(token)).status_code == 200
     assert not ws.exists()
+    assert not reports.exists()  # reports directory removed
+    assert not log.exists()  # worker log removed
     assert client.get(f"/api/runs/{run_id}").status_code == 404
 
 

@@ -216,6 +216,29 @@ def delete_run(settings: CIASettings, run_id: str, delete_files: bool = True) ->
             "Close other CIA windows (or stop the duplicate on the other port), wait for active runs to finish, "
             "then delete again."
         ) from last
-    # Only ever delete CIA's own workspace directory (never a user-supplied input directory).
-    if delete_files and ws is not None and ws.exists() and ws.name == run_id:
+    if delete_files:
+        _remove_run_files(settings, run_id, ws)
+
+
+def _remove_run_files(settings: CIASettings, run_id: str, ws: Path | None) -> None:
+    """Remove a run's on-disk artefacts: extraction workspace, reports and worker log.
+
+    Only ever touches directories/files that live directly inside CIA's own workspace/reports/logs dirs
+    and are named after the run id (never a user-supplied input directory or archive).
+    """
+    # Extraction workspace (data/workspaces/<run_id>)
+    if ws is not None and ws.name == run_id and ws.exists():
         shutil.rmtree(ws, ignore_errors=True)
+    # Reports (reports/<run_id>)
+    reports = settings.reports_dir / run_id
+    if reports.parent == settings.reports_dir and reports.exists():
+        shutil.rmtree(reports, ignore_errors=True)
+    # Worker log(s) (logs/worker-<run_id>.log[*])
+    try:
+        for log in settings.logs_dir.glob(f"worker-{run_id}.log*"):
+            try:
+                log.unlink()
+            except OSError:
+                pass
+    except OSError:
+        pass

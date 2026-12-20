@@ -29,7 +29,9 @@ DART = frozenset({"Dart"})
 PERL = frozenset({"Perl"})
 ELIXIR = frozenset({"Elixir"})
 HASKELL = frozenset({"Haskell"})
-CODE = (PY | JS | CS | JAVA | PHP | RUBY | GO | RUST | SWIFT | DART | ELIXIR | HASKELL
+LUA = frozenset({"Lua"})
+POWERSHELL = frozenset({"PowerShell"})
+CODE = (PY | JS | CS | JAVA | PHP | RUBY | GO | RUST | SWIFT | DART | ELIXIR | HASKELL | LUA
         | frozenset({"C", "C++", "Shell", "PowerShell", "Perl"}))
 CONFIG = frozenset({"JSON", "YAML", "XML", "Properties", "Dotenv", "INI", "Config", "TOML", "MSBuild"})
 DOCKERFILE = frozenset({"Dockerfile"})
@@ -179,6 +181,14 @@ RULES: list[PatternRule] = [
                 Verification.POTENTIAL, "CWE-89",
                 _r(r"\"[^\"]*(?:select|insert|update|delete)\b[^\"]*\"\s*\+\+", I), HASKELL, ("select", "insert", "update", "delete"),
                 description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-LUA", "SQL built by concatenation (..)", "sql_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-89",
+                _r(r"\"[^\"]*(?:select|insert|update|delete)\b[^\"]*\"\s*\.\.", I), LUA, ("select", "insert", "update", "delete"),
+                description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-POWERSHELL", "SQL built with PowerShell variable interpolation", "sql_injection", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-89",
+                _r(r"\"[^\"]*(?:select|insert|update|delete)\b[^\"]*\$\w", I), POWERSHELL, ("select", "insert", "update", "delete"),
+                description=SQLI_DESC, remediation=SQLI_FIX),
     # ---------------------------------------------------------------- command injection
     PatternRule("CIA-SEC-CMDI-PY-SYSTEM", "os.system/os.popen with non-literal command", "command_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
                 Verification.POTENTIAL, "CWE-78", _r(r"\bos\.(?:system|popen)\s*\(\s*(?:f[\"']|[\"'][^\"']*[\"']\s*[+%]|[A-Za-z_][\w.]*\s*[,)+])"), PY, ("os.system", "os.popen"),
@@ -246,6 +256,14 @@ RULES: list[PatternRule] = [
                 _r(r"(?:system|callCommand|runCommand|spawnCommand|runInteractiveCommand|shell)\s+(?:\(\s*)?\"[^\"]*\"\s*\+\+|\bshell\s*\$"),
                 HASKELL, ("system", "callcommand", "runcommand", "spawncommand", "shell"),
                 description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-LUA", "os.execute/io.popen with a concatenated command", "command_injection", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-78",
+                _r(r"(?:os\.execute|io\.popen)\s*\(\s*\"[^\"]*\"\s*\.\."), LUA, ("os.execute", "io.popen"),
+                description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-POWERSHELL", "Invoke-Expression / iex on a variable", "command_injection", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-78",
+                _r(r"(?:Invoke-Expression|\biex)\b[^\n#]*\$"), POWERSHELL, ("invoke-expression", "iex"),
+                description=CMDI_DESC, remediation=CMDI_FIX),
     PatternRule("CIA-SEC-CODE-EVAL", "Dynamic code evaluation of non-literal input", "code_injection", "weakness", Severity.MEDIUM, Confidence.LOW,
                 Verification.HEURISTIC, "CWE-95", _r(r"(?<![\w.])(?:eval|exec|new\s+Function)\s*\(\s*(?![\"'`)\s]|\s*$)"), PY | JS | PHP, ("eval", "exec", "function"),
                 negative=_r(r"(?:\.exec\s*\(|re\.\w+|regex|pattern|\bexec\s*\(\s*(?:sql|query|stmt|cmd\b))", I),
@@ -312,6 +330,15 @@ RULES: list[PatternRule] = [
                 Verification.POTENTIAL, "CWE-918",
                 _r(r"(?:HTTPoison|Req|Finch|Tesla|HTTPotion)\.\w+\s*\(\s*\"[^\"]*#\{"), ELIXIR,
                 ("httpoison", "req.", "finch", "tesla", "httpotion"),
+                description=SSRF_DESC, remediation=SSRF_FIX),
+    PatternRule("CIA-SEC-SSRF-LUA", "HTTP request to a URL built by concatenation", "ssrf", "vulnerability", Severity.MEDIUM, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-918",
+                _r(r"(?:http\.request|http\.get|httpc?:request)\s*\(\s*\"https?://[^\"]*\"\s*\.\."), LUA, ("http.request", "http.get", ":request"),
+                description=SSRF_DESC, remediation=SSRF_FIX),
+    PatternRule("CIA-SEC-SSRF-POWERSHELL", "Web request to a URL built with variable interpolation", "ssrf", "vulnerability", Severity.MEDIUM,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-918",
+                _r(r"(?:Invoke-WebRequest|Invoke-RestMethod|\biwr|\birm)\b[^\n#]*\"[^\"]*\$"), POWERSHELL,
+                ("invoke-webrequest", "invoke-restmethod", "iwr", "irm"),
                 description=SSRF_DESC, remediation=SSRF_FIX),
     # ---------------------------------------------------------------- path traversal
     PatternRule("CIA-SEC-PATH-PHP-INCLUDE", "File include/read with request input", "path_traversal", "vulnerability", Severity.CRITICAL, Confidence.HIGH,

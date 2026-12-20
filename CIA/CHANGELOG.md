@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- **Lua and PowerShell security coverage** — growing the benchmark corpus to the scripting side surfaced the
+  same injection gap again: Lua builds commands/SQL/URLs with `..` concatenation, and PowerShell with
+  `Invoke-Expression`/`iex` and `$var` interpolation. Lua was wired as a first-class language (added to `CODE`
+  and the benchmark); PowerShell was already in `CODE` and needed its own interpolation rules. Five precise
+  rules close the gaps: `CIA-SEC-CMDI-LUA` (`os.execute`/`io.popen` with `..`), `CIA-SEC-SQLI-LUA` /
+  `CIA-SEC-SSRF-LUA` (`..`-built SQL / URL), `CIA-SEC-CMDI-POWERSHELL` (`Invoke-Expression`/`iex` on a
+  variable), `CIA-SEC-SQLI-POWERSHELL` / `CIA-SEC-SSRF-POWERSHELL` (`$var`-interpolated SQL / URL). Safe
+  look-alikes (a literal `os.execute("…")`, a parameterised query, a static URL) are not flagged. The corpus is
+  now **196 labelled cases across 75 files and 20 languages** (adds Lua, PowerShell) at **precision 100% /
+  recall 100%**.
 - **Elixir and Haskell security coverage** — growing the benchmark corpus to the functional side surfaced the
   same gap in two more forms: Elixir builds commands/SQL/URLs with `#{…}` interpolation, and Haskell by `++`
   concatenation of a shell/SQL string. Both were wired as first-class languages (added to `CODE` and the

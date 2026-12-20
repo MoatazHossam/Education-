@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Added
+- **Benchmark corpus grown to the previously-unmeasured categories (XSS, XXE, debug exposure)** — the corpus now
+  holds **113 labelled cases across 39 files and 6 languages** (Python, JavaScript, PHP, Java, C#, Shell),
+  covering every category the coverage matrix reports as covered for code files. Adding XSS/XXE/debug cases
+  surfaced a real gap — CIA flagged `innerHTML`/`dangerouslySetInnerHTML`/`document.write` but **not PHP
+  reflected XSS** (`echo $_GET[...]` / `print $_POST[...]`), the most common reflected case — now **fixed** with
+  a new rule (`CIA-SEC-XSS-PHP-ECHO`) for request input echoed without an output encoder; a safe look-alike
+  (`echo htmlspecialchars($_GET[...])`) is correctly not flagged. Corpus is back to **precision 100% / recall
+  100%**. See `docs/BENCHMARK.md`.
 - **Privilege / permission coverage (CWE-269 / 276)** — the last two partial auth-family rows on the CWE Top 25
   are now *covered* with precise pattern rules that flag an **explicit insecure action**: improper privilege
   management (`CWE-269` — a role/privilege attribute such as `is_staff`/`is_superuser`/`role` assigned from

@@ -391,6 +391,12 @@ RULES: list[PatternRule] = [
                 JS | CS | PHP | PY | frozenset({"Razor", "Twig", "HTML", "Handlebars"}), ("innerhtml", "dangerouslysetinnerhtml", "document.write", "html.raw", "{!!", "safe", "v-html"),
                 description="Data is written into HTML without automatic encoding; if it contains user input this is an XSS candidate.",
                 remediation="Use the framework's auto-escaping, or sanitise with a vetted HTML sanitiser."),
+    PatternRule("CIA-SEC-XSS-PHP-ECHO", "Request input echoed without output encoding", "xss", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-79",
+                _r(r"\b(?:echo|print)\b[^;\n]*\$_(?:GET|POST|REQUEST|COOKIE)\b", I), PHP, ("echo", "print"),
+                negative=_r(r"htmlspecialchars|htmlentities|urlencode|rawurlencode|strip_tags|intval|floatval|filter_var|\((?:int|float)\)", I),
+                description="Request input ($_GET/$_POST/...) is echoed straight into the response without HTML encoding - a reflected XSS candidate.",
+                remediation="Encode output with htmlspecialchars()/htmlentities() (or a template engine's auto-escaping) before echoing user input."),
     # ---------------------------------------------------------------- XML
     PatternRule("CIA-SEC-XXE", "XML parser configured to resolve external entities / DTDs", "xxe", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
                 Verification.POTENTIAL, "CWE-611",

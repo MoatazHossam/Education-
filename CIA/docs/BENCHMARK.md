@@ -61,12 +61,12 @@ corpus honest: never tune a case just to make the score look better.
 - **Absence of findings is never evidence of security**, on the benchmark or on real code.
 - A high benchmark score is a floor, not a ceiling: real code has constructs the corpus doesn't.
 
-## Current results (seed corpus)
+## Current results
 
-On the current corpus (47 labelled cases across 17 files; 8 categories; Python, JavaScript, PHP, Java, C#) CIA
-scores **precision 100%, recall 100%** (F1 100%).
+On the current corpus (113 labelled cases across 39 files; 15 categories; Python, JavaScript, PHP, Java, C#,
+Shell) CIA scores **precision 100%, recall 100%** (F1 100%).
 
-That took two find → fix → re-measure loops, which is exactly what this harness is for:
+That took several find → fix → re-measure loops, which is exactly what this harness is for:
 
 1. The very first run scored recall ~77% and surfaced a concrete gap — CIA's **Python SQL-injection pattern
    rules missed queries whose SQL string contained a quote** (recall 25% for `sql_injection`), because the
@@ -75,8 +75,17 @@ That took two find → fix → re-measure loops, which is exactly what this harn
 2. Growing the corpus to more languages surfaced a second, smaller gap — the **C# SQL-injection rule matched
    `new SqlCommand(...)` but not a namespace-qualified `new System.Data.SqlClient.SqlCommand(...)`**. The rule now
    allows an optional `<namespace>.` before the command type, and the case flips to a true positive.
+3. Adding corpus for the categories that had never been measured (`xss`, `xxe`, `debug_exposure`) dropped `xss`
+   recall to 67% and surfaced a third gap — CIA flagged `innerHTML`/`dangerouslySetInnerHTML`/`document.write`
+   but **not PHP reflected XSS** (`echo $_GET[...]` / `print $_POST[...]`), the most common reflected case. A
+   rule was added for request input echoed without an encoder (`htmlspecialchars`/`htmlentities`/…); `xss`
+   recall returned to 100% with no safe look-alike (`echo htmlspecialchars($_GET[...])`) mis-flagged.
 
-**Keep this in proportion:** 100% here means "100% on these 47 labelled cases", not "100% on real code". The
+The corpus now also covers SSRF, authentication/authorization, privilege management and insecure permissions —
+every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
+one safe case.
+
+**Keep this in proportion:** 100% here means "100% on these 113 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

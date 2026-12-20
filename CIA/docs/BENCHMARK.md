@@ -63,8 +63,8 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (128 labelled cases across 45 files; 15 categories; Python, JavaScript, PHP, Java, C#,
-Shell, Go, Ruby) CIA scores **precision 100%, recall 100%** (F1 100%).
+On the current corpus (139 labelled cases across 50 files; 15 categories; Python, JavaScript, PHP, Java, C#,
+Shell, Go, Ruby, Kotlin, Rust) CIA scores **precision 100%, recall 100%** (F1 100%).
 
 That took several find → fix → re-measure loops, which is exactly what this harness is for:
 
@@ -87,12 +87,18 @@ That took several find → fix → re-measure loops, which is exactly what this 
    command execution via interpolation/backticks/`%x`, ActiveRecord `where("… #{…}")` SQL interpolation, and
    `eval`/`instance_eval` of non-literal input. All returned to 100% with safe look-alikes (argument-list
    `exec.Command(...)`, a parameterised `User.where("… ?", x)`, a static URL) not flagged.
+5. Adding **Kotlin and Rust** surfaced the same shape of gap one language layer up: Kotlin inherited the Java
+   rules but those match `+`/`String.format`, not **Kotlin string templates** (`exec("ping $host")`,
+   `executeQuery("… $id")`), and Rust was not wired at all. Rust was added to the language set and five rules
+   closed the gaps — Kotlin template command-injection and SQL-injection, and Rust `Command`/`format!`
+   command-injection, `format!` SQL-injection and `reqwest` SSRF — all back to 100% with argument-list /
+   parameterised / static-URL look-alikes not flagged.
 
 The corpus now also covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 128 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 139 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

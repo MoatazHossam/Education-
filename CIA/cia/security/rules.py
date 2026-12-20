@@ -20,7 +20,9 @@ JAVA = frozenset({"Java", "Kotlin", "Scala", "Groovy", "JSP"})
 PHP = frozenset({"PHP", "Twig"})
 RUBY = frozenset({"Ruby"})
 GO = frozenset({"Go"})
-CODE = PY | JS | CS | JAVA | PHP | RUBY | GO | frozenset({"C", "C++", "Shell", "PowerShell", "Perl"})
+KOTLIN = frozenset({"Kotlin"})  # subset of JAVA, named for Kotlin-only idioms (string templates)
+RUST = frozenset({"Rust"})
+CODE = PY | JS | CS | JAVA | PHP | RUBY | GO | RUST | frozenset({"C", "C++", "Shell", "PowerShell", "Perl"})
 CONFIG = frozenset({"JSON", "YAML", "XML", "Properties", "Dotenv", "INI", "Config", "TOML", "MSBuild"})
 DOCKERFILE = frozenset({"Dockerfile"})
 YAML = frozenset({"YAML"})
@@ -125,6 +127,16 @@ RULES: list[PatternRule] = [
                 _r(r"\.(?:where|find_by_sql|exec_query|execute|select_all|select_rows|order|group|having|joins|pluck|from)\s*\(\s*\"[^\"]*#\{", I),
                 RUBY, ("where", "find_by_sql", "exec_query", "execute", "select_all", "joins", "pluck"),
                 description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-KOTLIN", "JDBC/JPA query built with a Kotlin string template", "sql_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-89",
+                _r(r"\.(?:executeQuery|executeUpdate|execute|prepareStatement|createQuery|createNativeQuery|rawQuery|query)\s*\(\s*\"[^\"]*\$", I),
+                KOTLIN, ("executequery", "executeupdate", "preparestatement", "createquery", "createnativequery", "rawquery", "query"),
+                description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-RUST", "SQL built with format!() interpolation", "sql_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-89",
+                _r(r"format!\s*\(\s*\"[^\"]*(?:select|insert|update|delete)\b[^\"]*\{", I), RUST, ("format!",),
+                description="A SQL statement is built with format!() interpolation; passed to a query API this is a SQL injection candidate. " + SQLI_DESC,
+                remediation="Use parameter binding (sqlx bind parameters / `$1` placeholders); never interpolate values into SQL with format!()."),
     # ---------------------------------------------------------------- command injection
     PatternRule("CIA-SEC-CMDI-PY-SYSTEM", "os.system/os.popen with non-literal command", "command_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
                 Verification.POTENTIAL, "CWE-78", _r(r"\bos\.(?:system|popen)\s*\(\s*(?:f[\"']|[\"'][^\"']*[\"']\s*[+%]|[A-Za-z_][\w.]*\s*[,)+])"), PY, ("os.system", "os.popen"),
@@ -152,6 +164,14 @@ RULES: list[PatternRule] = [
                 Verification.POTENTIAL, "CWE-78",
                 _r(r"(?:system|exec|spawn|IO\.popen|Open3\.\w+)\s*\(\s*\"[^\"]*#\{|`[^`]*#\{|%x[\(\[\{][^)\]}]*#\{"), RUBY,
                 ("system", "exec", "spawn", "popen", "open3", "`", "%x"),
+                description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-KOTLIN", "exec/ProcessBuilder with a Kotlin string template", "command_injection", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-78",
+                _r(r"(?:Runtime\.getRuntime\(\)\.exec|ProcessBuilder)\s*\(\s*\"[^\"]*\$"), KOTLIN, ("exec", "processbuilder"),
+                description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-RUST", "std::process::Command with a formatted/dynamic argument", "command_injection", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-78",
+                _r(r"Command::new\s*\(\s*&?format!|\.(?:arg|args)\s*\(\s*&?format!"), RUST, ("command::new", ".arg", "format!"),
                 description=CMDI_DESC, remediation=CMDI_FIX),
     PatternRule("CIA-SEC-CODE-EVAL", "Dynamic code evaluation of non-literal input", "code_injection", "weakness", Severity.MEDIUM, Confidence.LOW,
                 Verification.HEURISTIC, "CWE-95", _r(r"(?<![\w.])(?:eval|exec|new\s+Function)\s*\(\s*(?![\"'`)\s]|\s*$)"), PY | JS | PHP, ("eval", "exec", "function"),
@@ -202,6 +222,10 @@ RULES: list[PatternRule] = [
                 _r(r"http\.(?:Get|Post|Head|PostForm)\s*\(\s*(?:\"[^\"]*\"\s*\+|[A-Za-z_][\w.]*\s*\+|fmt\.Sprintf)|"
                    r"http\.NewRequest\s*\(\s*\"[A-Z]+\"\s*,\s*(?:\"[^\"]*\"\s*\+|[A-Za-z_][\w.]*\s*\+|fmt\.Sprintf)"),
                 GO, ("http.get", "http.post", "http.head", "http.postform", "http.newrequest"),
+                description=SSRF_DESC, remediation=SSRF_FIX),
+    PatternRule("CIA-SEC-SSRF-RUST", "HTTP request to a URL built from non-constant data", "ssrf", "vulnerability", Severity.MEDIUM, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-918",
+                _r(r"reqwest::(?:get|post)\s*\(\s*(?:&?format!|\"[^\"]*\"\.to_owned\(\)\s*\+|[\w.]+\s*\+)"), RUST, ("reqwest",),
                 description=SSRF_DESC, remediation=SSRF_FIX),
     # ---------------------------------------------------------------- path traversal
     PatternRule("CIA-SEC-PATH-PHP-INCLUDE", "File include/read with request input", "path_traversal", "vulnerability", Severity.CRITICAL, Confidence.HIGH,

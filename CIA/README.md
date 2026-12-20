@@ -60,6 +60,7 @@ Samples generated from the synthetic sample archive are in [`samples/`](samples/
 | [D365_FO](docs/D365_FO.md) | Dynamics 365 Finance & Operations module |
 | [SECURITY](docs/SECURITY.md) | threat model and defences |
 | [SECURITY_ROADMAP](docs/SECURITY_ROADMAP.md) | prioritised plan to strengthen security coverage (and what it can never claim) |
+| [ROADMAP](docs/ROADMAP.md) | next-steps plan: detection depth, external benchmark, GTM — ordered by impact |
 | [BENCHMARK](docs/BENCHMARK.md) | measuring detection precision/recall on a labelled corpus (`cia benchmark`) |
 | [COVERAGE](docs/COVERAGE.md) | which CWE Top 25 / OWASP Top 10 weaknesses CIA has a detector for (`cia coverage`) |
 | [TRIAGE](docs/TRIAGE.md) | show only *new* findings vs a baseline, and silence known false positives with `.ciaignore` (`cia baseline` / `cia findings`) |

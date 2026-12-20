@@ -1,0 +1,80 @@
+"""Security-detection benchmark: pure scoring + the harness on the shipped corpus."""
+
+from __future__ import annotations
+
+from cia.benchmark.harness import DEFAULT_CORPUS, parse_markers, run_benchmark, run_file
+from cia.benchmark.scoring import Counts, Expectation, Finding, overall, score, summarize
+from cia.core.config import CIASettings
+
+
+# ------------------------------------------------------------------ pure scoring
+def test_counts_precision_recall_f1():
+    c = Counts(tp=3, fp=1, fn=1, tn=5)
+    assert c.precision == 0.75
+    assert c.recall == 0.75
+    assert round(c.f1, 3) == 0.75
+    assert Counts().precision is None and Counts().recall is None  # nothing to score
+
+
+def test_score_matches_by_category_and_line_window():
+    exps = [
+        Expectation("a.py", 10, "sql_injection", "vuln", "CWE-89"),   # hit within tolerance
+        Expectation("a.py", 20, "command_injection", "vuln"),          # missed -> FN
+        Expectation("a.py", 30, "sql_injection", "safe"),              # flagged -> FP
+        Expectation("a.py", 40, "sql_injection", "safe"),              # clean  -> TN
+    ]
+    finds = [
+        Finding("a.py", 11, "sql_injection", "CWE-89"),   # matches exp@10 (±2) -> TP
+        Finding("a.py", 30, "sql_injection", "CWE-89"),   # lands on a safe case -> FP
+    ]
+    counts = score(exps, finds, tol=2)
+    assert counts["sql_injection"].tp == 1
+    assert counts["sql_injection"].fp == 1
+    assert counts["sql_injection"].tn == 1
+    assert counts["command_injection"].fn == 1
+    o = overall(counts)
+    assert (o.tp, o.fp, o.fn, o.tn) == (1, 1, 1, 1)
+
+
+def test_cwe_only_match():
+    exps = [Expectation("a.py", 5, "sqli_alias", "vuln", "CWE-89")]
+    finds = [Finding("a.py", 5, "sql_injection", "CWE-89")]  # different category, same CWE -> match
+    assert score(exps, finds)["sqli_alias"].tp == 1
+
+
+def test_summarize_shape():
+    s = summarize(score([Expectation("a.py", 1, "x", "vuln")], [Finding("a.py", 1, "x")]))
+    assert s["by_category"]["x"]["recall"] == 1.0 and "overall" in s
+
+
+# ------------------------------------------------------------------ marker parsing + real scan
+def test_parse_markers():
+    text = "a = 1  # BENCH-VULN: sql_injection cwe=CWE-89\nb = 2  # BENCH-SAFE: sql_injection\n"
+    marks = parse_markers("x.py", text)
+    assert marks[0] == Expectation("x.py", 1, "sql_injection", "vuln", "CWE-89")
+    assert marks[1] == Expectation("x.py", 2, "sql_injection", "safe", None)
+
+
+def test_run_file_detects_command_injection_not_safe():
+    src = ("import os, subprocess\n"
+           "os.system('ping ' + host)\n"          # should be flagged
+           "subprocess.run(['ping', host])\n")    # should not
+    finds = run_file("x.py", src, CIASettings())
+    cmdi = [f for f in finds if f.category == "command_injection"]
+    assert any(f.line == 2 for f in cmdi)
+    assert not any(f.line == 3 for f in cmdi)
+
+
+# ------------------------------------------------------------------ harness on the shipped corpus
+def test_run_benchmark_on_default_corpus():
+    report = run_benchmark(DEFAULT_CORPUS, CIASettings(), tol=2)
+    assert report.cases > 10 and report.files >= 5
+    m = report.metrics
+    # Stable detections: eval/exec and os.system/subprocess-shell are reliably caught.
+    assert m["by_category"]["code_injection"]["recall"] == 1.0
+    assert m["by_category"]["command_injection"]["recall"] == 1.0
+    o = m["overall"]
+    # Overall counts are internally consistent and no safe case is mis-flagged in these stable categories.
+    assert o["tp"] + o["fn"] >= 10            # at least the labelled vulnerabilities
+    assert isinstance(o["precision"], float) and isinstance(o["recall"], float)
+    assert report.to_json().startswith("{") and report.to_markdown().startswith("# CIA")

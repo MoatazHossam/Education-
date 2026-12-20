@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+- **Security-detection benchmark (`cia benchmark`)** — so any accuracy claim CIA makes is measured, not asserted.
+  A new harness (`cia/benchmark/`) runs CIA's real per-file security scan over a labelled corpus and reports
+  **precision / recall / F1** per category and overall, with the methodology, date and version in the report.
+  Ground truth lives inline in the corpus files (`BENCH-VULN:` / `BENCH-SAFE:` markers, so line numbers never
+  drift), scoring follows the standard SAST-benchmark model (vuln cases → recall, safe look-alike cases →
+  precision), and every report carries the scope disclaimer ("this corpus, this version, this date; absence of
+  findings is not evidence of security"). A seed corpus (SQLi, command/code injection, deserialization, insecure
+  crypto; Python + JS) ships with CIA. The first run immediately surfaced a real gap — Python SQL-injection
+  pattern rules miss queries whose SQL string contains a quote — now tracked for the security roadmap. See
+  `docs/BENCHMARK.md`. Pure scoring and harness tests included.
+
 ### Fixed
 - **Database ERD (in the per-project architecture diagram): tables came out tiny and relationships were not
   drawn, especially for Odoo projects.** Odoo models inherit `models.Model` (the same base as Django) but declare

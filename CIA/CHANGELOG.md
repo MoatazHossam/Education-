@@ -9,11 +9,12 @@
   Ground truth lives inline in the corpus files (`BENCH-VULN:` / `BENCH-SAFE:` markers, so line numbers never
   drift), scoring follows the standard SAST-benchmark model (vuln cases → recall, safe look-alike cases →
   precision), and every report carries the scope disclaimer ("this corpus, this version, this date; absence of
-  findings is not evidence of security"). A seed corpus (SQLi, command/code injection, deserialization, insecure
-  crypto; Python + JS) ships with CIA. The first run immediately surfaced a real gap — Python SQL-injection
-  pattern rules missed queries whose SQL string contains a quote — which was then fixed (see below), taking the
-  seed corpus from recall ~77% to 100% (precision 100%). See `docs/BENCHMARK.md`. Pure scoring and harness tests
-  included.
+  findings is not evidence of security"). A corpus ships with CIA — 47 labelled cases across 8 categories (SQLi,
+  command/code injection, deserialization, insecure crypto, insecure transport, path traversal, weak auth) and 5
+  languages (Python, JavaScript, PHP, Java, C#). It has already surfaced two real gaps: Python SQL-injection rules
+  missed queries whose SQL string contains a quote (fixed below — recall 25% → 100%), and the C# rule misses a
+  namespace-qualified `new System.Data.SqlClient.SqlCommand(...)` (tracked on the roadmap). Current score:
+  precision 100%, recall ~96%. See `docs/BENCHMARK.md`. Pure scoring and harness tests included.
 
 ### Fixed
 - **Python SQL-injection rules missed queries whose SQL string contains a quote** (surfaced by the new

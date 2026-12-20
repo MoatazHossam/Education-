@@ -9,7 +9,7 @@
       <h2 class="h5" id="gen-title">Generate reports</h2>
       <fieldset class="mb-2"><legend class="small fw-semibold">Formats</legend>
         <div class="d-flex flex-wrap gap-3" id="fmt-boxes">
-          {% for f, label in [('pdf','Executive PDF'),('docx','Technical DOCX'),('xlsx','Findings & inventory XLSX'),('html','Interactive HTML'),('json','JSON export'),('sbom','SBOM (CycloneDX)')] %}
+          {% for f, label in [('pdf','Executive PDF'),('docx','Technical DOCX'),('xlsx','Findings & inventory XLSX'),('html','Interactive HTML'),('json','JSON export'),('sbom','SBOM (CycloneDX)'),('sarif','SARIF (code-scanning)')] %}
           <div class="form-check"><input class="form-check-input" type="checkbox" value="{{ f }}" id="fmt-{{ f }}" checked><label class="form-check-label" for="fmt-{{ f }}">{{ label }}</label></div>
           {% endfor %}
         </div>

@@ -54,6 +54,11 @@ permissions, format string, dangerous C functions and container hardening — pl
 (CWE-798) and vulnerable dependencies. A test (`tests/test_fixes.py`) fails the build if a rule category ever
 ships without one.
 
+## In the dashboard
+
+The Findings screen shows each finding's **suggested fix** inline — a summary plus an expandable before/after
+example — the same guidance `cia fix` prints.
+
 ## What it does not change
 
 Suggested fixes are **advice layered on top of findings** — they add no detection, change no severity, and make

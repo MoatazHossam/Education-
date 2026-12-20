@@ -409,6 +409,48 @@ def test_findings_filters_and_csv(client, populated):
     assert "'=HYPERLINK" in text  # spreadsheet formula injection neutralised
 
 
+def test_findings_include_suggested_fix(client, populated):
+    d = client.get(f"/api/runs/{populated}/findings").json()
+    for item in d["items"]:
+        assert "suggested_fix" in item
+        assert item["suggested_fix"]["summary"]  # never blank (falls back to remediation)
+
+
+def test_findings_triage_suppress(client, populated):
+    # Suppress the CIA-HTTP (low) finding via a .ciaignore rule -> only the secret remains.
+    d = client.get(f"/api/runs/{populated}/findings", params={"suppress": "CIA-HTTP"}).json()
+    assert d["total"] == 1
+    assert d["items"][0]["rule_id"] == "CIA-SECRET-PASSWORD"
+    assert d["triage"]["suppressed"] == 1
+    assert d["triage"]["shown"] == 1 and d["triage"]["total"] == 2
+
+
+def test_findings_triage_baseline_new_only(client, populated):
+    # Using the run as its own baseline means everything is pre-existing -> nothing new.
+    d = client.get(f"/api/runs/{populated}/findings", params={"baseline_run": populated}).json()
+    assert d["total"] == 0
+    assert d["triage"]["baselined"] == 2 and d["triage"]["shown"] == 0
+
+
+def test_findings_no_triage_block_without_params(client, populated):
+    d = client.get(f"/api/runs/{populated}/findings").json()
+    assert "triage" not in d  # the fast path stays unchanged when no triage is requested
+
+
+def test_coverage_endpoint(client):
+    d = client.get("/api/coverage").json()
+    assert d["summary"]["cwe_top25"]["covered"] >= 1
+    assert len(d["cwe_top25"]) == 25 and len(d["owasp_top10"]) == 10
+    assert "detector" in d["disclaimer"].lower()
+
+
+def test_report_sarif_format_accepted(client, token, populated):
+    ok = client.post(f"/api/runs/{populated}/reports", json={"formats": ["sarif"]}, headers=H(token))
+    assert ok.status_code == 200
+    bad = client.post(f"/api/runs/{populated}/reports", json={"formats": ["bogus"]}, headers=H(token))
+    assert bad.status_code == 400
+
+
 def test_portfolio(client, populated):
     d = client.get(f"/api/runs/{populated}/portfolio").json()
     assert d["project_count"] >= 2

@@ -74,6 +74,11 @@ before (so it doesn't close-and-reopen on every push). CIA fills it with the **s
 fingerprint** the [triage baseline](TRIAGE.md) uses — keyed on the code, not the line number — so an alert
 keeps its identity across unrelated edits.
 
+## In the dashboard
+
+The Reports screen offers **SARIF (code-scanning)** as an output format alongside PDF/DOCX/XLSX/HTML/JSON/SBOM;
+generate it and download the `.sarif` from the Generated reports table.
+
 ## What it does not change
 
 SARIF is an **output format only**. It runs *after* the scan, reports exactly the findings triage shows, and

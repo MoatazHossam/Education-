@@ -3,6 +3,18 @@
 ## Unreleased
 
 ### Added
+- **Dashboard wiring for triage, SARIF, suggested fixes and the coverage matrix** — the capabilities that
+  shipped as CLI commands are now in the local web UI too:
+  - **Findings screen** gained a *Triage (security)* panel — pick a **baseline run** to show only findings a
+    change added (new-only), and paste `.ciaignore` rules to suppress known false positives; a counts line
+    reports `shown · suppressed · baselined · total`. Each finding now shows its **suggested fix** (summary +
+    an illustrative before/after example). API: `/api/runs/{id}/findings` accepts `baseline_run`, `new_only`,
+    `suppress` and returns `suggested_fix` per item.
+  - **Reports screen** gained a **SARIF (code-scanning)** output checkbox.
+  - **New Coverage page** (top-nav *Coverage*, `/coverage`) renders the CWE Top 25 / OWASP Top 10 matrix with
+    per-row status and detectors — the `cia coverage` data, served run-independently at `/api/coverage`.
+
+  No new detection or severity change; triage stays security-only and presentation-only. 6 new API tests.
 - **Suggested fixes** — every security finding now carries a concrete, category-specific "do this instead"
   with a short illustrative before/after example, turning a finding from "here's a problem" into "here's the
   move". New `cia.security.fixes` registry (`suggest_fix()`), resolved most-specific-first by `rule_id` → rule

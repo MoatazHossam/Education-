@@ -22,6 +22,7 @@ RUBY = frozenset({"Ruby"})
 GO = frozenset({"Go"})
 KOTLIN = frozenset({"Kotlin"})  # subset of JAVA, named for Kotlin-only idioms (string templates)
 RUST = frozenset({"Rust"})
+C_CPP = frozenset({"C", "C++"})
 CODE = PY | JS | CS | JAVA | PHP | RUBY | GO | RUST | frozenset({"C", "C++", "Shell", "PowerShell", "Perl"})
 CONFIG = frozenset({"JSON", "YAML", "XML", "Properties", "Dotenv", "INI", "Config", "TOML", "MSBuild"})
 DOCKERFILE = frozenset({"Dockerfile"})
@@ -76,6 +77,13 @@ PERM_DESC = ("A resource is given world-/everyone-writable (or otherwise overly 
              "modify it.")
 PERM_FIX = ("Grant the least privilege required; avoid world-writable modes (e.g. 0o777/0o666), umask(0) and "
             "Everyone/Full-Control ACLs.")
+FMT_DESC = ("A printf-family function is called with a non-literal format string. If any part is attacker-controlled "
+            "this is an uncontrolled format-string bug (information disclosure or memory corruption).")
+FMT_FIX = "Always pass a constant format string; put the variable in an argument, e.g. printf(\"%s\", data)."
+DANGER_DESC = ("A C/C++ function with no bounds checking is used (a banned-function lint). This flags the API by name; "
+               "CIA performs no buffer-bounds or data-flow analysis and does not prove an overflow.")
+DANGER_FIX = ("Use the bounded variants (snprintf, strncpy/strlcpy, strncat/strlcat, fgets) with an explicit size, "
+              "and validate lengths.")
 
 RULES: list[PatternRule] = [
     # ---------------------------------------------------------------- SQL injection
@@ -172,6 +180,9 @@ RULES: list[PatternRule] = [
     PatternRule("CIA-SEC-CMDI-RUST", "std::process::Command with a formatted/dynamic argument", "command_injection", "vulnerability", Severity.HIGH,
                 Confidence.MEDIUM, Verification.POTENTIAL, "CWE-78",
                 _r(r"Command::new\s*\(\s*&?format!|\.(?:arg|args)\s*\(\s*&?format!"), RUST, ("command::new", ".arg", "format!"),
+                description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-C", "system()/popen() with a non-literal command", "command_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-78", _r(r"\b(?:system|popen)\s*\((?!\s*[\"'\)])"), C_CPP, ("system", "popen"),
                 description=CMDI_DESC, remediation=CMDI_FIX),
     PatternRule("CIA-SEC-CODE-EVAL", "Dynamic code evaluation of non-literal input", "code_injection", "weakness", Severity.MEDIUM, Confidence.LOW,
                 Verification.HEURISTIC, "CWE-95", _r(r"(?<![\w.])(?:eval|exec|new\s+Function)\s*\(\s*(?![\"'`)\s]|\s*$)"), PY | JS | PHP, ("eval", "exec", "function"),
@@ -453,6 +464,20 @@ RULES: list[PatternRule] = [
                 CODE, ("dtdprocessing", "xmlresolver", "resolve_entities", "libxml_noent", "expandentity"),
                 description="The XML parser resolves external entities or processes DTDs; untrusted XML can read local files or trigger SSRF.",
                 remediation="Disable DTD processing and external entity resolution (or use defusedxml/secure defaults)."),
+    # ---------------------------------------------------------------- C/C++ format string & dangerous functions
+    # NOTE: these are pattern/banned-API lints, NOT buffer-bounds analysis. CIA still performs no memory-safety
+    # analysis, so out-of-bounds read/write (CWE-125/787), use-after-free (CWE-416) etc. remain out of scope.
+    PatternRule("CIA-SEC-FORMAT-STRING-C", "printf-family called with a non-literal format string", "format_string", "vulnerability",
+                Severity.HIGH, Confidence.MEDIUM, Verification.POTENTIAL, "CWE-134",
+                _r(r"\b(?:printf|vprintf)\s*\((?!\s*[\"'])|\b(?:fprintf|vfprintf|sprintf|dprintf|syslog)\s*\([^,)]+,(?!\s*[\"'])|"
+                   r"\bsnprintf\s*\([^,)]+,[^,)]+,(?!\s*[\"'])"),
+                C_CPP, ("printf", "syslog"),
+                description=FMT_DESC, remediation=FMT_FIX),
+    PatternRule("CIA-SEC-DANGEROUS-FUNC-C", "Use of an unbounded C string function", "dangerous_function", "weakness",
+                Severity.MEDIUM, Confidence.MEDIUM, Verification.HEURISTIC, "CWE-676",
+                _r(r"\b(?:gets|strcpy|strcat|stpcpy|sprintf|vsprintf)\s*\(|\bscanf\s*\(\s*\"[^\"]*%s"),
+                C_CPP, ("gets", "strcpy", "strcat", "stpcpy", "sprintf", "scanf"),
+                description=DANGER_DESC, remediation=DANGER_FIX),
     # ---------------------------------------------------------------- Dockerfile
     PatternRule("CIA-SEC-DOCKER-USER-ROOT", "Container runs as root (USER root)", "container", "misconfiguration", Severity.MEDIUM, Confidence.HIGH,
                 Verification.CONFIRMED, "CWE-250", _r(r"^\s*USER\s+(?:root|0)(?::\S+)?\s*$", I), DOCKERFILE, ("user",),

@@ -107,6 +107,12 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
         ("main.rs", "Rust", 'Command::new("sh").arg("-c").arg(format!("ping {}", x))', "CIA-SEC-CMDI-RUST"),
         ("db.rs", "Rust", 'let q = format!("SELECT * FROM t WHERE n = \'{}\'", name);', "CIA-SEC-SQLI-RUST"),
         ("http.rs", "Rust", 'reqwest::get(format!("http://{}/s", host))', "CIA-SEC-SSRF-RUST"),
+        # C / C++ injection, format string, dangerous functions.
+        ("svc.c", "C", "    system(cmd);", "CIA-SEC-CMDI-C"),
+        ("log.c", "C", "    printf(userInput);", "CIA-SEC-FORMAT-STRING-C"),
+        ("log.c", "C", "    fprintf(stderr, userInput);", "CIA-SEC-FORMAT-STRING-C"),
+        ("buf.c", "C", "    strcpy(dst, src);", "CIA-SEC-DANGEROUS-FUNC-C"),
+        ("app.cpp", "C++", "    system(cmd.c_str());", "CIA-SEC-CMDI-C"),
     ],
 )
 def test_positive(rel, lang, code, expected):
@@ -156,6 +162,10 @@ def test_positive(rel, lang, code, expected):
         ("Dao.kt", "Kotlin", 'conn.prepareStatement("SELECT * FROM t WHERE id = ?")', "CIA-SEC-SQLI-KOTLIN"),
         ("main.rs", "Rust", 'Command::new("ping").arg("-c").arg("1").arg(host)', "CIA-SEC-CMDI-RUST"),
         ("http.rs", "Rust", 'reqwest::get("https://api.example.com/health")', "CIA-SEC-SSRF-RUST"),
+        ("svc.c", "C", '    system("/bin/ls -la");', "CIA-SEC-CMDI-C"),
+        ("log.c", "C", '    printf("%s", userInput);', "CIA-SEC-FORMAT-STRING-C"),
+        ("log.c", "C", '    fprintf(stderr, "%s\\n", userInput);', "CIA-SEC-FORMAT-STRING-C"),
+        ("buf.c", "C", "    strncpy(dst, src, n);", "CIA-SEC-DANGEROUS-FUNC-C"),
     ],
 )
 def test_negative(rel, lang, code, forbidden):

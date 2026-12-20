@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- **C and C++ security coverage (pattern-level, not memory analysis)** — growing the corpus to C/C++ wired in
+  three pattern categories that do not require buffer-bounds analysis: command injection (`system`/`popen` with
+  a non-literal argument, `CIA-SEC-CMDI-C`), uncontrolled **format string** (`printf`-family with a non-literal
+  format, `CIA-SEC-FORMAT-STRING-C`, CWE-134) and a **dangerous-function** banned-API lint
+  (`gets`/`strcpy`/`strcat`/`sprintf`/`scanf("%s")`, `CIA-SEC-DANGEROUS-FUNC-C`, CWE-676). **This does not change
+  CIA's memory-safety stance:** CIA performs no buffer-bounds or data-flow analysis, so out-of-bounds
+  read/write (CWE-125/787), use-after-free (CWE-416) and the rest of memory safety remain out of scope — the
+  dangerous-function rule is a name-based lint tagged CWE-676, not CWE-787, so the coverage matrix is unchanged.
+  Safe look-alikes (`system("…")`, `printf("%s", x)`, `strncpy`/`snprintf`) are not flagged. Corpus is now
+  **150 labelled cases across 54 files and 12 languages** (adds C, C++) at **precision 100% / recall 100%**.
 - **Kotlin and Rust security coverage** — growing the benchmark corpus to Kotlin and Rust surfaced that Kotlin
   inherited the Java rules but those match `+`/`String.format`, **not Kotlin string templates**
   (`exec("ping $host")`, `executeQuery("… $id")`), and **Rust was not wired at all** (`.rs` unsupported by the

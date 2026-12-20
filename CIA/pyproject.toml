@@ -57,6 +57,7 @@ cia = [
   "ui/static/vendor/*",
   "reporting/templates/*",
   "resources/*",
+  "benchmark/corpus/**/*",
 ]
 
 [tool.pytest.ini_options]

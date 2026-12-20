@@ -1,0 +1,182 @@
+<!--
+CIA — Marketing & Go-to-Market message for software houses.
+Draft 1 (grounded in the product's actual current features). Edit freely.
+All claims here are kept honest on purpose: CIA's identity is "evidence-based, never overclaim".
+Avoid turning any line into "full security audit" / "finds all vulnerabilities" — see "ما نقولوش أبداً".
+-->
+
+# CIA — Codebase Intelligence Auditor
+## الرسالة التسويقية + خطة التسويق لـ software houses
+
+> ملاحظة: ده draft أول. فيه افتراضين محتاجين قرارك في الآخر (اللغة النهائية، السوق المستهدف، وموديل البيع). النصوص الجاهزة متوفّرة بالعربي والإنجليزي عشان تستخدم اللي يناسب العميل.
+
+---
+
+## 1) التموضع في جملة واحدة (Positioning)
+
+**عربي:**
+> CIA منصّة **تعمل بالكامل على جهازك** بتفحص أرشيف ضخم من مشاريع السوفتوير دفعة واحدة، وتطلّعلك تقارير **مبنية على أدلّة** (كل نتيجة بـ `path:line`) عن الكود والأمن والجودة والمعمارية والتبعيات — من غير ما سطر كود واحد يخرج برّه الجهاز.
+
+**English:**
+> CIA is a **local-first** platform that audits an entire portfolio of codebases in one pass and produces **evidence-based** reports (every finding carries `path:line`) on code, security, quality, architecture and dependencies — **without a single line of source ever leaving the machine**.
+
+**Elevator pitch (30 ثانية):**
+> "لو عندكم عشرات المشاريع لعملاء — كود موروث، due diligence، أو تسليمات — CIA بيفحصهم كلهم محلياً على جهازكم، ويطلّع تقارير جاهزة للعميل (PDF/DOCX/XLSX) بأدلّة على كل نتيجة: ثغرات أمنية معروفة، أسرار متسرّبة، مشاكل جودة، خرائط معمارية وERD، وتكرار/إعادة استخدام عبر المشاريع. من غير ما الكود يخرج من عندكم — وده أهم حاجة لما تكون شغّال تحت NDA."
+
+---
+
+## 2) المشكلة اللي بنحلّها لـ software houses
+
+- **الكود الموروث/الجديد**: مطوّر لازم يفهم مشروع عميل بسرعة (onboarding) — منين يبدأ؟ إيه المعمارية؟ إيه قاعدة البيانات؟
+- **الـ due diligence / الاستحواذ**: محتاج تقييم سريع وموثّق لجودة وأمن كود قبل ما تشتري/تورث/تسلّم.
+- **السريّة (NDA)**: كود العميل حسّاس — مينفعش يترفع على خدمة cloud. أغلب أدوات الـ SAST/SCA السحابية بترفع الكود أو ميتاداتا.
+- **البورتفوليو كبير**: عندك عشرات/مئات المشاريع — محتاج تفحصهم كلهم مرّة واحدة مش مشروع مشروع.
+- **تقارير للعميل**: محتاج مخرجات احترافية تسلّمها للعميل تبرّر الميزانية (refactor، أمن، سداد tech debt).
+- **تكرار وهدر**: نفس الكود متكرر عبر مشاريع كتير — فرص توحيد وإعادة استخدام = توفير فلوس.
+
+---
+
+## 3) لمين بالظبط (الشرائح المستهدفة)
+
+| الشريحة | الوجع | الربط بـ CIA |
+|---|---|---|
+| **Dev shops / agencies** عندها مشاريع عملاء كتير | onboarding بطيء، جودة متفاوتة بين الفرق | فحص بورتفوليو + خرائط معمارية + تقارير جودة موحّدة |
+| **استشاريو ERP / Microsoft D365 F&O** | تقييم تخصيصات وموديلات معقّدة | **موديول D365 F&O مخصّص** (موديلات، خريطة عمليات، diagnostics) |
+| **Due diligence / M&A / tech audits** | تقييم موثّق وسريع لكود طرف تالت | تقارير مبنية على أدلّة + honest coverage |
+| **مقاولو القطاع الحكومي / العربي** | تقارير بالعربي، سريّة تامّة | **تقارير PDF بالعربي (RTL)** + local-first |
+| **فرق مهتمّة بالأمن تحت NDA** | ممنوع رفع الكود | **مفيش رفع للكود إطلاقاً**، ومفيش تنفيذ لكود الأرشيف |
+
+---
+
+## 4) المميّزات كـ benefits (features → قيمة)
+
+> كل دي مميزات موجودة فعلاً في المنتج دلوقتي.
+
+- **محلّي وخاص 100%** — بيشتغل على جهازك، binds على `127.0.0.1`، ومبيبعتش أي حاجة برّه افتراضياً.  
+  *القيمة:* تفحص كود العميل تحت NDA من غير قلق — ميزة بيع رقم 1 للاستشاريين.
+- **فحص بورتفوليو كامل من ZIP واحد** — عشرات المشاريع في run واحد، مع discovery تلقائي للمشاريع.  
+  *القيمة:* توفير وقت ضخم بدل الفحص مشروع مشروع.
+- **آمن مع الأرشيفات غير الموثوقة** — بيوقف Zip Slip، symlinks، zip bombs… و**مبينفّذش أي كود** من الأرشيف.  
+  *القيمة:* تقدر تفحص كود مجهول المصدر بأمان.
+- **طبقة أمن ساكنة (static) متعدّدة** — ثغرات معروفة عبر قاعدة بيانات حيّة (OSV/Trivy)، أسرار متسرّبة (مع تحقّق من الشكل offline)، إعدادات IaC خاطئة (Checkov)، قواعد Semgrep (27 قاعدة، 7 لغات)، وتتبّع تدفّق البيانات (taint) لبايثون داخل وعبر الدوال والملفات.  
+  *القيمة:* طبقة أمن أولى محترمة — **بصدق**: دي طبقة static مش بديل عن pentest.
+- **خرائط معمارية + ERD + DFD (draw.io)** — خريطة بورتفوليو، مكوّنات كل مشروع، قاعدة البيانات (جداول + علاقات، بدعم Django/SQLAlchemy/**Odoo**)، وDFD. تفتح مجاناً في diagrams.net وتتصدّر Visio.  
+  *القيمة:* onboarding سريع للكود الموروث + مخرجات تسلّمها للعميل.
+- **ذكاء عبر المشاريع** — اكتشاف التكرار وفرص إعادة الاستخدام عبر البورتفوليو.  
+  *القيمة:* pitch توفير تكلفة للعميل (توحيد، أقل صيانة).
+- **موديول Microsoft Dynamics 365 F&O** — تحليل متعمّق للموديلات، خريطة العمليات (incl. القطاع الحكومي)، وdiagnostics.  
+  *القيمة:* تخصّص نادر = تمايز قوي لاستشاريي ERP.
+- **فحص حزم Android (APK)** — manifest، صلاحيات، مكوّنات مكشوفة، توقيع، أسرار — من غير decompile.
+- **تقارير احترافية بأدلّة** — PDF / DOCX / XLSX / HTML / JSON، كل نتيجة بـ `path:line`، و**تقارير بالعربي (RTL)**.  
+  *القيمة:* تسلّمها للعميل مباشرة، وبالعربي للسوق العربي/الحكومي.
+- **صدق في التغطية** — التقرير بيقول صراحةً "INCOMPLETE — FULL COVERAGE NOT ACHIEVED" لو الشروط ماتحقّقتش، وكل عبارة متصنّفة (observed / static / hypothesis / recommendation).  
+  *القيمة:* ثقة ومصداقية — مش هتتحرج قدّام العميل بادّعاء غلط.
+- **قابل للاستئناف + cache** — الـ runs المقطوعة بتكمّل، والملفات اللي ماتغيّرتش مابتتعادش.
+- **مجاني من قيود الـ cloud** — مفيش per-seat SaaS، مفيش رفع كود، مفيش lock-in.
+
+---
+
+## 5) ليه CIA مختلف (المميّزات التنافسية)
+
+1. **Local-first حقيقي** — مقابل أدوات SAST/SCA السحابية اللي بترفع الكود. ده قاتل للمنافسة في سياق NDA/حكومي/بنوك.
+2. **مستوى البورتفوليو** — مش أداة لـ repo واحد؛ بتفحص أرشيف مشاريع كامل وتطلّع ذكاء عبرها (تكرار/إعادة استخدام).
+3. **الصدق كسياسة** — مفيش "we find all vulnerabilities". ده بيبني ثقة بدل ما يكسرها.
+4. **تخصّص D365 F&O** — قليل جداً من الأدوات بتعمل ده.
+5. **تقارير عربي (RTL)** — ميزة نادرة للسوق العربي والحكومي.
+6. **مخرجات جاهزة للتسليم** — التقرير نفسه هو المنتج اللي العميل بيدفع فيه.
+
+---
+
+## 6) حالات استخدام (use cases) تبيع لوحدها
+
+- **"ورثنا كود عميل من فريق قديم"** → خرائط معمارية + ERD + inventory = فهم في ساعات مش أسابيع.
+- **"عايزين نقيّم كود قبل ما نشتري شركة / نستلم مشروع"** → تقرير due-diligence موثّق بأدلّة.
+- **"العميل قلقان على الأمن بس مش موافق الكود يخرج"** → فحص محلّي كامل تحت NDA.
+- **"عندنا 40 مشروع ومش عارفين فين التكرار"** → ذكاء عبر المشاريع + فرص توحيد.
+- **"مشروع D365 معقّد"** → موديول D365 المخصّص.
+- **"محتاجين تقرير بالعربي لجهة حكومية"** → PDF عربي RTL.
+
+---
+
+## 7) الصدق كنقطة بيع (التعامل مع الاعتراضات)
+
+- **"هو ده بديل pentest؟"** → لأ، وبنقولها بصراحة. CIA طبقة **static آمنة** (SCA حيّة، أسرار، misconfig، taint). للـ audit الرسمي بيتكمّل بـ DAST + pentest بشري. الصراحة دي هي اللي بتخلّي العميل يثق في باقي التقرير.
+- **"بيلاقي كل الثغرات؟"** → مفيش أداة بتعمل ده. CIA بيقول "absence of findings is not evidence of security" — وده بيحميك قانونياً وبيبني مصداقية.
+- **"الكود بتاعنا سرّي"** → بالظبط عشان كده CIA local-first ومبيرفعش حاجة.
+
+---
+
+## 8) إزاي تسوّقها (Go-to-Market)
+
+### أ) القنوات
+- **LinkedIn** (أقوى قناة لـ B2B dev): بوستات حالات استخدام + screenshots من تقرير/ERD.
+- **شبكات شركاء Microsoft / مجتمعات D365** (للموديول المتخصّص).
+- **Outreach مباشر** لمديري الـ delivery / CTOs في software houses.
+- **Lead magnet**: "تقرير تجريبي مجاني على مشروع واحد" — التقرير نفسه بيبيع.
+- **ورشة/ويبينار**: "إزاي تعمل due-diligence لكود عميل في ساعة من غير ما الكود يخرج من عندك".
+
+### ب) الرسالة لكل شريحة (angle)
+- Agencies → **السرعة والتوحيد** عبر مشاريع كتير.
+- D365 consultants → **التخصّص**.
+- Due-diligence/M&A → **التوثيق والمصداقية**.
+- حكومي/عربي → **السريّة + تقارير عربي**.
+
+### ج) موديلات بيع محتملة (محتاجة قرارك — سيكشن 11)
+1. **License للأداة** (per-seat / per-machine / agency site-license).
+2. **Audit-as-a-service**: إنت تبيع تقارير/تقييمات وتستخدم CIA كأداة داخلية.
+3. **White-label**: تقارير باسم الـ software house.
+4. **Freemium**: فحص مشروع واحد مجاني، البورتفوليو/التقارير الكاملة مدفوعة.
+
+> توصية: لو السوق software houses، **audit-as-a-service + agency license** غالباً أسرع في الإيراد من بيع licenses فردية.
+
+### د) الدليل العملي للبيع
+- جهّز **sample report** (موجود مجلّد `samples/`) كـ PDF تبعته قبل الاجتماع.
+- جهّز **demo بورتفوليو** صغير (3–5 مشاريع) تعرض عليه الفحص لايف.
+- أبرز الـ **ERD + خريطة المعمارية** في أول دقيقة — دي اللي بتبهر.
+
+---
+
+## 9) نصوص جاهزة للنسخ (Copy)
+
+### Taglines
+- **AR:** "افحص بورتفوليو الكود بالكامل — محلياً، بأدلّة، من غير ما سطر يخرج من عندك."
+- **EN:** "Audit your whole code portfolio — locally, with evidence, without a single line leaving your machine."
+- بدائل EN: "Evidence-based code intelligence. Zero cloud. Zero source leaving your machine." · "From inherited code to a client-ready report — in one local pass."
+
+### One-liner لكل feature (bullets لـ one-pager / deck)
+- 🔒 Local-first — no source ever leaves the machine (built for NDAs).
+- 📦 Portfolio-scale — audit many projects from one ZIP in a single pass.
+- 🧾 Evidence-based — every finding has `path:line`; honest coverage, never overclaims.
+- 🛡️ Security layer — live SCA (OSV/Trivy), leaked secrets, IaC misconfig (Checkov), Semgrep, Python taint.
+- 🗺️ Architecture + ERD + DFD diagrams (draw.io → Visio) for fast onboarding.
+- ♻️ Cross-project reuse & duplication intelligence.
+- 🧩 Dynamics 365 F&O specialized module.
+- 🌐 Arabic (RTL) reports — PDF/DOCX/XLSX/HTML/JSON.
+
+### LinkedIn post (EN, ready)
+> Most code-audit tools send your clients' source to the cloud. We couldn't.
+> CIA runs 100% on your machine: point it at a ZIP of your whole project portfolio and it produces client-ready reports — security (live SCA, secrets, IaC, taint), quality, architecture + ERD diagrams, and cross-project reuse — every finding with file:line, and honest coverage (it never claims to "find everything").
+> Perfect for software houses auditing inherited or client code under NDA.
+> Want a free sample report on one of your projects? DM me.
+
+### Cold email / DM (AR، قصير)
+> أهلاً [الاسم]، شايف إنكم بتشتغلوا على مشاريع عملاء كتير. عندنا أداة بتفحص بورتفوليو الكود بالكامل **محلياً على جهازكم** (الكود مبيخرجش برّه — مهم للـ NDA)، وتطلّع تقارير جاهزة للعميل: أمن، جودة، خرائط معمارية وERD، وتكرار عبر المشاريع — كل نتيجة بأدلّة. ممكن أبعتلكم **تقرير تجريبي مجاني على مشروع واحد عندكم**؟
+
+---
+
+## 10) اللي ما نقولوش أبداً (عشان نفضل صادقين + قانونياً آمنين)
+
+- ❌ "فحص أمني كامل / شامل" أو "full security audit".
+- ❌ "بيلاقي كل الثغرات" / "guarantees your code is secure".
+- ❌ "بديل عن pentest / DAST / مراجعة بشرية".
+- ❌ أي رقم دقّة (accuracy %) من غير سند.
+- ✅ بدالهم: "طبقة static آمنة"، "مبني على أدلّة"، "غياب النتائج لا يعني الأمان"، "يتكامل مع pentest للـ audit الرسمي".
+
+---
+
+## 11) قرارات محتاجة منك عشان أظبّط النسخة النهائية
+
+1. **اللغة النهائية للمواد**: عربي، إنجليزي، ولا الاتنين؟
+2. **السوق المستهدف**: مصر / الخليج / عالمي؟ (بيغيّر النبرة والقنوات)
+3. **موديل البيع**: license للأداة، audit-as-a-service، white-label، ولا freemium؟
+4. **الشكل المطلوب بعد كده**: one-pager PDF؟ عرض (slides/deck)؟ landing page؟ لينكد-إن carousel؟

@@ -2,7 +2,26 @@
 
 ## Unreleased
 
+### Added
+- **Security-detection benchmark (`cia benchmark`)** — so any accuracy claim CIA makes is measured, not asserted.
+  A new harness (`cia/benchmark/`) runs CIA's real per-file security scan over a labelled corpus and reports
+  **precision / recall / F1** per category and overall, with the methodology, date and version in the report.
+  Ground truth lives inline in the corpus files (`BENCH-VULN:` / `BENCH-SAFE:` markers, so line numbers never
+  drift), scoring follows the standard SAST-benchmark model (vuln cases → recall, safe look-alike cases →
+  precision), and every report carries the scope disclaimer ("this corpus, this version, this date; absence of
+  findings is not evidence of security"). A seed corpus (SQLi, command/code injection, deserialization, insecure
+  crypto; Python + JS) ships with CIA. The first run immediately surfaced a real gap — Python SQL-injection
+  pattern rules missed queries whose SQL string contains a quote — which was then fixed (see below), taking the
+  seed corpus from recall ~77% to 100% (precision 100%). See `docs/BENCHMARK.md`. Pure scoring and harness tests
+  included.
+
 ### Fixed
+- **Python SQL-injection rules missed queries whose SQL string contains a quote** (surfaced by the new
+  benchmark). `CIA-SEC-SQLI-PY-FSTRING` and `CIA-SEC-SQLI-PY-FORMAT` used a quote-free body (`[^"']*`), so a
+  realistic query like `cur.execute("… WHERE name = '" + name + "'")` or `cur.execute(f"… '{name}'")` went
+  unflagged. They now scan up to the first interpolation brace (f-strings) and match a full string literal before
+  the `%` / `.format(` / `+` operator, so SQL that embeds quotes is caught while safe parameterised queries are
+  still not flagged. `sql_injection` recall on the seed corpus went 25% → 100%.
 - **Database ERD (in the per-project architecture diagram): tables came out tiny and relationships were not
   drawn, especially for Odoo projects.** Odoo models inherit `models.Model` (the same base as Django) but declare
   their columns with `fields.Char(...)` / `fields.Many2one(...)` and identify themselves with `_name`, none of

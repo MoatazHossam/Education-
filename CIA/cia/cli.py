@@ -306,6 +306,28 @@ def tools(config: Optional[Path] = ConfigOpt) -> None:
         typer.echo(f"{row['tool']:<10} {row['status']:<9} {row.get('version') or '':<30} {row.get('path') or row.get('note') or ''}")
 
 
+@app.command()
+def benchmark(
+    corpus: Optional[Path] = typer.Option(None, "--corpus", help="Labelled corpus directory (default: the one shipped with CIA)."),
+    json_out: Optional[Path] = typer.Option(None, "--json", help="Write the full JSON report to this path."),
+    md_out: Optional[Path] = typer.Option(None, "--md", help="Write the Markdown report to this path."),
+    tol: int = typer.Option(2, "--line-tolerance", help="Lines a finding may be off from its labelled line."),
+    config: Optional[Path] = ConfigOpt,
+) -> None:
+    """Measure CIA's security-detection precision/recall on a labelled corpus (prints a per-category table)."""
+    from cia.benchmark.harness import DEFAULT_CORPUS, run_benchmark
+
+    s = _settings(config)
+    report = run_benchmark(corpus or DEFAULT_CORPUS, s, tol=tol)
+    typer.echo(report.to_markdown())
+    if json_out:
+        Path(json_out).write_text(report.to_json(), encoding="utf-8")
+        typer.echo(f"JSON report: {json_out}")
+    if md_out:
+        Path(md_out).write_text(report.to_markdown(), encoding="utf-8")
+        typer.echo(f"Markdown report: {md_out}")
+
+
 @app.command("check-rules")
 def check_rules(
     rules_file: Optional[Path] = typer.Argument(None, help="Rules file to check (default: d365.custom_rules_file from the configuration)."),

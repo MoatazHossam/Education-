@@ -21,6 +21,10 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
     [
         ("a.py", "Python", 'cur.execute(f"SELECT * FROM t WHERE id={uid}")', "CIA-SEC-SQLI-PY-FSTRING"),
         ("a.py", "Python", 'cur.execute("SELECT * FROM t WHERE id=%s" % uid)', "CIA-SEC-SQLI-PY-FORMAT"),
+        # SQL that embeds quotes must still be caught (regression: the body regex used to stop at the first quote).
+        ("a.py", "Python", 'cur.execute(f"SELECT * FROM t WHERE name = \'{name}\'")', "CIA-SEC-SQLI-PY-FSTRING"),
+        ("a.py", "Python", 'cur.execute("SELECT * FROM t WHERE name = \'" + name + "\'")', "CIA-SEC-SQLI-PY-FORMAT"),
+        ("a.py", "Python", 'cur.execute("SELECT * FROM t WHERE name = \'{}\'".format(name))', "CIA-SEC-SQLI-PY-FORMAT"),
         ("a.js", "JavaScript", "db.query(`SELECT * FROM t WHERE id = ${req.params.id}`)", "CIA-SEC-SQLI-JS-TEMPLATE"),
         ("A.cs", "C#", 'var cmd = new SqlCommand("SELECT * FROM t WHERE n=\'" + name + "\'", conn);', "CIA-SEC-SQLI-CS"),
         ("A.java", "Java", 'stmt.executeQuery("SELECT * FROM t WHERE id=" + id);', "CIA-SEC-SQLI-JAVA"),

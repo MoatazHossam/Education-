@@ -66,11 +66,16 @@ TLS_FIX = "Keep certificate and host-name validation enabled; fix trust problems
 RULES: list[PatternRule] = [
     # ---------------------------------------------------------------- SQL injection
     PatternRule("CIA-SEC-SQLI-PY-FSTRING", "SQL built with f-string passed to execute()", "sql_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
-                Verification.POTENTIAL, "CWE-89", _r(r"\.(?:execute|executemany|executescript|raw|extra|text)\s*\(\s*f[\"'][^\"']*\{"), PY, ("execute", "raw(", "extra(", "text("),
+                Verification.POTENTIAL, "CWE-89",
+                # The SQL string itself usually contains quotes (… name = '{x}'), so scan up to the first
+                # interpolation brace rather than up to the first quote of any kind.
+                _r(r"\.(?:execute|executemany|executescript|raw|extra|text)\s*\(\s*f[\"'][^{\n]*\{"), PY, ("execute", "raw(", "extra(", "text("),
                 description=SQLI_DESC, remediation=SQLI_FIX),
     PatternRule("CIA-SEC-SQLI-PY-FORMAT", "SQL built with % / format() / concatenation passed to execute()", "sql_injection", "vulnerability", Severity.HIGH,
                 Confidence.MEDIUM, Verification.POTENTIAL, "CWE-89",
-                _r(r"\.(?:execute|executemany|raw)\s*\(\s*[\"'][^\"']*[\"']\s*(?:%\s*[\w(]|\.format\s*\(|\+\s*\w)"), PY, ("execute", "raw("),
+                # Match a full Python string literal (which may contain the other quote, e.g. an SQL '…') then
+                # a %, .format( or + operator - instead of a quote-free body that broke on real SQL.
+                _r(r"\.(?:execute|executemany|raw)\s*\(\s*(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*')\s*(?:%\s*[\w(]|\.format\s*\(|\+\s*\w)"), PY, ("execute", "raw("),
                 description=SQLI_DESC, remediation=SQLI_FIX),
     PatternRule("CIA-SEC-SQLI-JS-TEMPLATE", "SQL template literal with interpolation passed to query()", "sql_injection", "vulnerability", Severity.HIGH,
                 Confidence.MEDIUM, Verification.POTENTIAL, "CWE-89",

@@ -148,6 +148,16 @@ a high-signal *candidate*, not a proof of exploitability. Sources are the same `
 P2-1. Other languages still rely on the pattern rules and Semgrep. It can be turned off with
 `analysis.interprocedural_taint=false`. This completes every planned roadmap item (P1–P3).
 
+## Measurement — make every accuracy claim defensible
+
+A new **benchmark** (`cia benchmark`, see [BENCHMARK.md](BENCHMARK.md)) measures detection precision/recall on a
+labelled corpus so CIA never quotes an accuracy number it can't back up. Its first run already paid for itself:
+it surfaced a concrete gap — **Python SQL-injection pattern rules missed queries whose SQL string contains a
+quote** (the regexes stopped at the first quote) — which was then **fixed** (match a full string literal first),
+taking `sql_injection` recall from 25% to 100% on the seed corpus with precision unchanged. Re-run the benchmark
+after any detector change to track precision/recall over time, and grow the corpus as coverage expands (a high
+score on a small corpus is a floor, not a ceiling).
+
 ## Separate track — not part of CIA's static core
 
 - **DAST / runtime analysis** (observing runtime behaviour, performance, exploitability) requires *executing*

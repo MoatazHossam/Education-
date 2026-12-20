@@ -23,7 +23,9 @@ GO = frozenset({"Go"})
 KOTLIN = frozenset({"Kotlin"})  # subset of JAVA, named for Kotlin-only idioms (string templates)
 RUST = frozenset({"Rust"})
 C_CPP = frozenset({"C", "C++"})
-CODE = PY | JS | CS | JAVA | PHP | RUBY | GO | RUST | frozenset({"C", "C++", "Shell", "PowerShell", "Perl"})
+SWIFT = frozenset({"Swift"})
+SCALA = frozenset({"Scala"})  # subset of JAVA, named for Scala-only idioms (s"..." interpolation)
+CODE = PY | JS | CS | JAVA | PHP | RUBY | GO | RUST | SWIFT | frozenset({"C", "C++", "Shell", "PowerShell", "Perl"})
 CONFIG = frozenset({"JSON", "YAML", "XML", "Properties", "Dotenv", "INI", "Config", "TOML", "MSBuild"})
 DOCKERFILE = frozenset({"Dockerfile"})
 YAML = frozenset({"YAML"})
@@ -145,6 +147,15 @@ RULES: list[PatternRule] = [
                 _r(r"format!\s*\(\s*\"[^\"]*(?:select|insert|update|delete)\b[^\"]*\{", I), RUST, ("format!",),
                 description="A SQL statement is built with format!() interpolation; passed to a query API this is a SQL injection candidate. " + SQLI_DESC,
                 remediation="Use parameter binding (sqlx bind parameters / `$1` placeholders); never interpolate values into SQL with format!()."),
+    PatternRule("CIA-SEC-SQLI-SWIFT", "SQL built with Swift string interpolation", "sql_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-89",
+                _r(r"\"[^\"]*(?:select|insert|update|delete)\b[^\"]*\\\(", I), SWIFT, ("select", "insert", "update", "delete"),
+                description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-SCALA", "JDBC query built with a Scala s-interpolated string", "sql_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-89",
+                _r(r"\.(?:executeQuery|executeUpdate|execute|prepareStatement|createQuery|createNativeQuery|sql)\s*\(\s*s\"[^\"]*\$", I),
+                SCALA, ("executequery", "executeupdate", "execute", "preparestatement", "createquery", "sql"),
+                description=SQLI_DESC, remediation=SQLI_FIX),
     # ---------------------------------------------------------------- command injection
     PatternRule("CIA-SEC-CMDI-PY-SYSTEM", "os.system/os.popen with non-literal command", "command_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
                 Verification.POTENTIAL, "CWE-78", _r(r"\bos\.(?:system|popen)\s*\(\s*(?:f[\"']|[\"'][^\"']*[\"']\s*[+%]|[A-Za-z_][\w.]*\s*[,)+])"), PY, ("os.system", "os.popen"),
@@ -183,6 +194,15 @@ RULES: list[PatternRule] = [
                 description=CMDI_DESC, remediation=CMDI_FIX),
     PatternRule("CIA-SEC-CMDI-C", "system()/popen() with a non-literal command", "command_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
                 Verification.POTENTIAL, "CWE-78", _r(r"\b(?:system|popen)\s*\((?!\s*[\"'\)])"), C_CPP, ("system", "popen"),
+                description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-SWIFT", "Shell command built with Swift string interpolation", "command_injection", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-78",
+                _r(r"\bsystem\s*\(\s*\"[^\"]*\\\(|\.arguments\s*=\s*\[[^\]]*\\\("), SWIFT, ("system", ".arguments"),
+                description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-SCALA", "exec/ProcessBuilder with a Scala s-interpolated string", "command_injection", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-78",
+                _r(r"(?:Runtime\.getRuntime\.exec|ProcessBuilder|\bexec)\s*\(\s*s\"[^\"]*\$|s\"[^\"]*\$[^\"]*\"\s*\.\s*!!?"), SCALA,
+                ("exec", "processbuilder", "!"),
                 description=CMDI_DESC, remediation=CMDI_FIX),
     PatternRule("CIA-SEC-CODE-EVAL", "Dynamic code evaluation of non-literal input", "code_injection", "weakness", Severity.MEDIUM, Confidence.LOW,
                 Verification.HEURISTIC, "CWE-95", _r(r"(?<![\w.])(?:eval|exec|new\s+Function)\s*\(\s*(?![\"'`)\s]|\s*$)"), PY | JS | PHP, ("eval", "exec", "function"),
@@ -237,6 +257,10 @@ RULES: list[PatternRule] = [
     PatternRule("CIA-SEC-SSRF-RUST", "HTTP request to a URL built from non-constant data", "ssrf", "vulnerability", Severity.MEDIUM, Confidence.MEDIUM,
                 Verification.POTENTIAL, "CWE-918",
                 _r(r"reqwest::(?:get|post)\s*\(\s*(?:&?format!|\"[^\"]*\"\.to_owned\(\)\s*\+|[\w.]+\s*\+)"), RUST, ("reqwest",),
+                description=SSRF_DESC, remediation=SSRF_FIX),
+    PatternRule("CIA-SEC-SSRF-SWIFT", "URL built from Swift string interpolation", "ssrf", "vulnerability", Severity.MEDIUM, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-918",
+                _r(r"URL\s*\(\s*string:\s*\"[^\"]*\\\("), SWIFT, ("url(string",),
                 description=SSRF_DESC, remediation=SSRF_FIX),
     # ---------------------------------------------------------------- path traversal
     PatternRule("CIA-SEC-PATH-PHP-INCLUDE", "File include/read with request input", "path_traversal", "vulnerability", Severity.CRITICAL, Confidence.HIGH,

@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Added
+- **Swift and Scala security coverage** — growing the benchmark corpus to Swift and Scala surfaced the same
+  interpolation-template gap seen with Kotlin: Swift builds commands/SQL/URLs with `\(…)` interpolation, and
+  Scala uses `s"…$…"` (Scala inherited the Java rules, which match `+`/`String.format`, not `s"…"`). Swift was
+  wired as a first-class language (added to `CODE` and the benchmark). Five precise rules close the gaps:
+  `CIA-SEC-CMDI-SWIFT`, `CIA-SEC-SQLI-SWIFT`, `CIA-SEC-SSRF-SWIFT` (Swift `\(…)` command/SQL/URL interpolation)
+  and `CIA-SEC-CMDI-SCALA`, `CIA-SEC-SQLI-SCALA` (Scala `s"…$…"` command/SQL injection). Safe look-alikes
+  (argument-list `Process`/`ProcessBuilder`, a bound `sqlite3_bind_text` / parameterised `prepareStatement`, a
+  static URL) are not flagged. The corpus is now **160 labelled cases across 59 files and 14 languages** (adds
+  Swift, Scala) at **precision 100% / recall 100%**.
 - **C and C++ security coverage (pattern-level, not memory analysis)** — growing the corpus to C/C++ wired in
   three pattern categories that do not require buffer-bounds analysis: command injection (`system`/`popen` with
   a non-literal argument, `CIA-SEC-CMDI-C`), uncontrolled **format string** (`printf`-family with a non-literal

@@ -113,6 +113,12 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
         ("log.c", "C", "    fprintf(stderr, userInput);", "CIA-SEC-FORMAT-STRING-C"),
         ("buf.c", "C", "    strcpy(dst, src);", "CIA-SEC-DANGEROUS-FUNC-C"),
         ("app.cpp", "C++", "    system(cmd.c_str());", "CIA-SEC-CMDI-C"),
+        # Swift / Scala interpolation idioms.
+        ("Cmd.swift", "Swift", 'system("ping \\(userInput)")', "CIA-SEC-CMDI-SWIFT"),
+        ("Db.swift", "Swift", 'sqlite3_exec(db, "SELECT * FROM t WHERE n = \\(name)", nil)', "CIA-SEC-SQLI-SWIFT"),
+        ("Net.swift", "Swift", 'let u = URL(string: "http://\\(host)/x")', "CIA-SEC-SSRF-SWIFT"),
+        ("Cmd.scala", "Scala", 'Runtime.getRuntime.exec(s"ping $host")', "CIA-SEC-CMDI-SCALA"),
+        ("Dao.scala", "Scala", 'stmt.executeQuery(s"SELECT * FROM t WHERE id = $id")', "CIA-SEC-SQLI-SCALA"),
     ],
 )
 def test_positive(rel, lang, code, expected):
@@ -166,6 +172,10 @@ def test_positive(rel, lang, code, expected):
         ("log.c", "C", '    printf("%s", userInput);', "CIA-SEC-FORMAT-STRING-C"),
         ("log.c", "C", '    fprintf(stderr, "%s\\n", userInput);', "CIA-SEC-FORMAT-STRING-C"),
         ("buf.c", "C", "    strncpy(dst, src, n);", "CIA-SEC-DANGEROUS-FUNC-C"),
+        ("Cmd.swift", "Swift", '    task.arguments = ["-c", "1", host]', "CIA-SEC-CMDI-SWIFT"),
+        ("Net.swift", "Swift", 'let u = URL(string: "https://api.example.com/health")', "CIA-SEC-SSRF-SWIFT"),
+        ("Cmd.scala", "Scala", 'new ProcessBuilder("ping", "-c", "1", host).start()', "CIA-SEC-CMDI-SCALA"),
+        ("Dao.scala", "Scala", 'conn.prepareStatement("SELECT * FROM t WHERE id = ?")', "CIA-SEC-SQLI-SCALA"),
     ],
 )
 def test_negative(rel, lang, code, forbidden):

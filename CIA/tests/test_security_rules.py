@@ -131,6 +131,13 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
         ("net.ex", "Elixir", 'HTTPoison.get("http://#{host}/x")', "CIA-SEC-SSRF-ELIXIR"),
         ("Cmd.hs", "Haskell", 'system ("ping " ++ userInput)', "CIA-SEC-CMDI-HASKELL"),
         ("Dao.hs", "Haskell", 'run conn (fromString ("SELECT * FROM t WHERE n = \'" ++ name ++ "\'")) []', "CIA-SEC-SQLI-HASKELL"),
+        # Lua / PowerShell idioms.
+        ("cmd.lua", "Lua", 'os.execute("rm -rf " .. path)', "CIA-SEC-CMDI-LUA"),
+        ("dao.lua", "Lua", 'conn:execute("SELECT * FROM t WHERE id = " .. id)', "CIA-SEC-SQLI-LUA"),
+        ("net.lua", "Lua", 'http.request("http://" .. host .. "/x")', "CIA-SEC-SSRF-LUA"),
+        ("cmd.ps1", "PowerShell", 'Invoke-Expression "Get-Content $UserInput"', "CIA-SEC-CMDI-POWERSHELL"),
+        ("dao.ps1", "PowerShell", '$cmd.CommandText = "SELECT * FROM t WHERE id = $Id"', "CIA-SEC-SQLI-POWERSHELL"),
+        ("net.ps1", "PowerShell", 'Invoke-WebRequest "http://$Host/x"', "CIA-SEC-SSRF-POWERSHELL"),
     ],
 )
 def test_positive(rel, lang, code, expected):
@@ -198,6 +205,11 @@ def test_positive(rel, lang, code, expected):
         ("net.ex", "Elixir", 'HTTPoison.get("https://api.example.com/health")', "CIA-SEC-SSRF-ELIXIR"),
         ("Cmd.hs", "Haskell", 'callProcess "ping" ["-c", "1", host]', "CIA-SEC-CMDI-HASKELL"),
         ("Dao.hs", "Haskell", 'run conn "SELECT * FROM t WHERE n = ?" [toSql name]', "CIA-SEC-SQLI-HASKELL"),
+        ("cmd.lua", "Lua", 'os.execute("ls -la /tmp")', "CIA-SEC-CMDI-LUA"),
+        ("dao.lua", "Lua", 'conn:prepare("SELECT * FROM t WHERE id = ?")', "CIA-SEC-SQLI-LUA"),
+        ("net.lua", "Lua", 'http.request("https://api.example.com/health")', "CIA-SEC-SSRF-LUA"),
+        ("cmd.ps1", "PowerShell", 'Get-Content "C:\\logs\\app.log"', "CIA-SEC-CMDI-POWERSHELL"),
+        ("net.ps1", "PowerShell", 'Invoke-WebRequest "https://api.example.com/health"', "CIA-SEC-SSRF-POWERSHELL"),
     ],
 )
 def test_negative(rel, lang, code, forbidden):

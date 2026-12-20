@@ -64,21 +64,19 @@ corpus honest: never tune a case just to make the score look better.
 ## Current results (seed corpus)
 
 On the current corpus (47 labelled cases across 17 files; 8 categories; Python, JavaScript, PHP, Java, C#) CIA
-scores **precision 100%, recall ~96%** (F1 ~98%).
+scores **precision 100%, recall 100%** (F1 100%).
 
-The benchmark has already earned its place twice:
+That took two find → fix → re-measure loops, which is exactly what this harness is for:
 
 1. The very first run scored recall ~77% and surfaced a concrete gap — CIA's **Python SQL-injection pattern
    rules missed queries whose SQL string contained a quote** (recall 25% for `sql_injection`), because the
-   regexes stopped at the first quote. The rules were fixed to match a full string literal first; re-running
-   confirmed `sql_injection` recall rose to 100% with precision unchanged.
-2. Growing the corpus to more languages surfaced a second, smaller gap: the **C# SQL-injection rule matches
-   `new SqlCommand(...)` but not a namespace-qualified `new System.Data.SqlClient.SqlCommand(...)`**, so that one
-   realistic case is a false negative (overall recall ~96%). Tracked on the [security roadmap](SECURITY_ROADMAP.md).
+   regexes stopped at the first quote. The rules were fixed to match a full string literal first; `sql_injection`
+   recall rose to 100% with precision unchanged.
+2. Growing the corpus to more languages surfaced a second, smaller gap — the **C# SQL-injection rule matched
+   `new SqlCommand(...)` but not a namespace-qualified `new System.Data.SqlClient.SqlCommand(...)`**. The rule now
+   allows an optional `<namespace>.` before the command type, and the case flips to a true positive.
 
-That find → fix → re-measure loop is exactly what this harness is for.
-
-**Keep this in proportion:** ~96% here means "~96% on these 47 labelled cases", not "96% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 47 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

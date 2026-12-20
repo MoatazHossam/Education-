@@ -27,6 +27,8 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
         ("a.py", "Python", 'cur.execute("SELECT * FROM t WHERE name = \'{}\'".format(name))', "CIA-SEC-SQLI-PY-FORMAT"),
         ("a.js", "JavaScript", "db.query(`SELECT * FROM t WHERE id = ${req.params.id}`)", "CIA-SEC-SQLI-JS-TEMPLATE"),
         ("A.cs", "C#", 'var cmd = new SqlCommand("SELECT * FROM t WHERE n=\'" + name + "\'", conn);', "CIA-SEC-SQLI-CS"),
+        # Namespace-qualified command type must also be caught (regression: used to require `new SqlCommand`).
+        ("A.cs", "C#", 'var cmd = new System.Data.SqlClient.SqlCommand("SELECT * FROM t WHERE n=\'" + name + "\'", conn);', "CIA-SEC-SQLI-CS"),
         ("A.java", "Java", 'stmt.executeQuery("SELECT * FROM t WHERE id=" + id);', "CIA-SEC-SQLI-JAVA"),
         ("a.php", "PHP", '$r = mysqli_query($c, "SELECT * FROM t WHERE id=" . $_GET["id"]);', "CIA-SEC-SQLI-PHP-REQUEST"),
         ("a.py", "Python", 'os.system("ping " + host)', "CIA-SEC-CMDI-PY-SYSTEM"),

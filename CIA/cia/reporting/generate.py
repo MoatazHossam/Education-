@@ -23,7 +23,7 @@ from cia.reporting.context import ReportContext, build_context
 log = logging.getLogger("cia.reporting")
 
 MAIN_FORMATS = ["pdf", "docx", "xlsx", "html", "json", "sbom"]
-ALL_FORMATS = MAIN_FORMATS + ["drawio", "d365", "ai_guide"]
+ALL_FORMATS = MAIN_FORMATS + ["drawio", "d365", "ai_guide", "sarif"]
 
 
 def report_dir(settings: CIASettings, run_id: str) -> Path:
@@ -128,6 +128,10 @@ def generate_reports(
             from cia.reporting.json_export import write_json_export
 
             attempt("json", lambda: write_json_export(ctx, session, out_dir / f"CIA_Export_{rid}.json"))
+        if "sarif" in fmts:
+            from cia.reporting.sarif import write_sarif
+
+            attempt("sarif", lambda: write_sarif(ctx, session, out_dir / f"CIA_Findings_{rid}.sarif"))
         if "drawio" in fmts:
             from cia.reporting.drawio import build_architecture_drawio
 

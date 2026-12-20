@@ -3,6 +3,37 @@
 ## Unreleased
 
 ### Added
+- **Suggested fixes** — every security finding now carries a concrete, category-specific "do this instead"
+  with a short illustrative before/after example, turning a finding from "here's a problem" into "here's the
+  move". New `cia.security.fixes` registry (`suggest_fix()`), resolved most-specific-first by `rule_id` → rule
+  KIND → `category` → `cwe`, falling back to the finding's stored remediation so nothing is ever blank. Shown
+  three ways:
+  - `cia fix [RUN]` — suggestions grouped by weakness class, worst first, with affected locations; honours
+    `--new-only` / `--baseline` / `--ciaignore` like `cia findings`; `--format table|json`.
+  - `cia findings --format json` — each finding gains a one-line `suggested_fix`.
+  - SARIF — curated guidance becomes the rule `help` (shown on GitHub code-scanning alerts and in IDEs), and
+    the summary becomes `result.properties.suggestedFix`.
+
+  **Guidance, not an applied patch**: CIA never rewrites your code — the examples illustrate the safe pattern,
+  they are not a mechanical transform of your line, and the one-click path is your own tool's "apply" on the
+  SARIF suggestion. Curated suggestions cover every weakness class CIA's rules emit (a test fails the build if
+  a category ever ships without one), plus hard-coded secrets and vulnerable dependencies. No new detection,
+  no severity change, no accuracy claim; coverage matrix unchanged. 10 new tests; docs in
+  [docs/FIXES.md](docs/FIXES.md).
+- **SARIF 2.1.0 export** — CIA findings now export to SARIF, the format GitHub **code-scanning** ingests and
+  most IDEs read, so findings surface as code-scanning alerts and inline editor markers with no custom glue.
+  New pure `cia.reporting.sarif.build_sarif` (DB-free, testable) feeds two surfaces:
+  - `cia findings --format sarif` — triage-aware, so `--baseline` / `.ciaignore` apply and CI can upload only
+    the findings a PR *added*; `--fail-on` still sets the exit code alongside the SARIF output.
+  - `sarif` report format (`cia report <run> --formats sarif`, or `reports.formats`) — a full-run
+    `CIA_Findings_<run>.sarif` artifact; **not** in the default set, so existing output is unchanged.
+
+  Severity maps 1:1 to SARIF `level` **and** GitHub's numeric `security-severity` (critical→error/9.5 …
+  info→note/0.0 — nothing inflated); CWEs become a `helpUri` plus an `external/cwe/cwe-<n>` tag; remediation
+  becomes rule `help`; and each result carries CIA's **drift-resistant fingerprint** as `partialFingerprints`,
+  so code-scanning tracks the same alert across runs when line numbers move. Evidence in messages is the
+  masked snippet — secret values are never emitted. Output only: no new detection, no accuracy claim, coverage
+  matrix unchanged. 13 new tests; docs in [docs/SARIF.md](docs/SARIF.md).
 - **Triage: baseline / diff and `.ciaignore`** — makes CIA usable repeatedly and in CI by separating *new*
   findings from the inherited backlog and letting a team permanently silence reviewed false positives, without
   ever deleting a finding. New `cia.triage` package (pure, no DB/IO) and two CLI commands:

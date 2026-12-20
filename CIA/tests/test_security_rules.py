@@ -82,6 +82,13 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
         ("views.py", "Python", "    permission_classes = []", "CIA-SEC-AUTHZ-DRF-ALLOWANY"),
         ("Security.java", "Java", '        .antMatchers("/**").permitAll();', "CIA-SEC-AUTHZ-SPRING-WILDCARD-PERMITALL"),
         ("Ctrl.java", "Java", '    @PreAuthorize("permitAll()")', "CIA-SEC-AUTHZ-PREAUTH-ALWAYS-TRUE"),
+        # Improper privilege management (CWE-269) / incorrect default permissions (CWE-276).
+        ("views.py", "Python", '    user.is_staff = request.POST.get("s")', "CIA-SEC-PRIV-CLIENT-ROLE"),
+        ("views.py", "Python", "    return User.objects.create(**request.POST)", "CIA-SEC-PRIV-MASS-ASSIGN"),
+        ("util.py", "Python", "    os.chmod(path, 0o777)", "CIA-SEC-PERM-WORLD-WRITABLE"),
+        ("deploy.sh", "Shell", "chmod 666 /var/data", "CIA-SEC-PERM-WORLD-WRITABLE"),
+        ("Perms.cs", "C#", 'new FileSystemAccessRule("Everyone", FileSystemRights.FullControl, AccessControlType.Allow);', "CIA-SEC-PERM-EVERYONE"),
+        ("Perms.java", "Java", "        f.setWritable(true, false);", "CIA-SEC-PERM-EVERYONE"),
     ],
 )
 def test_positive(rel, lang, code, expected):
@@ -113,6 +120,11 @@ def test_positive(rel, lang, code, expected):
         ("views.py", "Python", "    permission_classes = [IsAuthenticated]", "CIA-SEC-AUTHZ-DRF-ALLOWANY"),
         ("Security.java", "Java", '        .antMatchers("/public/**").permitAll();', "CIA-SEC-AUTHZ-SPRING-WILDCARD-PERMITALL"),
         ("Ctrl.java", "Java", "    @PreAuthorize(\"hasRole('ADMIN')\")", "CIA-SEC-AUTHZ-PREAUTH-ALWAYS-TRUE"),
+        # Privilege/permissions: safe look-alikes must NOT be flagged.
+        ("views.py", "Python", "    user.is_staff = False", "CIA-SEC-PRIV-CLIENT-ROLE"),
+        ("util.py", "Python", "    os.chmod(path, 0o640)", "CIA-SEC-PERM-WORLD-WRITABLE"),
+        ("deploy.sh", "Shell", "chmod 750 /opt/app", "CIA-SEC-PERM-WORLD-WRITABLE"),
+        ("Perms.java", "Java", "        f.setWritable(true, true);", "CIA-SEC-PERM-EVERYONE"),
     ],
 )
 def test_negative(rel, lang, code, forbidden):

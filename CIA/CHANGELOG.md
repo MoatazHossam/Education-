@@ -3,6 +3,18 @@
 ## Unreleased
 
 ### Added
+- **Privilege / permission coverage (CWE-269 / 276)** — the last two partial auth-family rows on the CWE Top 25
+  are now *covered* with precise pattern rules that flag an **explicit insecure action**: improper privilege
+  management (`CWE-269` — a role/privilege attribute such as `is_staff`/`is_superuser`/`role` assigned from
+  request input; a Django model mass-assigned from `**request.*`) and incorrect default permissions (`CWE-276`
+  — world-writable `chmod` / `umask(0)`; an `Everyone` full-control or wildcard ACL; Java
+  `setWritable(true, false)` / world Posix permissions). Benchmark corpus gained Python, Shell, Java and C#
+  cases; `privilege_management` and `insecure_permissions` score **100% / 100%**, with least-privilege
+  look-alikes (`0o640`, `chmod 750`, `setWritable(true, true)`, a named-user ACL, a server-side `is_staff =
+  False`) correctly **not** flagged. The coverage matrix now reports **CWE Top 25: 16 covered, 1 partial, 8 out
+  of scope** — the one remaining partial is the broad parent class *Improper Input Validation* (`CWE-20`), and
+  the 8 out-of-scope rows are memory-safety / concurrency weaknesses outside a static non-C analyzer. Positive
+  and negative rule tests added.
 - **Broadened authentication / authorization coverage (CWE-287 / 306 / 862 / 863)** — moved these CWE Top 25
   rows from *partial* to *covered* with precise, high-signal pattern rules, each flagging an **explicit insecure
   configuration** (never the mere absence of a check, which keeps precision high): improper authentication

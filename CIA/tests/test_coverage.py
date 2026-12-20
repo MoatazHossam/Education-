@@ -97,6 +97,15 @@ def test_top25_auth_authz_now_covered():
         assert by_cwe[cwe].detectors
 
 
+def test_top25_privilege_and_permissions_now_covered():
+    report = build_report()
+    by_cwe = {r.cwe: r for r in report.top25}
+    # Improper privilege management (269) and incorrect default permissions (276).
+    for cwe in ("CWE-269", "CWE-276"):
+        assert by_cwe[cwe].status == COVERED, f"{cwe} should be covered"
+        assert by_cwe[cwe].detectors
+
+
 def test_top25_partial_rows_have_matched_cwes_but_different_id():
     report = build_report()
     for row in report.top25:

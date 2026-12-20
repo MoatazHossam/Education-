@@ -79,9 +79,9 @@ Showing these as uncovered is deliberate: a coverage matrix that claimed everyth
 > is always the source of truth.
 
 <!-- BEGIN GENERATED MATRIX -->
-CIA's detector catalogue carries **39 distinct CWEs**.
+CIA's detector catalogue carries **41 distinct CWEs**.
 
-### CWE Top 25 (2023) — 14 covered · 3 partial · 8 not covered
+### CWE Top 25 (2023) — 16 covered · 1 partial · 8 not covered
 
 | # | CWE | Weakness | Status | CIA detectors |
 |---|-----|----------|--------|---------------|
@@ -106,10 +106,10 @@ CIA's detector catalogue carries **39 distinct CWEs**.
 | 19 | CWE-918 | Server-Side Request Forgery (SSRF) | ✅ covered | data-flow, pattern |
 | 20 | CWE-306 | Missing Authentication for Critical Function | ✅ covered | pattern |
 | 21 | CWE-362 | Race Condition | ⬜ not covered | — |
-| 22 | CWE-269 | Improper Privilege Management | 🟡 partial (via CWE-250) | pattern |
+| 22 | CWE-269 | Improper Privilege Management | ✅ covered | pattern |
 | 23 | CWE-94 | Code Injection | ✅ covered (via CWE-95) | data-flow, pattern |
 | 24 | CWE-863 | Incorrect Authorization | ✅ covered | pattern |
-| 25 | CWE-276 | Incorrect Default Permissions | 🟡 partial (via CWE-732) | pattern |
+| 25 | CWE-276 | Incorrect Default Permissions | ✅ covered | pattern |
 
 ### OWASP Top 10 (2021) — 9 covered · 1 not covered
 

@@ -31,6 +31,7 @@ ELIXIR = frozenset({"Elixir"})
 HASKELL = frozenset({"Haskell"})
 LUA = frozenset({"Lua"})
 POWERSHELL = frozenset({"PowerShell"})
+GROOVY = frozenset({"Groovy"})  # subset of JAVA, named for Groovy-only idioms (GString ${} + .execute())
 CODE = (PY | JS | CS | JAVA | PHP | RUBY | GO | RUST | SWIFT | DART | ELIXIR | HASKELL | LUA
         | frozenset({"C", "C++", "Shell", "PowerShell", "Perl"}))
 CONFIG = frozenset({"JSON", "YAML", "XML", "Properties", "Dotenv", "INI", "Config", "TOML", "MSBuild"})
@@ -189,6 +190,10 @@ RULES: list[PatternRule] = [
                 Confidence.MEDIUM, Verification.POTENTIAL, "CWE-89",
                 _r(r"\"[^\"]*(?:select|insert|update|delete)\b[^\"]*\$\w", I), POWERSHELL, ("select", "insert", "update", "delete"),
                 description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-GROOVY", "groovy.sql query built with a GString (${...})", "sql_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-89",
+                _r(r"\"[^\"]*(?:select|insert|update|delete)\b[^\"]*\$\{", I), GROOVY, ("select", "insert", "update", "delete"),
+                description=SQLI_DESC, remediation=SQLI_FIX),
     # ---------------------------------------------------------------- command injection
     PatternRule("CIA-SEC-CMDI-PY-SYSTEM", "os.system/os.popen with non-literal command", "command_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
                 Verification.POTENTIAL, "CWE-78", _r(r"\bos\.(?:system|popen)\s*\(\s*(?:f[\"']|[\"'][^\"']*[\"']\s*[+%]|[A-Za-z_][\w.]*\s*[,)+])"), PY, ("os.system", "os.popen"),
@@ -263,6 +268,11 @@ RULES: list[PatternRule] = [
     PatternRule("CIA-SEC-CMDI-POWERSHELL", "Invoke-Expression / iex on a variable", "command_injection", "vulnerability", Severity.HIGH,
                 Confidence.MEDIUM, Verification.POTENTIAL, "CWE-78",
                 _r(r"(?:Invoke-Expression|\biex)\b[^\n#]*\$"), POWERSHELL, ("invoke-expression", "iex"),
+                description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-GROOVY", "GString command executed (.execute() / sh) with interpolation", "command_injection", "vulnerability",
+                Severity.HIGH, Confidence.MEDIUM, Verification.POTENTIAL, "CWE-78",
+                _r(r"\"[^\"]*\$\{[^\"]*\"(?:\.\w+)*\.execute\b|(?:Runtime\.getRuntime\(\)\.exec|ProcessBuilder)\s*\(\s*\"[^\"]*\$\{|\b(?:sh|bat)\s+\"[^\"]*\$\{"),
+                GROOVY, (".execute", "sh ", "bat ", "processbuilder"),
                 description=CMDI_DESC, remediation=CMDI_FIX),
     PatternRule("CIA-SEC-CODE-EVAL", "Dynamic code evaluation of non-literal input", "code_injection", "weakness", Severity.MEDIUM, Confidence.LOW,
                 Verification.HEURISTIC, "CWE-95", _r(r"(?<![\w.])(?:eval|exec|new\s+Function)\s*\(\s*(?![\"'`)\s]|\s*$)"), PY | JS | PHP, ("eval", "exec", "function"),
@@ -339,6 +349,10 @@ RULES: list[PatternRule] = [
                 Confidence.MEDIUM, Verification.POTENTIAL, "CWE-918",
                 _r(r"(?:Invoke-WebRequest|Invoke-RestMethod|\biwr|\birm)\b[^\n#]*\"[^\"]*\$"), POWERSHELL,
                 ("invoke-webrequest", "invoke-restmethod", "iwr", "irm"),
+                description=SSRF_DESC, remediation=SSRF_FIX),
+    PatternRule("CIA-SEC-SSRF-GROOVY", "URL opened from a GString (${...})", "ssrf", "vulnerability", Severity.MEDIUM, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-918",
+                _r(r"new\s+URL\s*\(\s*\"[^\"]*\$\{|\"[^\"]*\$\{[^\"]*\"\.toURL\(\)"), GROOVY, ("url", "tourl"),
                 description=SSRF_DESC, remediation=SSRF_FIX),
     # ---------------------------------------------------------------- path traversal
     PatternRule("CIA-SEC-PATH-PHP-INCLUDE", "File include/read with request input", "path_traversal", "vulnerability", Severity.CRITICAL, Confidence.HIGH,

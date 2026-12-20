@@ -138,6 +138,14 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
         ("cmd.ps1", "PowerShell", 'Invoke-Expression "Get-Content $UserInput"', "CIA-SEC-CMDI-POWERSHELL"),
         ("dao.ps1", "PowerShell", '$cmd.CommandText = "SELECT * FROM t WHERE id = $Id"', "CIA-SEC-SQLI-POWERSHELL"),
         ("net.ps1", "PowerShell", 'Invoke-WebRequest "http://$Host/x"', "CIA-SEC-SSRF-POWERSHELL"),
+        # TypeScript is covered by the JavaScript rules (no TS-specific rule needed).
+        ("app.ts", "TypeScript", "execSync(`ping ${host}`)", "CIA-SEC-CMDI-JS"),
+        ("app.ts", "TypeScript", "db.query(`SELECT * FROM t WHERE id = ${id}`)", "CIA-SEC-SQLI-JS-TEMPLATE"),
+        # Groovy GString idioms.
+        ("build.groovy", "Groovy", '"ping ${host}".execute()', "CIA-SEC-CMDI-GROOVY"),
+        ("Jenkinsfile.groovy", "Groovy", 'sh "git checkout ${ref}"', "CIA-SEC-CMDI-GROOVY"),
+        ("dao.groovy", "Groovy", 'sql.rows("SELECT * FROM t WHERE id = ${id}")', "CIA-SEC-SQLI-GROOVY"),
+        ("net.groovy", "Groovy", 'new URL("http://${host}/x").text', "CIA-SEC-SSRF-GROOVY"),
     ],
 )
 def test_positive(rel, lang, code, expected):
@@ -210,6 +218,9 @@ def test_positive(rel, lang, code, expected):
         ("net.lua", "Lua", 'http.request("https://api.example.com/health")', "CIA-SEC-SSRF-LUA"),
         ("cmd.ps1", "PowerShell", 'Get-Content "C:\\logs\\app.log"', "CIA-SEC-CMDI-POWERSHELL"),
         ("net.ps1", "PowerShell", 'Invoke-WebRequest "https://api.example.com/health"', "CIA-SEC-SSRF-POWERSHELL"),
+        ("build.groovy", "Groovy", '["ping", "-c", "1", host].execute()', "CIA-SEC-CMDI-GROOVY"),
+        ("dao.groovy", "Groovy", 'sql.rows("SELECT * FROM t WHERE id = ?", [id])', "CIA-SEC-SQLI-GROOVY"),
+        ("net.groovy", "Groovy", 'new URL("https://api.example.com/health").text', "CIA-SEC-SSRF-GROOVY"),
     ],
 )
 def test_negative(rel, lang, code, forbidden):

@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Added
+- **Elixir and Haskell security coverage** — growing the benchmark corpus to the functional side surfaced the
+  same gap in two more forms: Elixir builds commands/SQL/URLs with `#{…}` interpolation, and Haskell by `++`
+  concatenation of a shell/SQL string. Both were wired as first-class languages (added to `CODE` and the
+  benchmark). Five precise rules close the gaps: `CIA-SEC-CMDI-ELIXIR` (`System.shell`/`:os.cmd`/shell
+  `System.cmd`), `CIA-SEC-SQLI-ELIXIR` (raw SQL with `#{…}`), `CIA-SEC-SSRF-ELIXIR` (`HTTPoison`/`Req`/… URL
+  with `#{…}`), `CIA-SEC-CMDI-HASKELL` (`system`/`callCommand`/`shell` with `++`) and `CIA-SEC-SQLI-HASKELL`
+  (SQL string with `++`). Safe look-alikes (list-argument `System.cmd`/`callProcess`, a parameterised
+  `SQL.query("… $1", […])` / `run conn "… ?" […]`, a static URL) are not flagged. The corpus is now **182
+  labelled cases across 69 files and 18 languages** (adds Elixir, Haskell) at **precision 100% / recall 100%**.
 - **Dart and Perl security coverage** — growing the benchmark corpus to Dart and Perl surfaced the same
   interpolation gap: Dart builds commands/SQL/URLs with `$…`/`${…}` interpolation, and Perl with `"… $var"`
   interpolation and backticks. Dart was wired as a first-class language (added to `CODE` and the benchmark);

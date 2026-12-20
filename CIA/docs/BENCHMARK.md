@@ -63,9 +63,9 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (171 labelled cases across 64 files; 17 categories; Python, JavaScript, PHP, Java, C#,
-Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl) CIA scores **precision 100%, recall 100%**
-(F1 100%).
+On the current corpus (182 labelled cases across 69 files; 17 categories; Python, JavaScript, PHP, Java, C#,
+Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell) CIA scores
+**precision 100%, recall 100%** (F1 100%).
 
 That took several find → fix → re-measure loops, which is exactly what this harness is for:
 
@@ -111,11 +111,15 @@ That took several find → fix → re-measure loops, which is exactly what this 
    Perl command/SQL injection via `"… $var"` interpolation and backticks. Five rules closed the gaps, with
    argument-list / parameterised / static-URL look-alikes not flagged.
 
+9. **Elixir and Haskell** extended the sweep to the functional side: Elixir command/SQL/SSRF built with `#{…}`
+   interpolation, and Haskell command/SQL injection built by `++` concatenation of a shell/SQL string. Five
+   rules closed the gaps, with list-argument / parameterised / static-URL look-alikes not flagged.
+
 The corpus now also covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 171 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 182 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

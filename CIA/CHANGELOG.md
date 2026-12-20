@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Added
+- **Go and Ruby security coverage** — growing the benchmark corpus to Go and Ruby surfaced that CIA had **no
+  command-injection, code-injection or SSRF rules** for those languages (recall 50–85% on the new cases). Five
+  precise rules were added: `CIA-SEC-CMDI-GO` (`os/exec` running a shell or a concatenated command),
+  `CIA-SEC-SSRF-GO` (`net/http` request to a URL built by concatenation/`fmt.Sprintf`), `CIA-SEC-CMDI-RUBY`
+  (shell command via `#{}` interpolation, backticks or `%x`), `CIA-SEC-SQLI-RUBY` (ActiveRecord
+  `where("… #{…}")` interpolation) and `CIA-SEC-CODE-RUBY` (`eval`/`instance_eval` of non-literal input). Safe
+  look-alikes (argument-list `exec.Command(...)`, a static URL, a parameterised `User.where("… ?", x)`) are not
+  flagged. The corpus is now **128 labelled cases across 45 files and 8 languages** (Python, JavaScript, PHP,
+  Java, C#, Shell, Go, Ruby) at **precision 100% / recall 100%**.
 - **Benchmark corpus grown to the previously-unmeasured categories (XSS, XXE, debug exposure)** — the corpus now
   holds **113 labelled cases across 39 files and 6 languages** (Python, JavaScript, PHP, Java, C#, Shell),
   covering every category the coverage matrix reports as covered for code files. Adding XSS/XXE/debug cases

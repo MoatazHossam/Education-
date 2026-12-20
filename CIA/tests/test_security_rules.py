@@ -95,6 +95,12 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
         ("parse.py", "Python", "p = etree.XMLParser(resolve_entities=True)", "CIA-SEC-XXE"),
         ("settings.py", "Python", "DEBUG = True", "CIA-SEC-DEBUG-DJANGO"),
         ("app.py", "Python", "app.run(debug=True)", "CIA-SEC-DEBUG-FLASK"),
+        # Go / Ruby injection idioms.
+        ("main.go", "Go", 'exec.Command("sh", "-c", "ping "+userInput)', "CIA-SEC-CMDI-GO"),
+        ("client.go", "Go", 'http.Get("http://" + host + "/x")', "CIA-SEC-SSRF-GO"),
+        ("svc.rb", "Ruby", 'system("ping #{user_input}")', "CIA-SEC-CMDI-RUBY"),
+        ("model.rb", "Ruby", 'User.where("name = \'#{name}\'")', "CIA-SEC-SQLI-RUBY"),
+        ("run.rb", "Ruby", "eval(expr)", "CIA-SEC-CODE-RUBY"),
     ],
 )
 def test_positive(rel, lang, code, expected):
@@ -135,6 +141,11 @@ def test_positive(rel, lang, code, expected):
         ("app.js", "JavaScript", "el.textContent = userInput;", "CIA-SEC-XSS-RAW-HTML"),
         # DEBUG = True only matters in a Django settings module, so a non-settings file must not flag it.
         ("config.py", "Python", "DEBUG = True", "CIA-SEC-DEBUG-DJANGO"),
+        # Go / Ruby safe look-alikes: argument-list exec and parameterised query must not flag.
+        ("main.go", "Go", 'exec.Command("ping", "-c", "1", host)', "CIA-SEC-CMDI-GO"),
+        ("client.go", "Go", 'http.Get("https://api.example.com/health")', "CIA-SEC-SSRF-GO"),
+        ("svc.rb", "Ruby", 'system("ping", "-c", "1", host)', "CIA-SEC-CMDI-RUBY"),
+        ("model.rb", "Ruby", 'User.where("name = ?", name)', "CIA-SEC-SQLI-RUBY"),
     ],
 )
 def test_negative(rel, lang, code, forbidden):

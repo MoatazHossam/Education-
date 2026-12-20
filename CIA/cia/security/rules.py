@@ -120,6 +120,11 @@ RULES: list[PatternRule] = [
                 _r(r"[\"'](?:\s*)(?:select\s[^\"']*\sfrom|insert\s+into|update\s+\w+\s+set|delete\s+from)\b[^\"']*[\"']\s*(?:\+|\.\s*\$|&)\s*[\w$]", I),
                 CODE - PHP, ("select", "insert", "update", "delete"),
                 description="A SQL statement literal is concatenated with a variable. It may later reach a query API (not traced). " + SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-RUBY", "ActiveRecord query built with string interpolation", "sql_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-89",
+                _r(r"\.(?:where|find_by_sql|exec_query|execute|select_all|select_rows|order|group|having|joins|pluck|from)\s*\(\s*\"[^\"]*#\{", I),
+                RUBY, ("where", "find_by_sql", "exec_query", "execute", "select_all", "joins", "pluck"),
+                description=SQLI_DESC, remediation=SQLI_FIX),
     # ---------------------------------------------------------------- command injection
     PatternRule("CIA-SEC-CMDI-PY-SYSTEM", "os.system/os.popen with non-literal command", "command_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
                 Verification.POTENTIAL, "CWE-78", _r(r"\bos\.(?:system|popen)\s*\(\s*(?:f[\"']|[\"'][^\"']*[\"']\s*[+%]|[A-Za-z_][\w.]*\s*[,)+])"), PY, ("os.system", "os.popen"),
@@ -139,11 +144,25 @@ RULES: list[PatternRule] = [
     PatternRule("CIA-SEC-CMDI-JS", "child_process exec with template literal or concatenation", "command_injection", "vulnerability", Severity.HIGH,
                 Confidence.MEDIUM, Verification.POTENTIAL, "CWE-78", _r(r"\b(?:exec|execSync)\s*\(\s*(?:`[^`]*\$\{|[\"'][^\"']*[\"']\s*\+)"), JS, ("exec",),
                 negative=_r(r"\.exec\s*\(\s*[\"'`]"), description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-GO", "os/exec runs a shell or a concatenated command", "command_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-78",
+                _r(r"exec\.Command\s*\(\s*\"(?:/bin/)?(?:sh|bash|zsh|cmd)\"\s*,\s*\"(?:-c|/c|/C)\"|exec\.Command\s*\([^)]*\+"), GO, ("exec.command",),
+                description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-RUBY", "Shell command built with interpolation / backticks", "command_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-78",
+                _r(r"(?:system|exec|spawn|IO\.popen|Open3\.\w+)\s*\(\s*\"[^\"]*#\{|`[^`]*#\{|%x[\(\[\{][^)\]}]*#\{"), RUBY,
+                ("system", "exec", "spawn", "popen", "open3", "`", "%x"),
+                description=CMDI_DESC, remediation=CMDI_FIX),
     PatternRule("CIA-SEC-CODE-EVAL", "Dynamic code evaluation of non-literal input", "code_injection", "weakness", Severity.MEDIUM, Confidence.LOW,
                 Verification.HEURISTIC, "CWE-95", _r(r"(?<![\w.])(?:eval|exec|new\s+Function)\s*\(\s*(?![\"'`)\s]|\s*$)"), PY | JS | PHP, ("eval", "exec", "function"),
                 negative=_r(r"(?:\.exec\s*\(|re\.\w+|regex|pattern|\bexec\s*\(\s*(?:sql|query|stmt|cmd\b))", I),
                 description="Code is evaluated from a non-literal expression. If any part is attacker-controlled this allows code injection.",
                 remediation="Remove eval/exec; use explicit dispatch tables or safe parsers (e.g. ast.literal_eval, JSON.parse)."),
+    PatternRule("CIA-SEC-CODE-RUBY", "Ruby eval / instance_eval of non-literal input", "code_injection", "weakness", Severity.MEDIUM, Confidence.LOW,
+                Verification.HEURISTIC, "CWE-95",
+                _r(r"(?<![\w.])eval\s*\(\s*(?![\"'])|\.(?:instance_eval|class_eval|module_eval)\s*\(\s*(?![\"'])"), RUBY, ("eval",),
+                description="Code is evaluated from a non-literal expression. If any part is attacker-controlled this allows code injection.",
+                remediation="Remove eval/instance_eval; use an explicit dispatch table (a Hash of allowed operations)."),
     # ---------------------------------------------------------------- SSRF (server-side request forgery)
     # These flag an outbound-request sink whose URL is built from request input or by concatenation/
     # interpolation (a bare constant variable is NOT flagged - the Python taint engine covers request->URL
@@ -177,6 +196,12 @@ RULES: list[PatternRule] = [
                 _r(r"(?:WebRequest\.Create|\.DownloadString|\.DownloadData|\.OpenRead|\.GetAsync|\.GetStringAsync|\.GetByteArrayAsync|\.PostAsync)\s*\(\s*"
                    r"[^;)]*(?:\$\"|\"\s*\+|\+\s*\w|Request\.(?:Query|Form|Params)|\.QueryString)"),
                 CS, ("webrequest", "downloadstring", "downloaddata", "openread", "getasync", "getstringasync", "postasync"),
+                description=SSRF_DESC, remediation=SSRF_FIX),
+    PatternRule("CIA-SEC-SSRF-GO", "HTTP request to a URL built from non-constant data", "ssrf", "vulnerability", Severity.MEDIUM, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-918",
+                _r(r"http\.(?:Get|Post|Head|PostForm)\s*\(\s*(?:\"[^\"]*\"\s*\+|[A-Za-z_][\w.]*\s*\+|fmt\.Sprintf)|"
+                   r"http\.NewRequest\s*\(\s*\"[A-Z]+\"\s*,\s*(?:\"[^\"]*\"\s*\+|[A-Za-z_][\w.]*\s*\+|fmt\.Sprintf)"),
+                GO, ("http.get", "http.post", "http.head", "http.postform", "http.newrequest"),
                 description=SSRF_DESC, remediation=SSRF_FIX),
     # ---------------------------------------------------------------- path traversal
     PatternRule("CIA-SEC-PATH-PHP-INCLUDE", "File include/read with request input", "path_traversal", "vulnerability", Severity.CRITICAL, Confidence.HIGH,

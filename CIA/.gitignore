@@ -13,3 +13,9 @@ reports/*
 !reports/.gitkeep
 config/cia.yaml
 *.cia-part
+
+# cia/coverage/ is a Python source package, not a coverage-report output dir.
+# The repo-root .gitignore ignores any `coverage/`; re-include our package here
+# (only the sources - __pycache__ stays ignored).
+!cia/coverage/
+!cia/coverage/*.py

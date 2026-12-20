@@ -161,6 +161,16 @@ is allowed before the command type). The corpus currently scores precision 100% 
 benchmark after any detector change to track precision/recall over time, and grow the corpus as coverage expands
 (a high score on a small corpus is a floor, not a ceiling).
 
+Alongside it, a **coverage matrix** (`cia coverage`, see [COVERAGE.md](COVERAGE.md)) answers the complementary
+question — *which* weakness classes CIA has a detector for — by mapping the live rule catalogue to the **CWE Top
+25 (2023)** and **OWASP Top 10 (2021)**. The two are deliberately separate: the matrix is a catalogue map
+("a check exists and is mapped here"), the benchmark is the quality score ("how well it detects"). The matrix is
+introspected from the code, so it never over-claims, and it names what is out of scope on purpose — memory
+safety, concurrency, insecure design, SSRF, unrestricted upload. It also makes the roadmap's next targets
+legible: today's biggest *in-scope* gap on the Top 25 is **SSRF (`CWE-918` / OWASP A10)**, a candidate for a
+future taint rule, while the **partial** rows (authentication, authorization, privilege/permission management)
+mark where a narrow check could be broadened.
+
 ## Separate track — not part of CIA's static core
 
 - **DAST / runtime analysis** (observing runtime behaviour, performance, exploitability) requires *executing*

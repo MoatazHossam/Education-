@@ -13,10 +13,8 @@ from dataclasses import dataclass, field
 
 from cia.coverage.catalog import Catalog, build_catalog
 from cia.coverage.reference import (
-    CWE_NAMES,
     CWE_TOP25_2023,
     OWASP_TOP10_2021,
-    OwaspEntry,
     Top25Entry,
 )
 

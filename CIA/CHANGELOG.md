@@ -3,6 +3,23 @@
 ## Unreleased
 
 ### Added
+- **Suggested fixes** — every security finding now carries a concrete, category-specific "do this instead"
+  with a short illustrative before/after example, turning a finding from "here's a problem" into "here's the
+  move". New `cia.security.fixes` registry (`suggest_fix()`), resolved most-specific-first by `rule_id` → rule
+  KIND → `category` → `cwe`, falling back to the finding's stored remediation so nothing is ever blank. Shown
+  three ways:
+  - `cia fix [RUN]` — suggestions grouped by weakness class, worst first, with affected locations; honours
+    `--new-only` / `--baseline` / `--ciaignore` like `cia findings`; `--format table|json`.
+  - `cia findings --format json` — each finding gains a one-line `suggested_fix`.
+  - SARIF — curated guidance becomes the rule `help` (shown on GitHub code-scanning alerts and in IDEs), and
+    the summary becomes `result.properties.suggestedFix`.
+
+  **Guidance, not an applied patch**: CIA never rewrites your code — the examples illustrate the safe pattern,
+  they are not a mechanical transform of your line, and the one-click path is your own tool's "apply" on the
+  SARIF suggestion. Curated suggestions cover every weakness class CIA's rules emit (a test fails the build if
+  a category ever ships without one), plus hard-coded secrets and vulnerable dependencies. No new detection,
+  no severity change, no accuracy claim; coverage matrix unchanged. 10 new tests; docs in
+  [docs/FIXES.md](docs/FIXES.md).
 - **SARIF 2.1.0 export** — CIA findings now export to SARIF, the format GitHub **code-scanning** ingests and
   most IDEs read, so findings surface as code-scanning alerts and inline editor markers with no custom glue.
   New pure `cia.reporting.sarif.build_sarif` (DB-free, testable) feeds two surfaces:

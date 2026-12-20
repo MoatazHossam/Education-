@@ -150,3 +150,17 @@ def test_long_evidence_is_truncated_in_message():
     text = doc["runs"][0]["results"][0]["message"]["text"]
     assert "…" in text
     assert len(text) < 300
+
+
+def test_fix_guidance_populates_rule_help_and_result_property():
+    doc = build_sarif([_finding(fix_guidance="Parameterise the query.", fix_summary="Use bound params")])
+    rule = doc["runs"][0]["tool"]["driver"]["rules"][0]
+    res = doc["runs"][0]["results"][0]
+    assert rule["help"]["text"] == "Parameterise the query."  # curated guidance wins over remediation
+    assert res["properties"]["suggestedFix"] == "Use bound params"
+
+
+def test_remediation_used_as_help_when_no_fix_guidance():
+    doc = build_sarif([_finding(fix_guidance="")])
+    rule = doc["runs"][0]["tool"]["driver"]["rules"][0]
+    assert rule["help"]["text"].startswith("Validate")  # falls back to remediation

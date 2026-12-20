@@ -103,8 +103,10 @@ def _rule_object(f: dict) -> dict:
         "defaultConfiguration": {"level": _level(severity)},
         "properties": props,
     }
-    if remediation:
-        rule["help"] = {"text": remediation}
+    # Prefer a curated suggested-fix guidance for the rule help; fall back to the stored remediation.
+    help_text = (f.get("fix_guidance") or "").strip() or remediation
+    if help_text:
+        rule["help"] = {"text": help_text}
     if cwe_num:
         rule["helpUri"] = f"https://cwe.mitre.org/data/definitions/{cwe_num}.html"
     return rule
@@ -155,6 +157,9 @@ def build_sarif(
         scanner = f.get("scanner")
         if scanner:
             result["properties"]["cia-scanner"] = scanner
+        fix_summary = (f.get("fix_summary") or "").strip()
+        if fix_summary:
+            result["properties"]["suggestedFix"] = fix_summary
         results.append(result)
 
     driver: dict[str, Any] = {"name": tool_name, "informationUri": information_uri, "rules": rules}
@@ -175,11 +180,13 @@ def finding_dicts_from_rows(rows: Iterable[Any]) -> list[dict]:
     (already-masked) evidence so it matches the triage baseline.
     """
     from cia.reporting.common import safe_evidence
+    from cia.security.fixes import suggest_fix
     from cia.triage.core import stable_fingerprint
 
     out: list[dict] = []
     for r in rows:
         evidence = getattr(r, "evidence", "") or ""
+        fix = suggest_fix(r.rule_id, r.category, r.cwe, r.remediation or "")
         out.append({
             "rule_id": r.rule_id,
             "path": r.path,
@@ -193,6 +200,8 @@ def finding_dicts_from_rows(rows: Iterable[Any]) -> list[dict]:
             "cwe": r.cwe,
             "scanner": r.scanner,
             "fingerprint": stable_fingerprint(r.rule_id, r.path, evidence, r.line),
+            "fix_summary": fix.summary,
+            "fix_guidance": fix.help_text(),
         })
     return out
 

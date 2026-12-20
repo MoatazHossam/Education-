@@ -16,7 +16,7 @@ import os
 import signal
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import typer
 
@@ -447,11 +447,14 @@ def findings(
             dicts = [d for d in finding_dicts_from_rows(rows) if d["fingerprint"] in shown_fps]
         typer.echo(json.dumps(build_sarif(dicts, tool_version=__version__), indent=2, ensure_ascii=False))
     elif fmt == "json":
+        from cia.security.fixes import suggest_fix
+
         typer.echo(json.dumps({
             "run_id": rid, "counts": res.counts(),
             "findings": [{"rule_id": f.rule_id, "path": f.path, "line": f.line, "severity": f.severity,
                           "category": f.category, "cwe": f.cwe, "title": f.title,
-                          "fingerprint": f.fingerprint} for f in res.shown],
+                          "fingerprint": f.fingerprint,
+                          "suggested_fix": suggest_fix(f.rule_id, f.category, f.cwe).summary} for f in res.shown],
         }, indent=2))
     else:
         for f in sorted(res.shown, key=lambda x: (-x.severity_rank(), x.path or "", x.line or 0)):
@@ -462,6 +465,108 @@ def findings(
 
     if fail_on and res.worst_shown_rank() >= SEVERITY_ORDER[fail_on.lower()]:
         raise typer.Exit(1)
+
+
+@app.command()
+def fix(
+    run_id: Optional[str] = typer.Argument(None, help="Run to explain (default: the most recent run)."),
+    baseline_file: Optional[Path] = typer.Option(None, "--baseline", help="Baseline file; implies --new-only."),
+    ciaignore: Optional[Path] = typer.Option(None, "--ciaignore", help="Suppression file (default: ./.ciaignore if present)."),
+    new_only: bool = typer.Option(False, "--new-only", help="Only findings not in the baseline."),
+    severity: Optional[str] = typer.Option(None, "--severity", help="Only findings at/above info|low|medium|high|critical."),
+    fmt: str = typer.Option("table", "--format", help="table | json"),
+    limit: int = typer.Option(5, "--locations", help="Max locations to list per weakness class (table only)."),
+    config: Optional[Path] = ConfigOpt,
+) -> None:
+    """Suggest fixes for a run's security findings, grouped by weakness class.
+
+    Guidance only — CIA never edits your code. The examples are illustrations of the safe pattern, not a
+    mechanical rewrite of your line. Suppression and baseline apply, as in `cia findings`.
+    """
+    from sqlalchemy import select
+
+    from cia.database.models import SecurityFinding
+    from cia.database.session import session_scope
+    from cia.security.fixes import suggest_fix
+    from cia.triage import Baseline, Suppression, apply_triage
+    from cia.triage.core import SEVERITY_ORDER, stable_fingerprint
+
+    s = _settings(config)
+    rid, found = _load_run_findings(s, run_id)
+    if rid is None:
+        _fail("No runs found. Analyse an archive first (cia analyze <zip>).")
+
+    ig_path = ciaignore or (Path(".ciaignore") if Path(".ciaignore").is_file() else None)
+    sup = Suppression.load(ig_path) if ig_path else Suppression()
+    base_fps: set[str] = set()
+    if baseline_file:
+        try:
+            base_fps = Baseline.load(baseline_file).fingerprints
+        except (OSError, ValueError) as e:
+            _fail(f"Cannot read baseline {baseline_file}: {e}")
+        new_only = True
+    if severity and severity.lower() not in SEVERITY_ORDER:
+        _fail(f"Unknown severity '{severity}'. Use one of: {', '.join(SEVERITY_ORDER)}.")
+    if fmt.lower() not in ("table", "json"):
+        _fail(f"Unknown format '{fmt}'. Use one of: table, json.")
+    fmt = fmt.lower()
+
+    res = apply_triage(found, sup, base_fps, new_only=new_only, min_severity=severity)
+    shown_fps = {f.fingerprint for f in res.shown}
+
+    # Group shown findings by weakness class (the fix is per class), carrying locations + worst severity.
+    groups: dict[str, dict[str, Any]] = {}
+    with session_scope(s.database_path) as ses:
+        rows = ses.execute(select(SecurityFinding).where(SecurityFinding.run_id == rid)).scalars().all()
+        for r in rows:
+            fp = stable_fingerprint(r.rule_id, r.path, r.evidence or "", r.line)
+            if fp not in shown_fps:
+                continue
+            cat = (r.category or "other")
+            g = groups.setdefault(cat, {"category": cat, "rule_ids": set(), "cwes": set(),
+                                        "locations": [], "rank": 0, "rep": (r.rule_id, r.cwe, r.remediation or "")})
+            g["rule_ids"].add(r.rule_id)
+            if r.cwe:
+                g["cwes"].add(r.cwe)
+            g["locations"].append({"path": r.path, "line": r.line, "rule_id": r.rule_id})
+            g["rank"] = max(g["rank"], SEVERITY_ORDER.get((r.severity or "").lower(), 0))
+
+    ordered = sorted(groups.values(), key=lambda x: (-x["rank"], -len(x["locations"]), x["category"]))
+
+    if fmt == "json":
+        out = []
+        for g in ordered:
+            rule_id, cwe, remediation = g["rep"]
+            out.append({
+                "category": g["category"], "count": len(g["locations"]),
+                "rule_ids": sorted(g["rule_ids"]), "cwes": sorted(g["cwes"]),
+                "suggested_fix": suggest_fix(rule_id, g["category"], cwe, remediation).as_dict(),
+                "locations": g["locations"],
+            })
+        typer.echo(json.dumps({"run_id": rid, "note": "Suggestions only; CIA does not modify your code.",
+                               "groups": out}, indent=2, ensure_ascii=False))
+        return
+
+    if not ordered:
+        typer.echo(f"Run {rid}: no findings to fix (after suppression/baseline).")
+        return
+    typer.secho(f"Suggested fixes for run {rid} — guidance only; CIA does not modify your code.\n",
+                fg=typer.colors.CYAN)
+    for g in ordered:
+        rule_id, cwe, remediation = g["rep"]
+        sg = suggest_fix(rule_id, g["category"], cwe, remediation)
+        cwe_s = (", " + ", ".join(sorted(g["cwes"]))) if g["cwes"] else ""
+        typer.secho(f"{g['category']} — {len(g['locations'])} finding(s){cwe_s}", fg=typer.colors.YELLOW, bold=True)
+        typer.echo(f"  Fix: {sg.summary}")
+        typer.echo(f"       {sg.guidance}")
+        if sg.example_before or sg.example_after:
+            typer.echo(f"       example — avoid:  {sg.example_before}")
+            typer.echo(f"               — prefer: {sg.example_after}")
+        for loc in g["locations"][:limit]:
+            typer.echo(f"       • {(loc['path'] or '')}:{loc['line'] or 0}")
+        if len(g["locations"]) > limit:
+            typer.echo(f"       … and {len(g['locations']) - limit} more")
+        typer.echo("")
 
 
 @app.command("check-rules")

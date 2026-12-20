@@ -272,7 +272,7 @@ def validate(archive: Path, config: Optional[Path] = ConfigOpt) -> None:
 @app.command()
 def report(
     run_id: str,
-    formats: Optional[str] = typer.Option(None, "--formats", help="Comma list: pdf,docx,xlsx,html,json,sbom"),
+    formats: Optional[str] = typer.Option(None, "--formats", help="Comma list: pdf,docx,xlsx,html,json,sbom,sarif"),
     config: Optional[Path] = ConfigOpt,
 ) -> None:
     """(Re)generate reports for a run."""
@@ -399,7 +399,7 @@ def findings(
     ciaignore: Optional[Path] = typer.Option(None, "--ciaignore", help="Suppression file (default: ./.ciaignore if present)."),
     new_only: bool = typer.Option(False, "--new-only", help="Show only findings not in the baseline."),
     severity: Optional[str] = typer.Option(None, "--severity", help="Only findings at/above info|low|medium|high|critical."),
-    fmt: str = typer.Option("table", "--format", help="table | json"),
+    fmt: str = typer.Option("table", "--format", help="table | json | sarif"),
     fail_on: Optional[str] = typer.Option(None, "--fail-on", help="Exit 1 if any shown finding is at/above this severity (for CI)."),
     config: Optional[Path] = ConfigOpt,
 ) -> None:
@@ -428,10 +428,25 @@ def findings(
     for bad in (severity, fail_on):
         if bad and bad.lower() not in SEVERITY_ORDER:
             _fail(f"Unknown severity '{bad}'. Use one of: {', '.join(SEVERITY_ORDER)}.")
+    if fmt.lower() not in ("table", "json", "sarif"):
+        _fail(f"Unknown format '{fmt}'. Use one of: table, json, sarif.")
+    fmt = fmt.lower()
 
     res = apply_triage(found, sup, base_fps, new_only=new_only, min_severity=severity)
 
-    if fmt == "json":
+    if fmt == "sarif":
+        from sqlalchemy import select
+
+        from cia.database.models import SecurityFinding
+        from cia.database.session import session_scope
+        from cia.reporting.sarif import build_sarif, finding_dicts_from_rows
+
+        shown_fps = {f.fingerprint for f in res.shown}
+        with session_scope(s.database_path) as ses:
+            rows = ses.execute(select(SecurityFinding).where(SecurityFinding.run_id == rid)).scalars().all()
+            dicts = [d for d in finding_dicts_from_rows(rows) if d["fingerprint"] in shown_fps]
+        typer.echo(json.dumps(build_sarif(dicts, tool_version=__version__), indent=2, ensure_ascii=False))
+    elif fmt == "json":
         typer.echo(json.dumps({
             "run_id": rid, "counts": res.counts(),
             "findings": [{"rule_id": f.rule_id, "path": f.path, "line": f.line, "severity": f.severity,

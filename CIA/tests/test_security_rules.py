@@ -70,6 +70,18 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
         ("a.php", "PHP", 'curl_setopt($ch, CURLOPT_URL, $_GET["u"]);', "CIA-SEC-SSRF-PHP"),
         ("A.java", "Java", 'URL u = new URL(request.getParameter("u"));', "CIA-SEC-SSRF-JAVA"),
         ("A.cs", "C#", 'var r = WebRequest.Create("http://" + host);', "CIA-SEC-SSRF-CS"),
+        # Broken authentication (CWE-287) / missing-authn-for-critical-function (CWE-306).
+        ("views.py", "Python", "    authentication_classes = []", "CIA-SEC-AUTH-DRF-NO-AUTHN"),
+        ("auth.py", "Python", '    if password == "sup3rsecret":', "CIA-SEC-AUTH-HARDCODED-CRED"),
+        ("auth.js", "JavaScript", '  if (token === "s3cr3t-value") return true;', "CIA-SEC-AUTH-HARDCODED-CRED"),
+        ("Login.java", "Java", '    if (password.equals("letmein123")) {', "CIA-SEC-AUTH-HARDCODED-CRED"),
+        ("application.properties", "Properties", "management.endpoints.web.exposure.include=*", "CIA-SEC-AUTH-ACTUATOR-OPEN"),
+        ("application.properties", "Properties", "management.security.enabled=false", "CIA-SEC-AUTH-ACTUATOR-OPEN"),
+        # Missing / incorrect authorization (CWE-862 / CWE-863).
+        ("views.py", "Python", "    permission_classes = [AllowAny]", "CIA-SEC-AUTHZ-DRF-ALLOWANY"),
+        ("views.py", "Python", "    permission_classes = []", "CIA-SEC-AUTHZ-DRF-ALLOWANY"),
+        ("Security.java", "Java", '        .antMatchers("/**").permitAll();', "CIA-SEC-AUTHZ-SPRING-WILDCARD-PERMITALL"),
+        ("Ctrl.java", "Java", '    @PreAuthorize("permitAll()")', "CIA-SEC-AUTHZ-PREAUTH-ALWAYS-TRUE"),
     ],
 )
 def test_positive(rel, lang, code, expected):
@@ -94,6 +106,13 @@ def test_positive(rel, lang, code, expected):
         ("a.js", "JavaScript", 'axios.get("https://api.example.com/health")', "CIA-SEC-SSRF-JS"),
         ("a.js", "JavaScript", 'fetch("/api/users")', "CIA-SEC-SSRF-JS"),
         ("A.cs", "C#", 'var r = WebRequest.Create("https://api.example.com");', "CIA-SEC-SSRF-CS"),
+        # Auth/authz: safe look-alikes must NOT be flagged.
+        ("auth.py", "Python", '    if password == os.environ["PW"]:', "CIA-SEC-AUTH-HARDCODED-CRED"),
+        ("auth.py", "Python", '    if password == request.form["pw"]:', "CIA-SEC-AUTH-HARDCODED-CRED"),
+        ("auth.py", "Python", '    if password == "":', "CIA-SEC-AUTH-HARDCODED-CRED"),
+        ("views.py", "Python", "    permission_classes = [IsAuthenticated]", "CIA-SEC-AUTHZ-DRF-ALLOWANY"),
+        ("Security.java", "Java", '        .antMatchers("/public/**").permitAll();', "CIA-SEC-AUTHZ-SPRING-WILDCARD-PERMITALL"),
+        ("Ctrl.java", "Java", "    @PreAuthorize(\"hasRole('ADMIN')\")", "CIA-SEC-AUTHZ-PREAUTH-ALWAYS-TRUE"),
     ],
 )
 def test_negative(rel, lang, code, forbidden):

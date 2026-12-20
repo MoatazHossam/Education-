@@ -3,6 +3,18 @@
 ## Unreleased
 
 ### Added
+- **Broadened authentication / authorization coverage (CWE-287 / 306 / 862 / 863)** — moved these CWE Top 25
+  rows from *partial* to *covered* with precise, high-signal pattern rules, each flagging an **explicit insecure
+  configuration** (never the mere absence of a check, which keeps precision high): improper authentication
+  (`CWE-287` — empty DRF `authentication_classes`; a password/token/key compared against a hard-coded literal),
+  missing authentication for a critical function (`CWE-306` — Spring management/actuator exposed by wildcard or
+  with security disabled), missing authorization (`CWE-862` — DRF `AllowAny`/empty `permission_classes`; a
+  whole-application `"/**"` `permitAll()`), and incorrect authorization (`CWE-863` — an always-true
+  `@PreAuthorize("permitAll()")`/`"true"`). Benchmark corpus gained Python and Java cases; `weak_authentication`
+  and `weak_authorization` score **100% / 100%** with safe look-alikes (env-var comparison, `IsAuthenticated`,
+  `/public/**`, `hasRole(...)`) correctly **not** flagged. The coverage matrix now reports **CWE Top 25: 14
+  covered, 3 partial, 8 out of scope** (remaining partials: input validation `CWE-20`, privilege/default
+  permissions `CWE-269`/`CWE-276`). Positive and negative rule tests added.
 - **SSRF detection (CWE-918)** — closes the biggest in-scope gap the coverage matrix surfaced on the CWE Top
   25. Two complementary detectors: (1) the Python **taint engine** (intra- and interprocedural) now treats HTTP
   client calls — `requests`/`httpx`/`urllib3`/`aiohttp` verb methods, `requests.request(method, url)`, and

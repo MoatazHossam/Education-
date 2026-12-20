@@ -76,6 +76,11 @@ def test_run_benchmark_on_default_corpus():
     # SSRF (CWE-918) cases are detected across languages with no safe look-alike mis-flagged.
     assert m["by_category"]["ssrf"]["recall"] == 1.0
     assert m["by_category"]["ssrf"]["precision"] == 1.0
+    # Broken authentication / authorization (CWE-287/306/862/863).
+    assert m["by_category"]["weak_authentication"]["recall"] == 1.0
+    assert m["by_category"]["weak_authentication"]["precision"] == 1.0
+    assert m["by_category"]["weak_authorization"]["recall"] == 1.0
+    assert m["by_category"]["weak_authorization"]["precision"] == 1.0
     o = m["overall"]
     # Overall counts are internally consistent and no safe case is mis-flagged in these stable categories.
     assert o["tp"] + o["fn"] >= 10            # at least the labelled vulnerabilities

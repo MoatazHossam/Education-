@@ -51,8 +51,8 @@ A more specific weakness CIA detects credits the broader Top 25 entry. For examp
 can be audited.
 
 - **covered** — CIA detects the weakness itself or a specific child of it.
-- **partial** — CIA detects only a narrower or related slice (e.g. JWT signature checks are *one* kind of
-  broken authentication, not the whole class).
+- **partial** — CIA detects only a narrower or related slice (e.g. for *Improper Input Validation* CIA detects
+  specific instances — SQLi, path traversal, XXE — but not the whole class).
 - **not covered** — no detector maps here.
 
 ## What is out of scope (and why)
@@ -79,9 +79,9 @@ Showing these as uncovered is deliberate: a coverage matrix that claimed everyth
 > is always the source of truth.
 
 <!-- BEGIN GENERATED MATRIX -->
-CIA's detector catalogue carries **35 distinct CWEs**.
+CIA's detector catalogue carries **39 distinct CWEs**.
 
-### CWE Top 25 (2023) — 10 covered · 7 partial · 8 not covered
+### CWE Top 25 (2023) — 14 covered · 3 partial · 8 not covered
 
 | # | CWE | Weakness | Status | CIA detectors |
 |---|-----|----------|--------|---------------|
@@ -95,20 +95,20 @@ CIA's detector catalogue carries **35 distinct CWEs**.
 | 8 | CWE-22 | Path Traversal | ✅ covered | pattern |
 | 9 | CWE-352 | Cross-Site Request Forgery (CSRF) | ✅ covered | pattern |
 | 10 | CWE-434 | Unrestricted Upload of File with Dangerous Type | ⬜ not covered | — |
-| 11 | CWE-862 | Missing Authorization | 🟡 partial (via CWE-284, CWE-352) | pattern |
+| 11 | CWE-862 | Missing Authorization | ✅ covered | pattern |
 | 12 | CWE-476 | NULL Pointer Dereference | ⬜ not covered | — |
-| 13 | CWE-287 | Improper Authentication | 🟡 partial (via CWE-347, CWE-798) | pattern, secret |
+| 13 | CWE-287 | Improper Authentication | ✅ covered | pattern |
 | 14 | CWE-190 | Integer Overflow or Wraparound | ⬜ not covered | — |
 | 15 | CWE-502 | Deserialization of Untrusted Data | ✅ covered | pattern |
 | 16 | CWE-77 | Command Injection | ✅ covered (via CWE-78) | data-flow, pattern |
 | 17 | CWE-119 | Improper Restriction of Memory Buffer Operations | ⬜ not covered | — |
 | 18 | CWE-798 | Use of Hard-coded Credentials | ✅ covered | secret |
 | 19 | CWE-918 | Server-Side Request Forgery (SSRF) | ✅ covered | data-flow, pattern |
-| 20 | CWE-306 | Missing Authentication for Critical Function | 🟡 partial (via CWE-284) | pattern |
+| 20 | CWE-306 | Missing Authentication for Critical Function | ✅ covered | pattern |
 | 21 | CWE-362 | Race Condition | ⬜ not covered | — |
 | 22 | CWE-269 | Improper Privilege Management | 🟡 partial (via CWE-250) | pattern |
 | 23 | CWE-94 | Code Injection | ✅ covered (via CWE-95) | data-flow, pattern |
-| 24 | CWE-863 | Incorrect Authorization | 🟡 partial (via CWE-284) | pattern |
+| 24 | CWE-863 | Incorrect Authorization | ✅ covered | pattern |
 | 25 | CWE-276 | Incorrect Default Permissions | 🟡 partial (via CWE-732) | pattern |
 
 ### OWASP Top 10 (2021) — 9 covered · 1 not covered

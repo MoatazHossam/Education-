@@ -87,6 +87,16 @@ def test_top25_race_still_not_covered():
     assert by_cwe["CWE-362"].status == NONE
 
 
+def test_top25_auth_authz_now_covered():
+    report = build_report()
+    by_cwe = {r.cwe: r for r in report.top25}
+    # Authentication (287), missing-authn-for-critical-function (306), missing (862) and
+    # incorrect (863) authorization now have dedicated pattern rules.
+    for cwe in ("CWE-287", "CWE-306", "CWE-862", "CWE-863"):
+        assert by_cwe[cwe].status == COVERED, f"{cwe} should be covered"
+        assert by_cwe[cwe].detectors
+
+
 def test_top25_partial_rows_have_matched_cwes_but_different_id():
     report = build_report()
     for row in report.top25:

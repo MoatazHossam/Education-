@@ -86,6 +86,11 @@ def test_run_benchmark_on_default_corpus():
     assert m["by_category"]["privilege_management"]["precision"] == 1.0
     assert m["by_category"]["insecure_permissions"]["recall"] == 1.0
     assert m["by_category"]["insecure_permissions"]["precision"] == 1.0
+    # XSS (incl. PHP reflected echo), XXE and debug exposure.
+    assert m["by_category"]["xss"]["recall"] == 1.0
+    assert m["by_category"]["xss"]["precision"] == 1.0
+    assert m["by_category"]["xxe"]["recall"] == 1.0
+    assert m["by_category"]["debug_exposure"]["recall"] == 1.0
     o = m["overall"]
     # Overall counts are internally consistent and no safe case is mis-flagged in these stable categories.
     assert o["tp"] + o["fn"] >= 10            # at least the labelled vulnerabilities

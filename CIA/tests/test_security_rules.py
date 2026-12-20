@@ -89,6 +89,12 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
         ("deploy.sh", "Shell", "chmod 666 /var/data", "CIA-SEC-PERM-WORLD-WRITABLE"),
         ("Perms.cs", "C#", 'new FileSystemAccessRule("Everyone", FileSystemRights.FullControl, AccessControlType.Allow);', "CIA-SEC-PERM-EVERYONE"),
         ("Perms.java", "Java", "        f.setWritable(true, false);", "CIA-SEC-PERM-EVERYONE"),
+        # XSS (CWE-79), XXE (CWE-611), debug exposure (CWE-489/209).
+        ("page.php", "PHP", 'echo $_GET["name"];', "CIA-SEC-XSS-PHP-ECHO"),
+        ("app.js", "JavaScript", "el.innerHTML = userInput;", "CIA-SEC-XSS-RAW-HTML"),
+        ("parse.py", "Python", "p = etree.XMLParser(resolve_entities=True)", "CIA-SEC-XXE"),
+        ("settings.py", "Python", "DEBUG = True", "CIA-SEC-DEBUG-DJANGO"),
+        ("app.py", "Python", "app.run(debug=True)", "CIA-SEC-DEBUG-FLASK"),
     ],
 )
 def test_positive(rel, lang, code, expected):
@@ -125,6 +131,10 @@ def test_positive(rel, lang, code, expected):
         ("util.py", "Python", "    os.chmod(path, 0o640)", "CIA-SEC-PERM-WORLD-WRITABLE"),
         ("deploy.sh", "Shell", "chmod 750 /opt/app", "CIA-SEC-PERM-WORLD-WRITABLE"),
         ("Perms.java", "Java", "        f.setWritable(true, true);", "CIA-SEC-PERM-EVERYONE"),
+        ("page.php", "PHP", 'echo htmlspecialchars($_GET["name"], ENT_QUOTES);', "CIA-SEC-XSS-PHP-ECHO"),
+        ("app.js", "JavaScript", "el.textContent = userInput;", "CIA-SEC-XSS-RAW-HTML"),
+        # DEBUG = True only matters in a Django settings module, so a non-settings file must not flag it.
+        ("config.py", "Python", "DEBUG = True", "CIA-SEC-DEBUG-DJANGO"),
     ],
 )
 def test_negative(rel, lang, code, forbidden):

@@ -27,7 +27,10 @@ SWIFT = frozenset({"Swift"})
 SCALA = frozenset({"Scala"})  # subset of JAVA, named for Scala-only idioms (s"..." interpolation)
 DART = frozenset({"Dart"})
 PERL = frozenset({"Perl"})
-CODE = PY | JS | CS | JAVA | PHP | RUBY | GO | RUST | SWIFT | DART | frozenset({"C", "C++", "Shell", "PowerShell", "Perl"})
+ELIXIR = frozenset({"Elixir"})
+HASKELL = frozenset({"Haskell"})
+CODE = (PY | JS | CS | JAVA | PHP | RUBY | GO | RUST | SWIFT | DART | ELIXIR | HASKELL
+        | frozenset({"C", "C++", "Shell", "PowerShell", "Perl"}))
 CONFIG = frozenset({"JSON", "YAML", "XML", "Properties", "Dotenv", "INI", "Config", "TOML", "MSBuild"})
 DOCKERFILE = frozenset({"Dockerfile"})
 YAML = frozenset({"YAML"})
@@ -168,6 +171,14 @@ RULES: list[PatternRule] = [
                 _r(r"->(?:do|prepare|selectall_arrayref|selectrow_array|selectrow_arrayref|selectcol_arrayref|selectall_hashref)\s*\(\s*\"[^\"]*\$", I),
                 PERL, ("->do", "->prepare", "selectall", "selectrow", "selectcol"),
                 description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-ELIXIR", "Raw SQL built with Elixir interpolation", "sql_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-89",
+                _r(r"\"[^\"]*(?:select|insert|update|delete)\b[^\"]*#\{", I), ELIXIR, ("select", "insert", "update", "delete"),
+                description=SQLI_DESC, remediation=SQLI_FIX),
+    PatternRule("CIA-SEC-SQLI-HASKELL", "SQL built by string concatenation (++)", "sql_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-89",
+                _r(r"\"[^\"]*(?:select|insert|update|delete)\b[^\"]*\"\s*\+\+", I), HASKELL, ("select", "insert", "update", "delete"),
+                description=SQLI_DESC, remediation=SQLI_FIX),
     # ---------------------------------------------------------------- command injection
     PatternRule("CIA-SEC-CMDI-PY-SYSTEM", "os.system/os.popen with non-literal command", "command_injection", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
                 Verification.POTENTIAL, "CWE-78", _r(r"\bos\.(?:system|popen)\s*\(\s*(?:f[\"']|[\"'][^\"']*[\"']\s*[+%]|[A-Za-z_][\w.]*\s*[,)+])"), PY, ("os.system", "os.popen"),
@@ -224,6 +235,16 @@ RULES: list[PatternRule] = [
                 Confidence.MEDIUM, Verification.POTENTIAL, "CWE-78",
                 _r(r"(?:system|exec)\s*(?:\(\s*)?\"[^\"]*\$|`[^`]*\$|open\s*\([^,]*,\s*\"[^\"]*\$[^\"]*\|"), PERL,
                 ("system", "exec", "`", "open"),
+                description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-ELIXIR", "Shell command built with Elixir interpolation", "command_injection", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-78",
+                _r(r"System\.shell\s*\(\s*\"[^\"]*#\{|:os\.cmd\s*\(\s*'[^']*#\{|System\.cmd\s*\(\s*\"(?:/bin/)?(?:sh|bash|zsh)\""),
+                ELIXIR, ("system.shell", "system.cmd", ":os.cmd"),
+                description=CMDI_DESC, remediation=CMDI_FIX),
+    PatternRule("CIA-SEC-CMDI-HASKELL", "Shell command built by concatenation (System.Process)", "command_injection", "vulnerability", Severity.HIGH,
+                Confidence.MEDIUM, Verification.POTENTIAL, "CWE-78",
+                _r(r"(?:system|callCommand|runCommand|spawnCommand|runInteractiveCommand|shell)\s+(?:\(\s*)?\"[^\"]*\"\s*\+\+|\bshell\s*\$"),
+                HASKELL, ("system", "callcommand", "runcommand", "spawncommand", "shell"),
                 description=CMDI_DESC, remediation=CMDI_FIX),
     PatternRule("CIA-SEC-CODE-EVAL", "Dynamic code evaluation of non-literal input", "code_injection", "weakness", Severity.MEDIUM, Confidence.LOW,
                 Verification.HEURISTIC, "CWE-95", _r(r"(?<![\w.])(?:eval|exec|new\s+Function)\s*\(\s*(?![\"'`)\s]|\s*$)"), PY | JS | PHP, ("eval", "exec", "function"),
@@ -286,6 +307,11 @@ RULES: list[PatternRule] = [
     PatternRule("CIA-SEC-SSRF-DART", "HTTP request to a URL built from Dart string interpolation", "ssrf", "vulnerability", Severity.MEDIUM, Confidence.MEDIUM,
                 Verification.POTENTIAL, "CWE-918",
                 _r(r"Uri\.parse\s*\(\s*['\"][^'\"]*\$"), DART, ("uri.parse",),
+                description=SSRF_DESC, remediation=SSRF_FIX),
+    PatternRule("CIA-SEC-SSRF-ELIXIR", "HTTP request to a URL built from Elixir interpolation", "ssrf", "vulnerability", Severity.MEDIUM, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-918",
+                _r(r"(?:HTTPoison|Req|Finch|Tesla|HTTPotion)\.\w+\s*\(\s*\"[^\"]*#\{"), ELIXIR,
+                ("httpoison", "req.", "finch", "tesla", "httpotion"),
                 description=SSRF_DESC, remediation=SSRF_FIX),
     # ---------------------------------------------------------------- path traversal
     PatternRule("CIA-SEC-PATH-PHP-INCLUDE", "File include/read with request input", "path_traversal", "vulnerability", Severity.CRITICAL, Confidence.HIGH,

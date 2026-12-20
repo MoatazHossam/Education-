@@ -125,6 +125,12 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
         ("net.dart", "Dart", "http.get(Uri.parse('http://$host/x'));", "CIA-SEC-SSRF-DART"),
         ("svc.pl", "Perl", 'system("ping $host");', "CIA-SEC-CMDI-PERL"),
         ("dao.pl", "Perl", '$dbh->do("DELETE FROM t WHERE id = $id");', "CIA-SEC-SQLI-PERL"),
+        # Elixir / Haskell interpolation & concatenation idioms.
+        ("cmd.ex", "Elixir", 'System.shell("rm -rf #{path}")', "CIA-SEC-CMDI-ELIXIR"),
+        ("dao.ex", "Elixir", 'SQL.query(repo, "SELECT * FROM t WHERE id = #{id}")', "CIA-SEC-SQLI-ELIXIR"),
+        ("net.ex", "Elixir", 'HTTPoison.get("http://#{host}/x")', "CIA-SEC-SSRF-ELIXIR"),
+        ("Cmd.hs", "Haskell", 'system ("ping " ++ userInput)', "CIA-SEC-CMDI-HASKELL"),
+        ("Dao.hs", "Haskell", 'run conn (fromString ("SELECT * FROM t WHERE n = \'" ++ name ++ "\'")) []', "CIA-SEC-SQLI-HASKELL"),
     ],
 )
 def test_positive(rel, lang, code, expected):
@@ -187,6 +193,11 @@ def test_positive(rel, lang, code, expected):
         ("net.dart", "Dart", "http.get(Uri.parse('https://api.example.com/health'));", "CIA-SEC-SSRF-DART"),
         ("svc.pl", "Perl", 'system("ping", "-c", "1", $host);', "CIA-SEC-CMDI-PERL"),
         ("dao.pl", "Perl", '$dbh->do("DELETE FROM t WHERE id = ?", undef, $id);', "CIA-SEC-SQLI-PERL"),
+        ("cmd.ex", "Elixir", 'System.cmd("ping", ["-c", "1", host])', "CIA-SEC-CMDI-ELIXIR"),
+        ("dao.ex", "Elixir", 'SQL.query(repo, "SELECT * FROM t WHERE id = $1", [id])', "CIA-SEC-SQLI-ELIXIR"),
+        ("net.ex", "Elixir", 'HTTPoison.get("https://api.example.com/health")', "CIA-SEC-SSRF-ELIXIR"),
+        ("Cmd.hs", "Haskell", 'callProcess "ping" ["-c", "1", host]', "CIA-SEC-CMDI-HASKELL"),
+        ("Dao.hs", "Haskell", 'run conn "SELECT * FROM t WHERE n = ?" [toSql name]', "CIA-SEC-SQLI-HASKELL"),
     ],
 )
 def test_negative(rel, lang, code, forbidden):

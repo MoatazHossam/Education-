@@ -27,6 +27,7 @@ _LANG = {
     ".py": "Python", ".js": "JavaScript", ".jsx": "JavaScript", ".ts": "TypeScript", ".tsx": "TypeScript",
     ".java": "Java", ".kt": "Kotlin", ".cs": "C#", ".php": "PHP", ".rb": "Ruby", ".go": "Go",
     ".rs": "Rust", ".swift": "Swift", ".scala": "Scala", ".dart": "Dart", ".pl": "Perl", ".pm": "Perl",
+    ".ex": "Elixir", ".exs": "Elixir", ".hs": "Haskell",
     ".c": "C", ".cpp": "C++", ".sql": "SQL", ".sh": "Shell", ".ps1": "PowerShell",
 }
 CASE_EXTENSIONS = tuple(_LANG)

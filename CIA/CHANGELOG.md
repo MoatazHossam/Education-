@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Added
+- **TypeScript and Groovy security coverage** — rounding out the mainstream languages. **TypeScript needed no
+  new rule**: the JavaScript rules already apply to `.ts`/`.tsx` (template-literal injection), and a corpus file
+  now proves it (command injection, SQLi, SSRF all caught). **Groovy** did surface gaps — its GString idioms are
+  missed by the inherited Java rules — closed with three rules: `CIA-SEC-CMDI-GROOVY`
+  (`"...${}".execute()` / Jenkins `sh "...${}"`), `CIA-SEC-SQLI-GROOVY` (`groovy.sql` query with `${}`) and
+  `CIA-SEC-SSRF-GROOVY` (`new URL("...${}")`). Safe look-alikes (argument-list `.execute()`, a parameterised
+  query, a static URL) are not flagged. The corpus is now **207 labelled cases across 79 files and 22
+  languages** (adds TypeScript, Groovy) at **precision 100% / recall 100%**.
 - **Lua and PowerShell security coverage** — growing the benchmark corpus to the scripting side surfaced the
   same injection gap again: Lua builds commands/SQL/URLs with `..` concatenation, and PowerShell with
   `Invoke-Expression`/`iex` and `$var` interpolation. Lua was wired as a first-class language (added to `CODE`

@@ -173,9 +173,19 @@ the Python taint engine flags request input reaching an HTTP client sink (`reque
 intra- and interprocedural), and pattern rules across Python, JavaScript, PHP, Java and C# flag request-URLs
 built from request input or concatenation/interpolation (a bare constant URL is left to the taint engine to
 keep precision high). The benchmark corpus gained SSRF cases in five languages (precision 100% / recall 100%).
-That lifts the Top 25 to 10 covered and OWASP to 9 covered (only A04 Insecure Design is now out of scope). The
-remaining **partial** rows (authentication, authorization, privilege/permission management) mark where a narrow
-check could still be broadened.
+That lifts the Top 25 to 10 covered and OWASP to 9 covered (only A04 Insecure Design is now out of scope).
+
+The **authentication / authorization** rows were then broadened from partial to covered with precise pattern
+rules: improper authentication (`CWE-287` — empty DRF `authentication_classes`, a credential compared against a
+hard-coded literal), missing authentication for a critical function (`CWE-306` — Spring management/actuator
+exposed or unsecured), missing authorization (`CWE-862` — DRF `AllowAny`/empty permissions, a whole-application
+`/**` `permitAll()`), and incorrect authorization (`CWE-863` — an always-true `@PreAuthorize`). Each flags an
+explicit insecure configuration, not the mere absence of a check, so precision stays high (benchmark: the
+`weak_authentication` and `weak_authorization` categories score 100% / 100% with safe look-alikes — env-var
+comparisons, `IsAuthenticated`, `/public/**`, `hasRole(...)` — not flagged). That brings the Top 25 to **14
+covered, 3 partial, 8 out of scope**. The remaining partial rows — improper input validation (`CWE-20`) and
+privilege/default-permission management (`CWE-269`, `CWE-276`) — are broad parent classes where CIA detects
+specific instances rather than the whole class.
 
 ## Separate track — not part of CIA's static core
 

@@ -230,12 +230,15 @@ def _findings_query(s, run_id: str, ftype: str, project: str | None, severity: s
 
 def _finding_dict(model, f, puid, pname) -> dict[str, Any]:
     if model is SecurityFinding:
+        from cia.security.fixes import suggest_fix
+
         return {
             "uid": f.uid, "type": "security", "severity": f.severity, "confidence": f.confidence,
             "verification_status": f.verification_status, "title": f.title, "description": f.description,
             "category": f.category, "finding_class": f.finding_class, "rule_id": f.rule_id, "scanner": f.scanner,
             "path": f.path, "line": f.line, "evidence": safe_redact(f.evidence),
             "remediation": f.remediation, "cwe": f.cwe, "project_uid": puid, "project_name": pname,
+            "suggested_fix": suggest_fix(f.rule_id, f.category, f.cwe, f.remediation or "").as_dict(),
         }
     return {
         "uid": f.uid, "type": "quality", "severity": f.severity, "category": f.category, "rule_id": f.rule_id,
@@ -251,6 +254,14 @@ def _check_type(ftype: str) -> str:
     return ftype
 
 
+def _fingerprints_for_run(s, run_id: str) -> set[str]:
+    """Stable fingerprints of every security finding of a run (for baseline diff)."""
+    from cia.triage.core import stable_fingerprint
+
+    rows = s.execute(select(SecurityFinding).where(SecurityFinding.run_id == run_id)).scalars().all()
+    return {stable_fingerprint(r.rule_id, r.path, r.evidence or "", r.line) for r in rows}
+
+
 @router.get("/runs/{run_id}/findings")
 def findings(
     request: Request,
@@ -262,14 +273,58 @@ def findings(
     q: str | None = None,
     page: int = 1,
     page_size: int = 50,
+    baseline_run: str | None = None,
+    new_only: bool = False,
+    suppress: str | None = None,
 ) -> dict[str, Any]:
     settings = get_settings(request)
     ftype = _check_type(type)
     page = max(1, page)
     page_size = min(max(1, page_size), 500)
+    # Triage (baseline diff + .ciaignore suppression) applies to security findings only.
+    triage_on = ftype == "security" and (bool(baseline_run) or new_only or bool((suppress or "").strip()))
     with db(settings) as s:
         require_run(s, run_id)
         model, stmt = _findings_query(s, run_id, ftype, project, severity, file, q)
+
+        if triage_on:
+            from cia.triage import Finding, Suppression, apply_triage
+
+            rows_all = s.execute(stmt).all()
+            by_fp: dict[int, tuple[Any, Any, Any]] = {}
+            findings_list: list[Finding] = []
+            for f, puid, pname in rows_all:
+                fin = Finding(rule_id=f.rule_id, path=f.path, line=f.line, severity=f.severity,
+                              category=f.category, title=f.title or "", evidence=f.evidence or "",
+                              cwe=f.cwe, scanner=f.scanner)
+                findings_list.append(fin)
+                by_fp[id(fin)] = (f, puid, pname)
+            base_fps: set[str] = set()
+            if baseline_run:
+                require_run(s, baseline_run)
+                base_fps = _fingerprints_for_run(s, baseline_run)
+                new_only = True
+            sup = Suppression.parse(suppress or "")
+            res = apply_triage(findings_list, sup, base_fps, new_only=new_only)
+            shown = res.shown
+            total = len(shown)
+            shown.sort(key=lambda x: (-x.severity_rank(), x.path or "", x.line or 0))
+            window = shown[(page - 1) * page_size: (page - 1) * page_size + page_size]
+            counts: dict[str, int] = {}
+            for fin in shown:
+                counts[fin.severity] = counts.get(fin.severity, 0) + 1
+            items = []
+            for fin in window:
+                f, puid, pname = by_fp[id(fin)]
+                d = _finding_dict(model, f, puid, pname)
+                d["fingerprint"] = fin.fingerprint
+                items.append(d)
+            return {
+                "type": ftype, "total": total, "page": page, "page_size": page_size,
+                "severity_counts": counts, "items": items,
+                "triage": res.counts(),
+            }
+
         total = s.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
         sev_rank = {sev: i for i, sev in enumerate(Severity.ORDER)}
         from sqlalchemy import case
@@ -337,6 +392,15 @@ def _csv_safe(v: Any) -> Any:
 
 
 # ----------------------------------------------------------------------------------- portfolio
+@router.get("/coverage")
+def coverage(request: Request) -> dict[str, Any]:
+    """The CWE Top 25 / OWASP Top 10 coverage matrix (same data as `cia coverage`); run-independent."""
+    get_settings(request)  # auth/consistency with other routes
+    from cia.coverage import build_report
+
+    return build_report().to_dict()
+
+
 @router.get("/runs/{run_id}/portfolio")
 def portfolio(request: Request, run_id: str) -> dict[str, Any]:
     settings = get_settings(request)

@@ -119,6 +119,12 @@ Order of operations (buckets never overlap, so the counts always add up to `tota
 The JSON form emits `{run_id, counts, findings[]}` with each finding's `fingerprint`, so you can pipe it into a
 PR comment or copy a fingerprint straight into `.ciaignore`.
 
+## In the dashboard
+
+The Findings screen has a **Triage (security)** panel: pick a **baseline run** to show only findings this run
+added, tick **New only**, and paste `.ciaignore` rules to suppress known false positives. A counts line reports
+`shown · suppressed · baselined · total`, mirroring the CLI.
+
 ## What triage does *not* do
 
 - It **does not delete or alter** findings in the database — `baseline` and `findings` are read-only over a

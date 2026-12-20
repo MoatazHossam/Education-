@@ -11,6 +11,9 @@ cia coverage --json out.json # machine-readable report
 cia coverage --md out.md     # write the Markdown report to a file
 ```
 
+The same matrix is in the dashboard under the top-nav **Coverage** page (`/coverage`), served as JSON at
+`/api/coverage`.
+
 ## What "covered" means (and what it does not)
 
 This is the honest part, and it matters:

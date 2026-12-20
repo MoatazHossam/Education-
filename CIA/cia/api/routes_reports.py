@@ -21,7 +21,7 @@ from cia.database.models import Report
 
 router = APIRouter(prefix="/api")
 
-ALLOWED_FORMATS = {"pdf", "docx", "xlsx", "html", "json", "sbom", "csv"}
+ALLOWED_FORMATS = {"pdf", "docx", "xlsx", "html", "json", "sbom", "csv", "sarif"}
 MEDIA_TYPES = {
     "pdf": "application/pdf",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -30,6 +30,7 @@ MEDIA_TYPES = {
     "json": "application/json",
     "csv": "text/csv; charset=utf-8",
     "md": "text/markdown; charset=utf-8",
+    "sarif": "application/json",
 }
 
 

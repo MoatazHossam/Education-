@@ -23,6 +23,7 @@
       <ul class="navbar-nav me-auto">
         <li class="nav-item"><a class="nav-link{% if page == 'home' %} active{% endif %}" href="/" {% if page == 'home' %}aria-current="page"{% endif %}>Home</a></li>
         <li class="nav-item"><a class="nav-link{% if page == 'compare' %} active{% endif %}" href="/compare">Compare runs</a></li>
+        <li class="nav-item"><a class="nav-link{% if page == 'coverage' %} active{% endif %}" href="/coverage">Coverage</a></li>
       </ul>
       <span class="navbar-text small text-white-50">v{{ version }} · local only · AI {{ 'enabled' if ai_enabled else 'off' }}</span>
     </div>

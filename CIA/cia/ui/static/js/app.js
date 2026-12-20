@@ -440,7 +440,7 @@
 
   // ------------------------------------------------------------ findings page
   function initFindings() {
-    var state = { type: "security", page: 1, pageSize: 50 };
+    var state = { type: "security", page: 1, pageSize: 50, triage: { active: false, baseline_run: "", new_only: false, suppress: "" } };
     var params = new URLSearchParams(window.location.search);
     if (params.get("project")) $("ff-project").value = params.get("project");
     if (params.get("severity")) $("ff-sev").value = params.get("severity");
@@ -464,6 +464,11 @@
     function load() {
       head();
       var p = query(); p.set("page", state.page); p.set("page_size", state.pageSize);
+      if (state.type === "security" && state.triage.active) {
+        if (state.triage.baseline_run) p.set("baseline_run", state.triage.baseline_run);
+        if (state.triage.new_only) p.set("new_only", "true");
+        if (state.triage.suppress.trim()) p.set("suppress", state.triage.suppress);
+      }
       $("btn-export").href = "/api/runs/" + encodeURIComponent(RUN) + "/findings.csv?" + query().toString();
       api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/findings?" + p.toString()).then(function (d) {
         var sum = clear($("sev-summary"));
@@ -473,7 +478,19 @@
         d.items.forEach(function (f) {
           var main = el("td", {}, el("div", { cls: "fw-semibold text-break", text: f.title }), el("div", { cls: "small text-body-secondary font-monospace", text: f.rule_id + (f.cwe ? " · " + f.cwe : "") }));
           if (f.evidence) append(main, el("code", { cls: "d-block small text-break", text: f.evidence }));
-          if (f.remediation) append(main, el("div", { cls: "small", text: "Remediation: " + f.remediation }));
+          var sfx = f.suggested_fix;
+          if (sfx && sfx.summary) {
+            append(main, el("div", { cls: "small mt-1" }, el("span", { cls: "fw-semibold", text: "Suggested fix: " }), el("span", { text: sfx.summary })));
+            var ex = sfx.example;
+            if (ex && (ex.before || ex.after)) {
+              var det = el("details", { cls: "small" }, el("summary", { cls: "text-body-secondary", style: "cursor:pointer", text: "example" }));
+              if (ex.before) append(det, el("div", {}, el("span", { cls: "text-body-secondary", text: "avoid: " }), el("code", { text: ex.before })));
+              if (ex.after) append(det, el("div", {}, el("span", { cls: "text-body-secondary", text: "prefer: " }), el("code", { text: ex.after })));
+              append(main, det);
+            }
+          } else if (f.remediation) {
+            append(main, el("div", { cls: "small", text: "Remediation: " + f.remediation }));
+          }
           var col4 = state.type === "security"
             ? el("td", { cls: "small", text: (f.verification_status || "").replace(/_/g, " ") + " · " + f.confidence })
             : el("td", { cls: "small", text: f.basis + (f.metric_name ? " · " + f.metric_name + "=" + f.metric_value + (f.threshold !== null && f.threshold !== undefined ? " (limit " + f.threshold + ")" : "") : "") });
@@ -483,6 +500,10 @@
         var pages = Math.max(1, Math.ceil(d.total / d.page_size));
         $("pg-info").textContent = "Page " + d.page + " of " + pages + " · " + fmtNum(d.total) + " findings";
         $("pg-prev").disabled = d.page <= 1; $("pg-next").disabled = d.page >= pages;
+        var tc = $("tri-counts");
+        if (tc) tc.textContent = d.triage
+          ? ("shown " + d.triage.shown + " · suppressed " + d.triage.suppressed + " · baselined " + d.triage.baselined + " · total " + d.triage.total)
+          : "";
       }).catch(function (e) { toast(e.message, true); });
     }
     function setType(t) {
@@ -499,6 +520,23 @@
     $("finding-filters").addEventListener("submit", function (ev) { ev.preventDefault(); state.page = 1; load(); });
     $("pg-prev").addEventListener("click", function () { if (state.page > 1) { state.page--; load(); } });
     $("pg-next").addEventListener("click", function () { state.page++; load(); });
+    if ($("tri-apply")) {
+      $("tri-apply").addEventListener("click", function () {
+        if (state.type !== "security") { setType("security"); }
+        state.triage = {
+          active: true,
+          baseline_run: $("tri-baseline").value,
+          new_only: $("tri-newonly").checked,
+          suppress: $("tri-suppress").value,
+        };
+        state.page = 1; load();
+      });
+      $("tri-clear").addEventListener("click", function () {
+        state.triage = { active: false, baseline_run: "", new_only: false, suppress: "" };
+        $("tri-baseline").value = ""; $("tri-newonly").checked = false; $("tri-suppress").value = "";
+        state.page = 1; load();
+      });
+    }
     setType(state.type);
   }
 
@@ -766,7 +804,35 @@
     if (p.get("a") && p.get("b")) run();
   }
 
+  // ----------------------------------------------------------- coverage page
+  function initCoverage() {
+    function statusBadge(st) {
+      var map = { covered: "text-bg-success", partial: "text-bg-warning", none: "text-bg-secondary" };
+      return el("span", { cls: "badge " + (map[st] || "text-bg-secondary"), text: st });
+    }
+    api("GET", "/api/coverage").then(function (d) {
+      var sv = d.standard_versions || {};
+      $("cov-versions").textContent = "CWE Top 25 " + (sv.cwe_top25 || "") + " · OWASP Top 10 " + (sv.owasp_top10 || "") + " · catalog " + d.catalog_cwe_count + " CWEs";
+      if (d.disclaimer) $("cov-disclaimer").textContent = d.disclaimer;
+      var sum = clear($("cov-summary")), c = d.summary.cwe_top25, o = d.summary.owasp_top10;
+      append(sum, el("span", { cls: "badge text-bg-secondary", text: "CWE Top 25 — covered " + c.covered + " · partial " + c.partial + " · out of scope " + c.none }));
+      append(sum, el("span", { cls: "badge text-bg-secondary", text: "OWASP Top 10 — covered " + o.covered + " · partial " + o.partial + " · none " + o.none }));
+      var cb = clear($("cov-cwe-rows"));
+      d.cwe_top25.forEach(function (r) {
+        var det = (r.detectors || []).join(", ") || r.note || "—";
+        append(cb, el("tr", {}, el("td", { cls: "small", text: r.rank }), el("td", { cls: "font-monospace small", text: r.cwe }),
+          el("td", { text: r.name }), el("td", {}, statusBadge(r.status)), el("td", { cls: "small text-break", text: det })));
+      });
+      var ob = clear($("cov-owasp-rows"));
+      d.owasp_top10.forEach(function (r) {
+        var det = (r.detectors || []).join(", ") || r.note || "—";
+        append(ob, el("tr", {}, el("td", { cls: "font-monospace small", text: r.id }), el("td", { text: r.name }),
+          el("td", {}, statusBadge(r.status)), el("td", { cls: "small text-break", text: det })));
+      });
+    }).catch(function (e) { toast(e.message, true); });
+  }
+
   var INIT = { home: initHome, run: initRun, projects: initProjects, project: initProject, findings: initFindings, portfolio: initPortfolio,
-    reports: initReports, d365: initD365, evidence: initEvidence, compare: initCompare };
+    reports: initReports, d365: initD365, evidence: initEvidence, compare: initCompare, coverage: initCoverage };
   if (INIT[PAGE]) INIT[PAGE]();
 })();

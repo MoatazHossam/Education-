@@ -95,7 +95,9 @@ def project_page(request: Request, run_id: str, uid: str) -> HTMLResponse:
 
 @router.get("/runs/{run_id}/findings", response_class=HTMLResponse)
 def findings_page(request: Request, run_id: str) -> HTMLResponse:
-    return _render(request, "findings.html", _ctx(request, "findings", "Findings", run_id))
+    settings = get_settings(request)
+    runs = run_service.list_runs(settings, 200)
+    return _render(request, "findings.html", _ctx(request, "findings", "Findings", run_id, runs=runs))
 
 
 @router.get("/runs/{run_id}/portfolio", response_class=HTMLResponse)
@@ -125,3 +127,8 @@ def compare_page(request: Request) -> HTMLResponse:
     settings = get_settings(request)
     runs = run_service.list_runs(settings, 200)
     return _render(request, "compare.html", _ctx(request, "compare", "Compare runs", runs=runs))
+
+
+@router.get("/coverage", response_class=HTMLResponse)
+def coverage_page(request: Request) -> HTMLResponse:
+    return _render(request, "coverage.html", _ctx(request, "coverage", "Coverage matrix"))

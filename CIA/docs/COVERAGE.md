@@ -61,7 +61,9 @@ CIA is a **static, local** analyzer. Some Top 25 / Top 10 entries are shown as *
 because they need analysis CIA does not perform:
 
 - **Memory safety** — `CWE-787`, `CWE-416`, `CWE-125`, `CWE-476`, `CWE-190`, `CWE-119`. These are C/C++
-  memory and value-range problems; CIA is not a memory analyzer.
+  memory and value-range problems; CIA is not a memory analyzer. (CIA *does* flag use of unbounded C
+  functions as a banned-API lint — `CWE-676`, via `cia benchmark`'s `dangerous_function` category — but that
+  is a name-based check, not buffer-bounds analysis, and it does not make these out-of-bounds CWEs "covered".)
 - **Concurrency** — `CWE-362` (race conditions) needs concurrency analysis, not pattern matching.
 - **Insecure design** (OWASP A04) — an architecture/threat-model concern, not a code pattern.
 - **Unrestricted file upload** — `CWE-434` needs framework-aware data-flow not yet modeled.

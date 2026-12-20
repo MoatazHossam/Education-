@@ -91,6 +91,10 @@ def test_run_benchmark_on_default_corpus():
     assert m["by_category"]["xss"]["precision"] == 1.0
     assert m["by_category"]["xxe"]["recall"] == 1.0
     assert m["by_category"]["debug_exposure"]["recall"] == 1.0
+    # C/C++ format string and dangerous-function (banned-API) lints.
+    assert m["by_category"]["format_string"]["recall"] == 1.0
+    assert m["by_category"]["format_string"]["precision"] == 1.0
+    assert m["by_category"]["dangerous_function"]["recall"] == 1.0
     o = m["overall"]
     # Overall counts are internally consistent and no safe case is mis-flagged in these stable categories.
     assert o["tp"] + o["fn"] >= 10            # at least the labelled vulnerabilities

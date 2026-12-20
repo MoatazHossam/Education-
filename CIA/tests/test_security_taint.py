@@ -32,6 +32,21 @@ def test_input_source_and_multi_statement_flow():
     assert rules('import os\ndef v():\n name = input()\n cmd = "echo " + name\n os.system(cmd)\n') == ["CIA-TAINT-CMDI"]
 
 
+def test_ssrf_request_sinks_fire():
+    assert rules('import requests\ndef v(request):\n requests.get(request.args["url"])\n') == ["CIA-TAINT-SSRF"]
+    assert rules('import httpx\ndef v(request):\n httpx.post(request.args["u"], data={})\n') == ["CIA-TAINT-SSRF"]
+    # requests.request(method, url) -> the URL is the second positional argument.
+    assert rules('import requests\ndef v(request):\n requests.request("GET", request.args["u"])\n') == ["CIA-TAINT-SSRF"]
+    # urlopen, both import styles, via a multi-statement flow.
+    assert rules('from urllib.request import urlopen\ndef v(request):\n u = request.args["u"]\n urlopen(u)\n') == ["CIA-TAINT-SSRF"]
+    assert rules('import urllib.request\ndef v(request):\n urllib.request.urlopen(request.args["u"])\n') == ["CIA-TAINT-SSRF"]
+
+
+def test_ssrf_constant_url_is_safe():
+    assert rules('import requests\ndef v():\n requests.get("https://api.example.com/health")\n') == []
+    assert rules('import requests\ndef v(cfg):\n requests.get(cfg.API_URL)\n') == []
+
+
 # ------------------------------------------------------------------ safe code is NOT flagged
 def test_parameterised_query_is_safe():
     assert rules('def v(request):\n cur.execute("SELECT * FROM u WHERE n=%s", (request.form["n"],))\n') == []

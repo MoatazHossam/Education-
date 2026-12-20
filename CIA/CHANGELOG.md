@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- **SSRF detection (CWE-918)** — closes the biggest in-scope gap the coverage matrix surfaced on the CWE Top
+  25. Two complementary detectors: (1) the Python **taint engine** (intra- and interprocedural) now treats HTTP
+  client calls — `requests`/`httpx`/`urllib3`/`aiohttp` verb methods, `requests.request(method, url)`, and
+  `urllib.request.urlopen` — as request sinks, so request input flowing into an outbound URL is flagged with
+  full source→sink evidence; (2) **pattern rules** for Python, JavaScript, PHP, Java and C# flag a request-URL
+  built from request input or by concatenation/interpolation. A bare constant URL (literal or config variable)
+  is deliberately **not** pattern-flagged — that case is left to the taint engine — to keep precision high. The
+  benchmark corpus gained SSRF cases across all five languages (precision 100% / recall 100%, no safe
+  look-alike mis-flagged). This lifts the coverage matrix to **CWE Top 25: 10 covered** and **OWASP Top 10: 9
+  covered** (only A04 Insecure Design remains out of scope). Tests added for taint sinks and pattern rules.
 - **Security coverage matrix (`cia coverage`)** — maps CIA's detectors to the **CWE Top 25 (2023)** and the
   **OWASP Top 10 (2021)** so the question "does CIA have a check for this weakness class?" has a straight,
   auditable answer. The matrix is built by **introspecting the live code** (every `PatternRule`'s CWE, the

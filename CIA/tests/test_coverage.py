@@ -73,10 +73,17 @@ def test_top25_memory_safety_is_not_covered_and_honest():
         assert "out of scope" in row.note
 
 
-def test_top25_ssrf_and_race_not_covered():
+def test_top25_ssrf_now_covered():
     report = build_report()
     by_cwe = {r.cwe: r for r in report.top25}
-    assert by_cwe["CWE-918"].status == NONE
+    # SSRF (CWE-918) is detected by pattern rules + the Python taint engine.
+    assert by_cwe["CWE-918"].status == COVERED
+    assert by_cwe["CWE-918"].detectors  # a detector is listed
+
+
+def test_top25_race_still_not_covered():
+    report = build_report()
+    by_cwe = {r.cwe: r for r in report.top25}
     assert by_cwe["CWE-362"].status == NONE
 
 
@@ -120,11 +127,17 @@ def test_owasp_misconfig_covered_includes_iac():
     assert "iac" in by_id["A05"].detectors
 
 
-def test_owasp_insecure_design_and_ssrf_not_covered():
+def test_owasp_insecure_design_still_not_covered():
     report = build_report()
     by_id = {r.ident: r for r in report.owasp}
     assert by_id["A04"].status == NONE
-    assert by_id["A10"].status == NONE
+
+
+def test_owasp_ssrf_now_covered():
+    report = build_report()
+    by_id = {r.ident: r for r in report.owasp}
+    assert by_id["A10"].status == COVERED
+    assert "CWE-918" in by_id["A10"].covered_cwes
 
 
 def test_every_owasp_entry_appears_once():

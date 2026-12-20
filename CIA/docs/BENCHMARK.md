@@ -63,8 +63,8 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (113 labelled cases across 39 files; 15 categories; Python, JavaScript, PHP, Java, C#,
-Shell) CIA scores **precision 100%, recall 100%** (F1 100%).
+On the current corpus (128 labelled cases across 45 files; 15 categories; Python, JavaScript, PHP, Java, C#,
+Shell, Go, Ruby) CIA scores **precision 100%, recall 100%** (F1 100%).
 
 That took several find → fix → re-measure loops, which is exactly what this harness is for:
 
@@ -81,11 +81,18 @@ That took several find → fix → re-measure loops, which is exactly what this 
    rule was added for request input echoed without an encoder (`htmlspecialchars`/`htmlentities`/…); `xss`
    recall returned to 100% with no safe look-alike (`echo htmlspecialchars($_GET[...])`) mis-flagged.
 
+4. Adding **Go and Ruby** corpus surfaced the biggest batch of gaps at once — CIA had no command-injection,
+   code-injection or SSRF rules for those languages, so recall dropped to 50–85% across those categories. Five
+   rules were added: Go `os/exec` shell/concatenated commands and `net/http` request-to-built-URL; Ruby
+   command execution via interpolation/backticks/`%x`, ActiveRecord `where("… #{…}")` SQL interpolation, and
+   `eval`/`instance_eval` of non-literal input. All returned to 100% with safe look-alikes (argument-list
+   `exec.Command(...)`, a parameterised `User.where("… ?", x)`, a static URL) not flagged.
+
 The corpus now also covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 113 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 128 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

@@ -63,8 +63,15 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results (seed corpus)
 
-As of the first run, the small seed corpus (23 labelled cases across 6 files) scores **precision 100%,
-recall ~77%**. The benchmark immediately surfaced a concrete gap: CIA's **Python SQL-injection pattern rules
-miss queries whose SQL string contains a quote** (recall 25% for `sql_injection`), because the regexes stop at
-the first quote. That is exactly the kind of actionable finding this harness is for — it feeds the
-[security roadmap](SECURITY_ROADMAP.md). Re-run `cia benchmark` after any detector change to see the effect.
+On the small seed corpus (23 labelled cases across 6 files) CIA currently scores **precision 100%, recall 100%**.
+
+That was not the first number. The very first run scored recall ~77% and surfaced a concrete gap: CIA's **Python
+SQL-injection pattern rules missed queries whose SQL string contained a quote** (recall 25% for `sql_injection`),
+because the regexes stopped at the first quote. The rules were fixed to match a full string literal first, and
+re-running the benchmark confirmed `sql_injection` recall rose to 100% with precision unchanged. That find →
+fix → re-measure loop is exactly what this harness is for.
+
+**Keep this in proportion:** 100% here means "100% on these 23 labelled cases", not "100% on real code". The
+number is only meaningful as the corpus grows to cover more languages, patterns and tricky look-alikes — so the
+right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after any
+detector change.

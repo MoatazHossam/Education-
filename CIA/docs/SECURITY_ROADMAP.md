@@ -154,9 +154,12 @@ A new **benchmark** (`cia benchmark`, see [BENCHMARK.md](BENCHMARK.md)) measures
 labelled corpus so CIA never quotes an accuracy number it can't back up. Its first run already paid for itself:
 it surfaced a concrete gap — **Python SQL-injection pattern rules missed queries whose SQL string contains a
 quote** (the regexes stopped at the first quote) — which was then **fixed** (match a full string literal first),
-taking `sql_injection` recall from 25% to 100% on the seed corpus with precision unchanged. Re-run the benchmark
-after any detector change to track precision/recall over time, and grow the corpus as coverage expands (a high
-score on a small corpus is a floor, not a ceiling).
+taking `sql_injection` recall from 25% to 100% on the seed corpus with precision unchanged. Growing the corpus to
+more languages then surfaced a second, smaller gap — the **C# SQL-injection rule matched `new SqlCommand(...)` but
+not a namespace-qualified `new System.Data.SqlClient.SqlCommand(...)`** — now **fixed** (an optional `<namespace>.`
+is allowed before the command type). The corpus currently scores precision 100% / recall 100%. Re-run the
+benchmark after any detector change to track precision/recall over time, and grow the corpus as coverage expands
+(a high score on a small corpus is a floor, not a ceiling).
 
 ## Separate track — not part of CIA's static core
 

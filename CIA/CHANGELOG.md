@@ -9,11 +9,12 @@
   Ground truth lives inline in the corpus files (`BENCH-VULN:` / `BENCH-SAFE:` markers, so line numbers never
   drift), scoring follows the standard SAST-benchmark model (vuln cases → recall, safe look-alike cases →
   precision), and every report carries the scope disclaimer ("this corpus, this version, this date; absence of
-  findings is not evidence of security"). A seed corpus (SQLi, command/code injection, deserialization, insecure
-  crypto; Python + JS) ships with CIA. The first run immediately surfaced a real gap — Python SQL-injection
-  pattern rules missed queries whose SQL string contains a quote — which was then fixed (see below), taking the
-  seed corpus from recall ~77% to 100% (precision 100%). See `docs/BENCHMARK.md`. Pure scoring and harness tests
-  included.
+  findings is not evidence of security"). A corpus ships with CIA — 47 labelled cases across 8 categories (SQLi,
+  command/code injection, deserialization, insecure crypto, insecure transport, path traversal, weak auth) and 5
+  languages (Python, JavaScript, PHP, Java, C#). It has already surfaced two real gaps, both now fixed (see
+  below): Python SQL-injection rules missed queries whose SQL string contains a quote (recall 25% → 100%), and the
+  C# rule missed a namespace-qualified `new System.Data.SqlClient.SqlCommand(...)`. Current score: precision 100%,
+  recall 100%. See `docs/BENCHMARK.md`. Pure scoring and harness tests included.
 
 ### Fixed
 - **Python SQL-injection rules missed queries whose SQL string contains a quote** (surfaced by the new
@@ -22,6 +23,9 @@
   unflagged. They now scan up to the first interpolation brace (f-strings) and match a full string literal before
   the `%` / `.format(` / `+` operator, so SQL that embeds quotes is caught while safe parameterised queries are
   still not flagged. `sql_injection` recall on the seed corpus went 25% → 100%.
+- **C# SQL-injection rule missed a namespace-qualified command type** (surfaced by the expanded benchmark).
+  `CIA-SEC-SQLI-CS` matched `new SqlCommand(...)` but not `new System.Data.SqlClient.SqlCommand(...)`. It now
+  allows an optional `<namespace>.` before the command type, so fully-qualified constructors are caught too.
 - **Database ERD (in the per-project architecture diagram): tables came out tiny and relationships were not
   drawn, especially for Odoo projects.** Odoo models inherit `models.Model` (the same base as Django) but declare
   their columns with `fields.Char(...)` / `fields.Many2one(...)` and identify themselves with `_name`, none of

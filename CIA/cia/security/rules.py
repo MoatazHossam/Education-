@@ -86,7 +86,7 @@ RULES: list[PatternRule] = [
                 ("query", "execute", "raw"), description=SQLI_DESC, remediation=SQLI_FIX),
     PatternRule("CIA-SEC-SQLI-CS", "SqlCommand / raw EF query built from interpolated or concatenated string", "sql_injection", "vulnerability", Severity.HIGH,
                 Confidence.MEDIUM, Verification.POTENTIAL, "CWE-89",
-                _r(r"(?:new\s+(?:Sql|OleDb|Odbc|MySql|Npgsql|Oracle|SQLite)Command\s*\(\s*(?:\$\"|\"[^\"]*\"\s*\+|string\.Format)|"
+                _r(r"(?:new\s+(?:[\w.]+\.)?(?:Sql|OleDb|Odbc|MySql|Npgsql|Oracle|SQLite)Command\s*\(\s*(?:\$\"|\"[^\"]*\"\s*\+|string\.Format)|"
                    r"(?:ExecuteSqlRaw|ExecuteSqlCommand|FromSqlRaw|SqlQuery)\s*\(\s*(?:\$\"|\"[^\"]*\"\s*\+|string\.Format)|"
                    r"CommandText\s*=\s*(?:\$\"|\"[^\"]*\"\s*\+|string\.Format))"),
                 CS, ("command", "sql", "commandtext"), description=SQLI_DESC, remediation=SQLI_FIX),

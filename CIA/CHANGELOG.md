@@ -3,6 +3,19 @@
 ## Unreleased
 
 ### Added
+- **Security coverage matrix (`cia coverage`)** — maps CIA's detectors to the **CWE Top 25 (2023)** and the
+  **OWASP Top 10 (2021)** so the question "does CIA have a check for this weakness class?" has a straight,
+  auditable answer. The matrix is built by **introspecting the live code** (every `PatternRule`'s CWE, the
+  hard-coded-secret rules, plus a declared table for taint / committed-file / APK / SCA / IaC detectors), so it
+  tracks the rules rather than a hand-kept spreadsheet — removing a rule removes its coverage (guarded by a
+  test). It is deliberately framed as a **catalogue map, not a quality score**: "covered" means a detector
+  exists and is mapped, *not* that CIA catches every instance; detection quality stays the job of `cia
+  benchmark`, which the report cross-links. Child weaknesses credit their Top 25 parent (e.g. `CWE-95`→`CWE-94`,
+  `CWE-78`→`CWE-77`). Out-of-scope families — memory safety (`CWE-787/416/125/476/190/119`), concurrency
+  (`CWE-362`), insecure design (A04), SSRF (`CWE-918`/A10) and unrestricted upload (`CWE-434`) — are shown as
+  *not covered on purpose*, each with the honest reason. Current snapshot: CWE Top 25 — 9 covered, 7 partial, 9
+  out of scope; OWASP Top 10 — 8 covered, 2 out of scope. Markdown + JSON output (`--md`/`--json`). See
+  `docs/COVERAGE.md`. Pure-mapping tests included (`tests/test_coverage.py`).
 - **Security-detection benchmark (`cia benchmark`)** — so any accuracy claim CIA makes is measured, not asserted.
   A new harness (`cia/benchmark/`) runs CIA's real per-file security scan over a labelled corpus and reports
   **precision / recall / F1** per category and overall, with the methodology, date and version in the report.

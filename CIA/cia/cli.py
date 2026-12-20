@@ -328,6 +328,26 @@ def benchmark(
         typer.echo(f"Markdown report: {md_out}")
 
 
+@app.command()
+def coverage(
+    json_out: Optional[Path] = typer.Option(None, "--json", help="Write the full JSON matrix to this path."),
+    md_out: Optional[Path] = typer.Option(None, "--md", help="Write the Markdown matrix to this path."),
+) -> None:
+    """Show which CWE Top 25 / OWASP Top 10 weaknesses CIA has a detector for (a catalogue map, not a quality score)."""
+    from cia.coverage import build_report
+
+    report = build_report()
+    if json_out or md_out:
+        if json_out:
+            Path(json_out).write_text(report.to_json(), encoding="utf-8")
+            typer.echo(f"JSON matrix: {json_out}")
+        if md_out:
+            Path(md_out).write_text(report.to_markdown(), encoding="utf-8")
+            typer.echo(f"Markdown matrix: {md_out}")
+    else:
+        typer.echo(report.to_markdown())
+
+
 @app.command("check-rules")
 def check_rules(
     rules_file: Optional[Path] = typer.Argument(None, help="Rules file to check (default: d365.custom_rules_file from the configuration)."),

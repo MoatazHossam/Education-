@@ -348,6 +348,107 @@ def coverage(
         typer.echo(report.to_markdown())
 
 
+def _load_run_findings(settings, run_id: Optional[str]):
+    """Return (run_id, [triage.Finding]) for a run (latest non-deleting run if run_id is None)."""
+    from sqlalchemy import select
+
+    from cia.core.constants import RunStatus
+    from cia.database.models import AnalysisRun, SecurityFinding
+    from cia.database.session import session_scope
+    from cia.triage import Finding
+
+    with session_scope(settings.database_path) as s:
+        if run_id is None:
+            run = s.execute(
+                select(AnalysisRun).where(AnalysisRun.status != RunStatus.DELETING)
+                .order_by(AnalysisRun.created_at.desc())
+            ).scalars().first()
+            if run is None:
+                return None, []
+            run_id = run.id
+        rows = s.execute(select(SecurityFinding).where(SecurityFinding.run_id == run_id)).scalars().all()
+        findings = [Finding(rule_id=r.rule_id, path=r.path, line=r.line, severity=r.severity,
+                            category=r.category, title=r.title or "", evidence=r.evidence or "",
+                            cwe=r.cwe, scanner=r.scanner) for r in rows]
+    return run_id, findings
+
+
+@app.command()
+def baseline(
+    run_id: Optional[str] = typer.Argument(None, help="Run to snapshot (default: the most recent run)."),
+    out: Path = typer.Option(Path("cia-baseline.json"), "--out", help="Baseline file to write."),
+    config: Optional[Path] = ConfigOpt,
+) -> None:
+    """Snapshot a run's security findings as stable fingerprints, for `cia findings --new-only --baseline`."""
+    from cia.triage import make_baseline
+
+    s = _settings(config)
+    rid, found = _load_run_findings(s, run_id)
+    if rid is None:
+        _fail("No runs found. Analyse an archive first (cia analyze <zip>).")
+    bl = make_baseline(found, cia_version=__version__, run_id=rid)
+    Path(out).write_text(bl.to_json(), encoding="utf-8")
+    typer.echo(f"Baseline written: {out}")
+    typer.echo(f"  {len(bl.fingerprints)} fingerprint(s) from run {rid}")
+
+
+@app.command()
+def findings(
+    run_id: Optional[str] = typer.Argument(None, help="Run to list (default: the most recent run)."),
+    baseline_file: Optional[Path] = typer.Option(None, "--baseline", help="Baseline file; implies --new-only."),
+    ciaignore: Optional[Path] = typer.Option(None, "--ciaignore", help="Suppression file (default: ./.ciaignore if present)."),
+    new_only: bool = typer.Option(False, "--new-only", help="Show only findings not in the baseline."),
+    severity: Optional[str] = typer.Option(None, "--severity", help="Only findings at/above info|low|medium|high|critical."),
+    fmt: str = typer.Option("table", "--format", help="table | json"),
+    fail_on: Optional[str] = typer.Option(None, "--fail-on", help="Exit 1 if any shown finding is at/above this severity (for CI)."),
+    config: Optional[Path] = ConfigOpt,
+) -> None:
+    """List a run's security findings after `.ciaignore` suppression and an optional baseline diff."""
+    from cia.triage import Baseline, Suppression, apply_triage
+    from cia.triage.core import SEVERITY_ORDER
+
+    s = _settings(config)
+    rid, found = _load_run_findings(s, run_id)
+    if rid is None:
+        _fail("No runs found. Analyse an archive first (cia analyze <zip>).")
+
+    ig_path = ciaignore or (Path(".ciaignore") if Path(".ciaignore").is_file() else None)
+    sup = Suppression.load(ig_path) if ig_path else Suppression()
+    for err in sup.errors:
+        typer.secho(f"  .ciaignore: {err}", fg=typer.colors.YELLOW)
+
+    base_fps: set[str] = set()
+    if baseline_file:
+        try:
+            base_fps = Baseline.load(baseline_file).fingerprints
+        except (OSError, ValueError) as e:
+            _fail(f"Cannot read baseline {baseline_file}: {e}")
+        new_only = True
+
+    for bad in (severity, fail_on):
+        if bad and bad.lower() not in SEVERITY_ORDER:
+            _fail(f"Unknown severity '{bad}'. Use one of: {', '.join(SEVERITY_ORDER)}.")
+
+    res = apply_triage(found, sup, base_fps, new_only=new_only, min_severity=severity)
+
+    if fmt == "json":
+        typer.echo(json.dumps({
+            "run_id": rid, "counts": res.counts(),
+            "findings": [{"rule_id": f.rule_id, "path": f.path, "line": f.line, "severity": f.severity,
+                          "category": f.category, "cwe": f.cwe, "title": f.title,
+                          "fingerprint": f.fingerprint} for f in res.shown],
+        }, indent=2))
+    else:
+        for f in sorted(res.shown, key=lambda x: (-x.severity_rank(), x.path or "", x.line or 0)):
+            typer.echo(f"  {f.severity.upper():<8} {f.rule_id:<28} {(f.path or '')}:{f.line or 0}  {f.title}")
+        c = res.counts()
+        typer.echo(f"\nRun {rid}: {c['shown']} shown · {c['suppressed']} suppressed · "
+                   f"{c['baselined']} baselined · {c['total']} total")
+
+    if fail_on and res.worst_shown_rank() >= SEVERITY_ORDER[fail_on.lower()]:
+        raise typer.Exit(1)
+
+
 @app.command("check-rules")
 def check_rules(
     rules_file: Optional[Path] = typer.Argument(None, help="Rules file to check (default: d365.custom_rules_file from the configuration)."),

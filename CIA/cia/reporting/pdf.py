@@ -15,7 +15,7 @@ from xml.sax.saxutils import escape
 from reportlab.graphics.charts.barcharts import HorizontalBarChart, VerticalBarChart
 from reportlab.graphics.shapes import Drawing, String
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
@@ -49,14 +49,34 @@ _RTL_RE = re.compile(r"[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0780-\u07BF\u07
 
 
 def _shape_rtl(s: str) -> str:
-    """Reshape + reorder Arabic/Hebrew runs to visual order for ReportLab. No-op for text with no RTL
-    characters, or when the optional libraries are unavailable."""
+    """Reshape + reorder Arabic/Hebrew runs to visual order for a SINGLE line (canvas String / chart labels).
+    No-op for text with no RTL characters, or when the optional libraries are unavailable."""
     if not (_RTL_OK and s and _RTL_RE.search(s)):
         return s
     try:
         return get_display(arabic_reshaper.reshape(s))
     except Exception:  # pragma: no cover - never let shaping break report generation
         return s
+
+
+def _rtl_wrap_lines(s: str, font: str, size: float, avail: float) -> list[str]:
+    """Greedily wrap ``s`` to ``avail`` points in LOGICAL (reading) order. Returns the lines still in logical
+    order; the caller reshapes + reorders each line for display. Wrapping must happen in logical order - if
+    you reorder the whole string to visual order first and then let it wrap, the *line order* comes out
+    reversed (the last words land on the first line), which is the classic broken-Arabic-PDF bug."""
+    out: list[str] = []
+    for part in s.split("\n"):
+        cur = ""
+        for word in part.split():
+            trial = f"{cur} {word}".strip()
+            width = pdfmetrics.stringWidth(get_display(arabic_reshaper.reshape(trial)), font, size)
+            if cur and width > avail:
+                out.append(cur)
+                cur = word
+            else:
+                cur = trial
+        out.append(cur)
+    return out
 
 SEV_COLORS = {
     Severity.CRITICAL: colors.HexColor("#8B0000"),
@@ -129,6 +149,9 @@ class _Writer:
 
     # ------------------------------------------------------------------ text helpers
     def t(self, value: Any, limit: int | None = None) -> str:
+        """Escape a value for a SINGLE-LINE context (canvas String, chart title/axis labels). RTL text is
+        reshaped + reordered to visual order here; for wrapping Paragraphs use ``para``/``cell`` instead,
+        which reorder per wrapped line (see ``_rtl_html``)."""
         s = "" if value is None else str(value)
         if limit and len(s) > limit:
             s = s[: limit - 1] + "\u2026"
@@ -138,16 +161,50 @@ class _Writer:
             s = _shape_rtl(s)  # reshape + reorder Arabic/Hebrew so it renders correctly with a Unicode font
         return escape(s)
 
+    def _rtl_html(self, s: str, style: ParagraphStyle, width: float) -> str | None:
+        """For text containing RTL characters, wrap it to ``width`` in LOGICAL order, then reshape + reorder
+        each line to visual order and join with ``<br/>``. This is what makes Arabic render correctly inside a
+        wrapping Paragraph: reordering the whole string first (as ``_shape_rtl`` does) reverses the *line order*
+        once ReportLab wraps it. Returns None when the text has no RTL (use the normal path) or shaping is off."""
+        if not (self.unicode and _RTL_OK and _RTL_RE.search(s)):
+            return None
+        try:
+            avail = max(10.0, width - 10.0)  # leave room for cell padding so ReportLab never re-wraps a line
+            lines = _rtl_wrap_lines(s, style.fontName, style.fontSize, avail)
+            return "<br/>".join(escape(get_display(arabic_reshaper.reshape(ln))) for ln in lines)
+        except Exception:  # pragma: no cover - never let shaping break report generation
+            return escape(_shape_rtl(s))
+
+    def cell(self, value: Any, style_name: str, width: float, limit: int | None = None) -> Paragraph:
+        """A table/paragraph cell that renders RTL text correctly inside its column ``width`` (in points)."""
+        s = "" if value is None else str(value)
+        if limit and len(s) > limit:
+            s = s[: limit - 1] + "\u2026"
+        style = self.st[style_name]
+        html = self._rtl_html(s, style, width)
+        if html is not None:
+            rstyle = ParagraphStyle(style_name + "_rtl", parent=style, alignment=TA_RIGHT)
+            return Paragraph(html, rstyle)
+        return Paragraph(self.t(s), style)
+
+    def _clip(self, value: Any, limit: int) -> str:
+        """Truncate a RAW value (no shaping/escaping) for passing into table()/kv(), which shape it once."""
+        s = "" if value is None else str(value)
+        return s if len(s) <= limit else s[: limit - 1] + "\u2026"
+
     def p(self, text: str, style: str = "body") -> Paragraph:
         return Paragraph(text, self.st[style])
 
-    def para(self, value: Any, style: str = "body", limit: int | None = None) -> Paragraph:
-        return Paragraph(self.t(value, limit), self.st[style])
+    def para(self, value: Any, style: str = "body", limit: int | None = None, width: float = 17 * cm) -> Paragraph:
+        return self.cell(value, style, width, limit)
 
     def table(self, header: list[str], rows: list[list[Any]], widths: list[float] | None = None, zebra: bool = True) -> Table:
-        data = [[Paragraph(self.t(h), self.st["cellh"]) for h in header]]
+        ncol = len(header)
+        cw = list(widths) if widths else [17.0 * cm / max(1, ncol)] * ncol
+        data = [[self.cell(h, "cellh", cw[i] if i < len(cw) else 4 * cm) for i, h in enumerate(header)]]
         for r in rows:
-            data.append([c if isinstance(c, (Paragraph, Drawing)) else Paragraph(self.t(c, 600), self.st["cell"]) for c in r])
+            data.append([c if isinstance(c, (Paragraph, Drawing))
+                         else self.cell(c, "cell", cw[i] if i < len(cw) else 4 * cm, 600) for i, c in enumerate(r)])
         tbl = Table(data, colWidths=widths, repeatRows=1)
         style = [
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F3A5F")),
@@ -165,7 +222,7 @@ class _Writer:
         return tbl
 
     def kv(self, pairs: list[tuple[str, Any]], widths: tuple[float, float] = (5.2 * cm, 11.8 * cm)) -> Table:
-        data = [[Paragraph(self.t(k), self.st["cellb"]), Paragraph(self.t(v, 800), self.st["cell"])] for k, v in pairs]
+        data = [[self.cell(k, "cellb", widths[0]), self.cell(v, "cell", widths[1], 800)] for k, v in pairs]
         tbl = Table(data, colWidths=list(widths))
         tbl.setStyle(TableStyle([
             ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#B0B7C3")),
@@ -196,7 +253,7 @@ class _Writer:
         ch.x, ch.y = 120, 10
         ch.width, ch.height = width - 150, height - 20
         ch.data = [values]
-        ch.categoryAxis.categoryNames = [lbl[:24] for lbl in labels]
+        ch.categoryAxis.categoryNames = [_shape_rtl(lbl[:24]) for lbl in labels]  # single-line axis labels
         ch.categoryAxis.labels.fontName = self.reg
         ch.categoryAxis.labels.fontSize = 7
         ch.valueAxis.labels.fontName = self.reg
@@ -359,7 +416,7 @@ class _Writer:
         rows = []
         for p in c.projects[:cap]:
             sc = p["security_counts"]
-            rows.append([p["uid"], self.t(p["name"], 40), p["kind"], p["primary_language"] or "-", fmt_int(p["file_count"]),
+            rows.append([p["uid"], self._clip(p["name"], 40), p["kind"], p["primary_language"] or "-", fmt_int(p["file_count"]),
                          fmt_int(p["code_lines"]), f"{sc.get('critical', 0)}/{sc.get('high', 0)}", p["root_path"] or "(root)"])
         out.append(self.table(["ID", "Name", "Kind", "Primary language", "Files", "Code lines", "Crit/High", "Root"],
                               rows, widths=[1.3 * cm, 3.2 * cm, 2.2 * cm, 2.2 * cm, 1.3 * cm, 1.6 * cm, 1.4 * cm, 3.8 * cm]))
@@ -513,7 +570,7 @@ class _Writer:
             return out
         rows = []
         for r in c.recommendations[:30]:
-            rows.append([f"P{r['priority']}", r["project_uid"] or "Portfolio", r["category"], self.t(r["title"], 160), self.t(r["rationale"], 300)])
+            rows.append([f"P{r['priority']}", r["project_uid"] or "Portfolio", r["category"], self._clip(r["title"], 160), self._clip(r["rationale"], 300)])
         out.append(self.table(["Priority", "Scope", "Category", "Recommendation", "Rationale"], rows,
                               widths=[1.4 * cm, 1.8 * cm, 2.3 * cm, 5 * cm, 6.5 * cm]))
         out.append(self.para("Recommendations are generated by deterministic rules from the recorded findings (basis: Recommendation).", "small"))
@@ -580,7 +637,7 @@ class _Writer:
             out.append(self.p("External tool executions", "h2"))
             out.append(self.table(["Tool", "Version", "Status", "Findings", "Duration (s)", "Note"], [
                 [t["tool"], t["version"] or "-", t["status"], t["findings"], f"{t['duration_seconds']:.1f}" if t["duration_seconds"] else "-",
-                 self.t(t["error"] or "", 120)]
+                 self._clip(t["error"] or "", 120)]
                 for t in self.ctx.tool_runs[:40]
             ], widths=[2.2 * cm, 3.5 * cm, 1.8 * cm, 1.6 * cm, 2 * cm, 5.9 * cm]))
         return out

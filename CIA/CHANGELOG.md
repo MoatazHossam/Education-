@@ -16,11 +16,16 @@
   Odoo analyzer and the ERD endpoint matching.
 - **Arabic (and other right-to-left) text was garbled in the PDF reports** - letters appeared disconnected and
   in reversed order (e.g. project names from Arabic source trees). ReportLab does not reshape Arabic into its
-  connected presentation forms or apply the Unicode bidirectional algorithm, so RTL runs are now reshaped and
-  reordered to visual order (via `arabic-reshaper` + `python-bidi`, both pure-Python) before they are drawn, for
-  every PDF field, table cell and chart label. English text is unaffected; if the two libraries are missing, text
-  is rendered unchanged rather than failing. The DOCX/HTML reports already render RTL correctly (Word and browsers
-  shape it themselves). Regression test for the shaping helper.
+  connected presentation forms or apply the Unicode bidirectional algorithm, so RTL text is now reshaped and
+  reordered (via `arabic-reshaper` + `python-bidi`, both pure-Python). Crucially, in **wrapping** contexts (table
+  cells, paragraphs) the text is wrapped in *logical* order first and only then reshaped + reordered **per line**:
+  reordering the whole string to visual order before letting ReportLab wrap it reverses the *line order* (the last
+  words end up on the first line), which looked fixed on one-line values but was still garbled in wrapped cells
+  such as the Project inventory "Name" column. Single-line contexts (chart titles/axis labels) reshape directly.
+  RTL cells are right-aligned. English text is unaffected; if the libraries are missing, text is rendered unchanged
+  rather than failing. DOCX/HTML already render RTL correctly (Word and browsers shape it themselves). Verified
+  against a browser-rendered reference; regression tests for both the single-line shaper and the logical-order
+  wrapper.
 - **Windows: an optional tool installed in CIA's venv could fail with "[WinError 193] %1 is not a valid Win32
   application"** (seen with checkov). A pip console script is installed both as ``name.exe`` (a real launcher)
   and as an extension-less ``name`` (a plain Python entry-point script); when CIA's venv was not on ``PATH`` the

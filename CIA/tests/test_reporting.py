@@ -321,6 +321,32 @@ def test_pdf_shapes_arabic_rtl():
     assert "Odoo 224" in P._shape_rtl(arabic + " Odoo 224")  # the Latin/number run stays intact
 
 
+def test_pdf_rtl_wraps_in_logical_order():
+    """A wrapping Arabic cell must wrap in LOGICAL order (first words on the first line). Reordering the whole
+    string to visual order before wrapping reverses the line order - the broken-Arabic-PDF bug."""
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    from cia.reporting import pdf as P
+
+    if not P._RTL_OK:
+        pytest.skip("arabic-reshaper / python-bidi not installed")
+    for path in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",):
+        try:
+            pdfmetrics.registerFont(TTFont("AR_TEST", path))
+            break
+        except Exception:
+            pytest.skip("no TTF font available to measure text width")
+    words = ["وحدة", "الموردين", "إطار", "عام", "للحسابات"]
+    s = "وحدة الموردين - إطار عام للحسابات"
+    lines = P._rtl_wrap_lines(s, "AR_TEST", 7.6, 90.0)  # narrow -> forces >1 line
+    assert len(lines) >= 2
+    assert lines[0].startswith("وحدة")       # first logical word on the first line (not reversed)
+    assert lines[-1].endswith("للحسابات")    # last logical word on the last line
+    # every word appears exactly once, left-to-right reading order preserved across the wrap
+    assert [w for ln in lines for w in ln.split() if w != "-"] == words
+
+
 def test_complete_banner_when_conditions_met(cia_home, tmp_path):
     from cia.reporting.generate import generate_reports
 

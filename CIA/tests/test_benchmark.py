@@ -73,6 +73,9 @@ def test_run_benchmark_on_default_corpus():
     # Stable detections: eval/exec and os.system/subprocess-shell are reliably caught.
     assert m["by_category"]["code_injection"]["recall"] == 1.0
     assert m["by_category"]["command_injection"]["recall"] == 1.0
+    # SSRF (CWE-918) cases are detected across languages with no safe look-alike mis-flagged.
+    assert m["by_category"]["ssrf"]["recall"] == 1.0
+    assert m["by_category"]["ssrf"]["precision"] == 1.0
     o = m["overall"]
     # Overall counts are internally consistent and no safe case is mis-flagged in these stable categories.
     assert o["tp"] + o["fn"] >= 10            # at least the labelled vulnerabilities

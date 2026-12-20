@@ -131,9 +131,13 @@ def _shell_true(node: ast.Call) -> bool:
 _SQLI = ("CIA-TAINT-SQLI", "sql_injection", "CWE-89", Severity.HIGH, "SQL query")
 _CMDI = ("CIA-TAINT-CMDI", "command_injection", "CWE-78", Severity.HIGH, "shell command")
 _CODE = ("CIA-TAINT-CODE", "code_injection", "CWE-95", Severity.CRITICAL, "dynamic code evaluation")
+_SSRF = ("CIA-TAINT-SSRF", "ssrf", "CWE-918", Severity.HIGH, "outbound request")
 _SQL_METHODS = frozenset({"execute", "executemany", "executescript", "raw"})
 _SUBPROCESS_FUNCS = frozenset({"run", "call", "Popen", "check_output", "check_call"})
 _SUBPROCESS_SHELL_ALWAYS = frozenset({"getoutput", "getstatusoutput"})
+# SSRF sinks: HTTP client libraries whose first argument is the request URL.
+_REQUEST_ROOTS = frozenset({"requests", "httpx", "aiohttp", "urllib3"})
+_HTTP_VERBS = frozenset({"get", "post", "put", "delete", "patch", "head", "options"})
 
 
 def _sink(node: ast.Call):
@@ -145,6 +149,8 @@ def _sink(node: ast.Call):
         return None
     if isinstance(func, ast.Name) and name in ("eval", "exec", "compile"):
         return _CODE, args[0]
+    if isinstance(func, ast.Name) and name == "urlopen":  # from urllib.request import urlopen
+        return _SSRF, args[0]
     if isinstance(func, ast.Attribute):
         root = _root_name(func)
         if name in _SQL_METHODS:
@@ -155,6 +161,13 @@ def _sink(node: ast.Call):
             return _CMDI, args[0]
         if root == "subprocess" and name in _SUBPROCESS_FUNCS and _shell_true(node):
             return _CMDI, args[0]
+        if name == "urlopen":  # urllib.request.urlopen(...)
+            return _SSRF, args[0]
+        if root in _REQUEST_ROOTS:
+            if name in _HTTP_VERBS:
+                return _SSRF, args[0]
+            if name == "request":  # requests.request("GET", url) / httpx.request(method, url)
+                return _SSRF, args[1] if len(args) >= 2 else args[0]
     return None
 
 

@@ -62,6 +62,14 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
         ("docker-compose.yml", "YAML", "    privileged: true", "CIA-SEC-CONTAINER-PRIVILEGED"),
         ("docker-compose.yml", "YAML", "      - /var/run/docker.sock:/var/run/docker.sock", "CIA-SEC-CONTAINER-DOCKER-SOCK"),
         ("docker-compose.yml", "YAML", "    network_mode: host", "CIA-SEC-CONTAINER-HOST-NAMESPACE"),
+        # SSRF (CWE-918): URL built from non-constant data / request input.
+        ("a.py", "Python", 'requests.get("http://" + host + "/x")', "CIA-SEC-SSRF-PY"),
+        ("a.py", "Python", 'httpx.get(f"http://{host}/x")', "CIA-SEC-SSRF-PY"),
+        ("a.js", "JavaScript", "axios.get(`http://${host}/x`)", "CIA-SEC-SSRF-JS"),
+        ("a.js", "JavaScript", "fetch(req.query.url)", "CIA-SEC-SSRF-JS"),
+        ("a.php", "PHP", 'curl_setopt($ch, CURLOPT_URL, $_GET["u"]);', "CIA-SEC-SSRF-PHP"),
+        ("A.java", "Java", 'URL u = new URL(request.getParameter("u"));', "CIA-SEC-SSRF-JAVA"),
+        ("A.cs", "C#", 'var r = WebRequest.Create("http://" + host);', "CIA-SEC-SSRF-CS"),
     ],
 )
 def test_positive(rel, lang, code, expected):
@@ -80,6 +88,12 @@ def test_positive(rel, lang, code, expected):
         ("a.js", "JavaScript", "const re = /x/; re.exec(input)", "CIA-SEC-CMDI-JS"),
         ("a.py", "Python", 'os.system("ls -la")', "CIA-SEC-CMDI-PY-SYSTEM"),
         ("a.py", "Python", "requests.get(url, verify=True)", "CIA-SEC-TLS-PY-VERIFY"),
+        # SSRF: a constant URL (literal or bare config variable) must NOT be flagged by the pattern rule.
+        ("a.py", "Python", 'requests.get("https://api.example.com/health")', "CIA-SEC-SSRF-PY"),
+        ("a.py", "Python", "requests.get(API_URL)", "CIA-SEC-SSRF-PY"),
+        ("a.js", "JavaScript", 'axios.get("https://api.example.com/health")', "CIA-SEC-SSRF-JS"),
+        ("a.js", "JavaScript", 'fetch("/api/users")', "CIA-SEC-SSRF-JS"),
+        ("A.cs", "C#", 'var r = WebRequest.Create("https://api.example.com");', "CIA-SEC-SSRF-CS"),
     ],
 )
 def test_negative(rel, lang, code, forbidden):

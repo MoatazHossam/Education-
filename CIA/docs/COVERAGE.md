@@ -64,8 +64,12 @@ because they need analysis CIA does not perform:
   memory and value-range problems; CIA is not a memory analyzer.
 - **Concurrency** — `CWE-362` (race conditions) needs concurrency analysis, not pattern matching.
 - **Insecure design** (OWASP A04) — an architecture/threat-model concern, not a code pattern.
-- **SSRF** — `CWE-918` / OWASP A10. No request-sink taint model yet; this is a candidate for a future rule.
 - **Unrestricted file upload** — `CWE-434` needs framework-aware data-flow not yet modeled.
+
+SSRF (`CWE-918` / OWASP A10) **is** covered: the Python taint engine flags request input flowing into an
+HTTP client sink (`requests`/`httpx`/`urllib`), and pattern rules across Python, JavaScript, PHP, Java and C#
+flag request-URLs built from request input or by concatenation/interpolation (a bare constant URL is left to
+the taint engine, to keep precision high).
 
 Showing these as uncovered is deliberate: a coverage matrix that claimed everything would be dishonest.
 
@@ -75,9 +79,9 @@ Showing these as uncovered is deliberate: a coverage matrix that claimed everyth
 > is always the source of truth.
 
 <!-- BEGIN GENERATED MATRIX -->
-CIA's detector catalogue carries **34 distinct CWEs**.
+CIA's detector catalogue carries **35 distinct CWEs**.
 
-### CWE Top 25 (2023) — 9 covered · 7 partial · 9 not covered
+### CWE Top 25 (2023) — 10 covered · 7 partial · 8 not covered
 
 | # | CWE | Weakness | Status | CIA detectors |
 |---|-----|----------|--------|---------------|
@@ -99,7 +103,7 @@ CIA's detector catalogue carries **34 distinct CWEs**.
 | 16 | CWE-77 | Command Injection | ✅ covered (via CWE-78) | data-flow, pattern |
 | 17 | CWE-119 | Improper Restriction of Memory Buffer Operations | ⬜ not covered | — |
 | 18 | CWE-798 | Use of Hard-coded Credentials | ✅ covered | secret |
-| 19 | CWE-918 | Server-Side Request Forgery (SSRF) | ⬜ not covered | — |
+| 19 | CWE-918 | Server-Side Request Forgery (SSRF) | ✅ covered | data-flow, pattern |
 | 20 | CWE-306 | Missing Authentication for Critical Function | 🟡 partial (via CWE-284) | pattern |
 | 21 | CWE-362 | Race Condition | ⬜ not covered | — |
 | 22 | CWE-269 | Improper Privilege Management | 🟡 partial (via CWE-250) | pattern |
@@ -107,7 +111,7 @@ CIA's detector catalogue carries **34 distinct CWEs**.
 | 24 | CWE-863 | Incorrect Authorization | 🟡 partial (via CWE-284) | pattern |
 | 25 | CWE-276 | Incorrect Default Permissions | 🟡 partial (via CWE-732) | pattern |
 
-### OWASP Top 10 (2021) — 8 covered · 2 not covered
+### OWASP Top 10 (2021) — 9 covered · 1 not covered
 
 | ID | Category | Status | CIA detectors |
 |----|----------|--------|---------------|
@@ -120,7 +124,7 @@ CIA's detector catalogue carries **34 distinct CWEs**.
 | A07 | Identification and Authentication Failures | ✅ covered | committed-file, pattern, secret |
 | A08 | Software and Data Integrity Failures | ✅ covered | pattern |
 | A09 | Security Logging and Monitoring Failures | ✅ covered | committed-file, pattern |
-| A10 | Server-Side Request Forgery (SSRF) | ⬜ not covered | — |
+| A10 | Server-Side Request Forgery (SSRF) | ✅ covered | data-flow, pattern |
 <!-- END GENERATED MATRIX -->
 
 _Detector bases: **pattern** = regex/AST pattern rule · **secret** = hard-coded-secret rule ·

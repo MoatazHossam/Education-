@@ -62,6 +62,10 @@ PATH_FIX = "Resolve the path, verify it stays inside an allowed base directory, 
 DESER_DESC = "Untrusted data deserialised with a format that can instantiate arbitrary types may lead to remote code execution."
 DESER_FIX = "Use data-only formats (JSON with explicit schemas), safe loaders, or type allow-lists; never deserialise untrusted input with native serializers."
 TLS_FIX = "Keep certificate and host-name validation enabled; fix trust problems by installing the correct CA instead of disabling checks."
+SSRF_DESC = ("An outbound request (HTTP/URL fetch) is sent to a target built from non-constant data. If any part of "
+             "the URL is attacker-controlled this is a server-side request forgery candidate (no data-flow analysis was performed).")
+SSRF_FIX = ("Validate the URL against an allow-list of hosts/schemes, resolve and re-check the address to block internal "
+            "ranges and redirects, and never send requests to a raw user-supplied URL.")
 
 RULES: list[PatternRule] = [
     # ---------------------------------------------------------------- SQL injection
@@ -132,6 +136,40 @@ RULES: list[PatternRule] = [
                 negative=_r(r"(?:\.exec\s*\(|re\.\w+|regex|pattern|\bexec\s*\(\s*(?:sql|query|stmt|cmd\b))", I),
                 description="Code is evaluated from a non-literal expression. If any part is attacker-controlled this allows code injection.",
                 remediation="Remove eval/exec; use explicit dispatch tables or safe parsers (e.g. ast.literal_eval, JSON.parse)."),
+    # ---------------------------------------------------------------- SSRF (server-side request forgery)
+    # These flag an outbound-request sink whose URL is built from request input or by concatenation/
+    # interpolation (a bare constant variable is NOT flagged - the Python taint engine covers request->URL
+    # flows precisely). No data-flow is performed here, so results are "potential"/"heuristic".
+    PatternRule("CIA-SEC-SSRF-PY", "HTTP request to a URL built from non-constant data", "ssrf", "vulnerability", Severity.HIGH, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-918",
+                _r(r"(?:\b(?:requests|httpx)\.(?:get|post|put|delete|patch|head|options|request)|\burlopen)\s*\(\s*"
+                   r"(?:f[\"']|[\"'][^\"']*[\"']\s*[+%]|[A-Za-z_][\w.]*\s*\+)"),
+                PY, ("requests", "httpx", "urlopen"),
+                description=SSRF_DESC, remediation=SSRF_FIX),
+    PatternRule("CIA-SEC-SSRF-PHP", "Outbound fetch with request input", "ssrf", "vulnerability", Severity.HIGH, Confidence.HIGH,
+                Verification.POTENTIAL, "CWE-918",
+                _r(r"(?:curl_setopt\s*\([^;]*CURLOPT_URL[^;]*\$_(?:GET|POST|REQUEST|COOKIE)|"
+                   r"(?:curl_init|file_get_contents|fopen|fsockopen|get_headers)\s*\(\s*(?:[\"']https?://[\"']\s*\.\s*)?\$_(?:GET|POST|REQUEST|COOKIE))"),
+                PHP, ("curl", "file_get_contents", "fopen", "fsockopen", "get_headers"),
+                description="Request input ($_GET/$_POST/...) is used as the target of an outbound fetch. " + SSRF_DESC, remediation=SSRF_FIX),
+    PatternRule("CIA-SEC-SSRF-JS", "HTTP request to a URL built from request input or concatenation", "ssrf", "vulnerability", Severity.MEDIUM, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-918",
+                _r(r"(?:\baxios(?:\.(?:get|post|put|delete|patch|request))?|\bfetch|\bgot|\bsuperagent|\b(?:https?)\.(?:get|request))\s*\(\s*"
+                   r"(?:`[^`]*\$\{|[\"'][^\"']*[\"']\s*\+|[A-Za-z_][\w.]*\s*\+|req(?:uest)?\.(?:query|params|body))"),
+                JS, ("axios", "fetch", "got", "superagent", "http"),
+                description=SSRF_DESC, remediation=SSRF_FIX),
+    PatternRule("CIA-SEC-SSRF-JAVA", "URL opened from request input or concatenation", "ssrf", "vulnerability", Severity.MEDIUM, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-918",
+                _r(r"(?:new\s+URL|new\s+URI|(?:restTemplate|webClient)\.(?:getForObject|getForEntity|exchange|get|post))\s*\(\s*"
+                   r"[^;)]*(?:\"\s*\+|\+\s*\w|getParameter|getHeader|\brequest\.)"),
+                JAVA, ("url", "uri", "resttemplate", "webclient"),
+                description=SSRF_DESC, remediation=SSRF_FIX),
+    PatternRule("CIA-SEC-SSRF-CS", "HTTP request to a URL built from request input or concatenation", "ssrf", "vulnerability", Severity.MEDIUM, Confidence.MEDIUM,
+                Verification.POTENTIAL, "CWE-918",
+                _r(r"(?:WebRequest\.Create|\.DownloadString|\.DownloadData|\.OpenRead|\.GetAsync|\.GetStringAsync|\.GetByteArrayAsync|\.PostAsync)\s*\(\s*"
+                   r"[^;)]*(?:\$\"|\"\s*\+|\+\s*\w|Request\.(?:Query|Form|Params)|\.QueryString)"),
+                CS, ("webrequest", "downloadstring", "downloaddata", "openread", "getasync", "getstringasync", "postasync"),
+                description=SSRF_DESC, remediation=SSRF_FIX),
     # ---------------------------------------------------------------- path traversal
     PatternRule("CIA-SEC-PATH-PHP-INCLUDE", "File include/read with request input", "path_traversal", "vulnerability", Severity.CRITICAL, Confidence.HIGH,
                 Verification.POTENTIAL, "CWE-98",

@@ -166,10 +166,16 @@ question — *which* weakness classes CIA has a detector for — by mapping the 
 25 (2023)** and **OWASP Top 10 (2021)**. The two are deliberately separate: the matrix is a catalogue map
 ("a check exists and is mapped here"), the benchmark is the quality score ("how well it detects"). The matrix is
 introspected from the code, so it never over-claims, and it names what is out of scope on purpose — memory
-safety, concurrency, insecure design, SSRF, unrestricted upload. It also makes the roadmap's next targets
-legible: today's biggest *in-scope* gap on the Top 25 is **SSRF (`CWE-918` / OWASP A10)**, a candidate for a
-future taint rule, while the **partial** rows (authentication, authorization, privilege/permission management)
-mark where a narrow check could be broadened.
+safety, concurrency, insecure design, unrestricted upload. It also makes the roadmap's next targets legible.
+
+**SSRF (`CWE-918` / OWASP A10)** was the biggest *in-scope* gap the matrix surfaced, and it is now **closed**:
+the Python taint engine flags request input reaching an HTTP client sink (`requests`/`httpx`/`urllib`,
+intra- and interprocedural), and pattern rules across Python, JavaScript, PHP, Java and C# flag request-URLs
+built from request input or concatenation/interpolation (a bare constant URL is left to the taint engine to
+keep precision high). The benchmark corpus gained SSRF cases in five languages (precision 100% / recall 100%).
+That lifts the Top 25 to 10 covered and OWASP to 9 covered (only A04 Insecure Design is now out of scope). The
+remaining **partial** rows (authentication, authorization, privilege/permission management) mark where a narrow
+check could still be broadened.
 
 ## Separate track — not part of CIA's static core
 

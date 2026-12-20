@@ -32,7 +32,6 @@ OUT_OF_SCOPE: dict[str, str] = {
     "CWE-119": "memory buffer bounds - not a static memory analyzer",
     "CWE-362": "race conditions - needs concurrency analysis, not pattern matching",
     "CWE-434": "unrestricted file upload - requires framework-aware data-flow not yet modeled",
-    "CWE-918": "SSRF - no request-sink taint model yet (candidate for a future rule)",
 }
 
 
@@ -186,8 +185,6 @@ def _build_owasp(catalog: Catalog) -> list[OwaspRow]:
         if status == NONE:
             if entry.ident == "A04":
                 note = "out of scope: insecure design is an architecture/review concern, not a static pattern"
-            elif entry.ident == "A10":
-                note = "out of scope: no SSRF taint model yet (candidate for a future rule)"
         rows.append(OwaspRow(
             ident=entry.ident, name=entry.name, status=status,
             covered_cwes=covered_cwes, partial_cwes=[], detectors=detectors, note=note,

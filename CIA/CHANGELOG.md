@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- **Dart and Perl security coverage** — growing the benchmark corpus to Dart and Perl surfaced the same
+  interpolation gap: Dart builds commands/SQL/URLs with `$…`/`${…}` interpolation, and Perl with `"… $var"`
+  interpolation and backticks. Dart was wired as a first-class language (added to `CODE` and the benchmark);
+  Perl was already in `CODE` and just needed benchmark wiring plus interpolation rules. Five precise rules close
+  the gaps: `CIA-SEC-CMDI-DART` (`Process.run` shell/interpolation), `CIA-SEC-SQLI-DART` (sqflite `rawQuery`
+  interpolation), `CIA-SEC-SSRF-DART` (`Uri.parse` interpolation), `CIA-SEC-CMDI-PERL` (`system`/`exec`/
+  backticks with `$` interpolation) and `CIA-SEC-SQLI-PERL` (DBI `do`/`prepare` with `$` interpolation). Safe
+  look-alikes (argument-list `Process.run`/`system`, a parameterised `rawQuery("… ?", [...])` / `do("… ?", …)`,
+  a static URL) are not flagged. The corpus is now **171 labelled cases across 64 files and 16 languages**
+  (adds Dart, Perl) at **precision 100% / recall 100%**.
 - **Swift and Scala security coverage** — growing the benchmark corpus to Swift and Scala surfaced the same
   interpolation-template gap seen with Kotlin: Swift builds commands/SQL/URLs with `\(…)` interpolation, and
   Scala uses `s"…$…"` (Scala inherited the Java rules, which match `+`/`String.format`, not `s"…"`). Swift was

@@ -119,6 +119,12 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
         ("Net.swift", "Swift", 'let u = URL(string: "http://\\(host)/x")', "CIA-SEC-SSRF-SWIFT"),
         ("Cmd.scala", "Scala", 'Runtime.getRuntime.exec(s"ping $host")', "CIA-SEC-CMDI-SCALA"),
         ("Dao.scala", "Scala", 'stmt.executeQuery(s"SELECT * FROM t WHERE id = $id")', "CIA-SEC-SQLI-SCALA"),
+        # Dart / Perl interpolation idioms.
+        ("app.dart", "Dart", "await Process.run('sh', ['-c', 'ping $x']);", "CIA-SEC-CMDI-DART"),
+        ("db.dart", "Dart", "db.rawQuery('SELECT * FROM t WHERE id = $id');", "CIA-SEC-SQLI-DART"),
+        ("net.dart", "Dart", "http.get(Uri.parse('http://$host/x'));", "CIA-SEC-SSRF-DART"),
+        ("svc.pl", "Perl", 'system("ping $host");', "CIA-SEC-CMDI-PERL"),
+        ("dao.pl", "Perl", '$dbh->do("DELETE FROM t WHERE id = $id");', "CIA-SEC-SQLI-PERL"),
     ],
 )
 def test_positive(rel, lang, code, expected):
@@ -176,6 +182,11 @@ def test_positive(rel, lang, code, expected):
         ("Net.swift", "Swift", 'let u = URL(string: "https://api.example.com/health")', "CIA-SEC-SSRF-SWIFT"),
         ("Cmd.scala", "Scala", 'new ProcessBuilder("ping", "-c", "1", host).start()', "CIA-SEC-CMDI-SCALA"),
         ("Dao.scala", "Scala", 'conn.prepareStatement("SELECT * FROM t WHERE id = ?")', "CIA-SEC-SQLI-SCALA"),
+        ("app.dart", "Dart", "await Process.run('ping', ['-c', '1', host]);", "CIA-SEC-CMDI-DART"),
+        ("db.dart", "Dart", "db.rawQuery('SELECT * FROM t WHERE id = ?', [id]);", "CIA-SEC-SQLI-DART"),
+        ("net.dart", "Dart", "http.get(Uri.parse('https://api.example.com/health'));", "CIA-SEC-SSRF-DART"),
+        ("svc.pl", "Perl", 'system("ping", "-c", "1", $host);', "CIA-SEC-CMDI-PERL"),
+        ("dao.pl", "Perl", '$dbh->do("DELETE FROM t WHERE id = ?", undef, $id);', "CIA-SEC-SQLI-PERL"),
     ],
 )
 def test_negative(rel, lang, code, forbidden):

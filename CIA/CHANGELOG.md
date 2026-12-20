@@ -3,6 +3,26 @@
 ## Unreleased
 
 ### Added
+- **Triage: baseline / diff and `.ciaignore`** — makes CIA usable repeatedly and in CI by separating *new*
+  findings from the inherited backlog and letting a team permanently silence reviewed false positives, without
+  ever deleting a finding. New `cia.triage` package (pure, no DB/IO) and two CLI commands:
+  - `cia baseline [RUN] [--out cia-baseline.json]` snapshots a run's security findings as **stable
+    fingerprints** — `sha256("<rule_id>|<path>|<normalised-evidence>")[:32]`, keyed on the *code* not the line
+    number, so a finding keeps its identity when surrounding code shifts (a line-number diff would mark every
+    downstream finding "new" after a one-line edit). Schema `cia-baseline/1`.
+  - `cia findings [RUN]` lists a run after triage, with `--baseline <file>` (implies `--new-only`, shows only
+    findings absent from the baseline), `--ciaignore <file>` (auto-detects `./.ciaignore`), `--severity`
+    floor, `--format table|json` (JSON includes each fingerprint), and `--fail-on <severity>` which exits `1`
+    when any shown finding is at/above that severity — a drop-in CI gate so a PR fails on the weaknesses *it*
+    adds, not on the backlog it inherited.
+  - `.ciaignore` format: `RULE_ID` (everywhere), `RULE_ID glob` (under a path), `path: glob` (every rule under
+    a path, for generated/vendored code), and `fp: <hex>` (one exact finding). `fnmatch` globs; `#` comments.
+    Fingerprint suppression is deliberately narrow — it stops matching once the code changes, so a silenced
+    snippet re-surfaces if later edited instead of staying muted forever.
+  - **Honest by construction**: nothing is removed from the database and detection is unchanged — triage is
+    presentation only, applied *after* the scan. The counts line always prints `shown · suppressed ·
+    baselined · total`, so a silenced finding is accounted for, never hidden. No new CWEs and no change to the
+    coverage matrix. 18 new tests; docs in [docs/TRIAGE.md](docs/TRIAGE.md).
 - **TypeScript and Groovy security coverage** — rounding out the mainstream languages. **TypeScript needed no
   new rule**: the JavaScript rules already apply to `.ts`/`.tsx` (template-literal injection), and a corpus file
   now proves it (command injection, SQLi, SSRF all caught). **Groovy** did surface gaps — its GString idioms are

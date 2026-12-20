@@ -183,9 +183,18 @@ exposed or unsecured), missing authorization (`CWE-862` — DRF `AllowAny`/empty
 explicit insecure configuration, not the mere absence of a check, so precision stays high (benchmark: the
 `weak_authentication` and `weak_authorization` categories score 100% / 100% with safe look-alikes — env-var
 comparisons, `IsAuthenticated`, `/public/**`, `hasRole(...)` — not flagged). That brings the Top 25 to **14
-covered, 3 partial, 8 out of scope**. The remaining partial rows — improper input validation (`CWE-20`) and
-privilege/default-permission management (`CWE-269`, `CWE-276`) — are broad parent classes where CIA detects
-specific instances rather than the whole class.
+covered, 3 partial, 8 out of scope**.
+
+The **privilege/permission** rows followed the same recipe: improper privilege management (`CWE-269` — a
+role/privilege attribute assigned from request input, or a Django model mass-assigned from `**request.*`) and
+incorrect default permissions (`CWE-276` — world-writable `chmod`/`umask(0)`, a wildcard Spring/`Everyone`
+full-control ACL, Java `setWritable(true, false)`/world Posix perms) now have dedicated rules, benchmarked in
+Python, Shell, Java and C# at 100% / 100% with least-privilege look-alikes (`0o640`, `chmod 750`,
+`setWritable(true, true)`, a named-user ACL) not flagged. That brings the Top 25 to **16 covered, 1 partial, 8
+out of scope**. The single remaining partial is improper input validation (`CWE-20`) — a broad parent class
+where CIA detects concrete instances (SQLi, path traversal, XXE, SSRF) rather than the whole class, which is
+the honest ceiling for a pattern/taint tool. The 8 out-of-scope rows are memory-safety and concurrency
+weaknesses, outside a static non-C analyzer by design.
 
 ## Separate track — not part of CIA's static core
 

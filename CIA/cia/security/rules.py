@@ -66,6 +66,14 @@ SSRF_DESC = ("An outbound request (HTTP/URL fetch) is sent to a target built fro
              "the URL is attacker-controlled this is a server-side request forgery candidate (no data-flow analysis was performed).")
 SSRF_FIX = ("Validate the URL against an allow-list of hosts/schemes, resolve and re-check the address to block internal "
             "ranges and redirects, and never send requests to a raw user-supplied URL.")
+PRIV_DESC = ("A privilege or role attribute is set from client-supplied request data, which lets a caller raise their own "
+             "privileges (privilege escalation / mass assignment).")
+PRIV_FIX = ("Never assign roles/flags from request input; set privileges server-side from a trusted source and bind "
+            "request data through an explicit field allow-list.")
+PERM_DESC = ("A resource is given world-/everyone-writable (or otherwise overly broad) permissions, so other local users can "
+             "modify it.")
+PERM_FIX = ("Grant the least privilege required; avoid world-writable modes (e.g. 0o777/0o666), umask(0) and "
+            "Everyone/Full-Control ACLs.")
 
 RULES: list[PatternRule] = [
     # ---------------------------------------------------------------- SQL injection
@@ -351,6 +359,32 @@ RULES: list[PatternRule] = [
                 ("preauthorize", "postauthorize", "prefilter"),
                 description="A method-security annotation authorizes every caller (permitAll/true), so its access check is ineffective.",
                 remediation="Express a real authority/role rule (e.g. hasRole('ADMIN')) instead of an always-true expression."),
+    # ---------------------------------------------------------------- privilege management (CWE-269)
+    PatternRule("CIA-SEC-PRIV-CLIENT-ROLE", "Privilege/role attribute set from request input", "privilege_management", "vulnerability",
+                Severity.HIGH, Confidence.MEDIUM, Verification.POTENTIAL, "CWE-269",
+                _r(r"\.(?:is_admin|is_staff|is_superuser|isAdmin|is_root|role|user_type|access_level|privilege)\s*=\s*(?!=)\s*"
+                   r"(?:request\b|req\.(?:body|query|params)|\$_(?:GET|POST|REQUEST))", I),
+                PY | JS | PHP, ("is_admin", "is_staff", "is_superuser", "isadmin", "role", "user_type", "access_level", "privilege"),
+                description=PRIV_DESC, remediation=PRIV_FIX),
+    PatternRule("CIA-SEC-PRIV-MASS-ASSIGN", "Model created/updated from request input by mass assignment", "privilege_management", "weakness",
+                Severity.MEDIUM, Confidence.MEDIUM, Verification.POTENTIAL, "CWE-269",
+                _r(r"\.(?:objects\.)?(?:create|update|save)\s*\(\s*\*\*\s*request\.(?:POST|GET|data|query_params)"), PY, ("create", "update", "save"),
+                description="A model is populated from **request data with no field allow-list, so a caller can set protected fields (e.g. is_admin). " + PRIV_DESC,
+                remediation=PRIV_FIX),
+    # ---------------------------------------------------------------- insecure permissions (CWE-276)
+    PatternRule("CIA-SEC-PERM-WORLD-WRITABLE", "World-writable permissions / permissive umask", "insecure_permissions", "weakness",
+                Severity.MEDIUM, Confidence.MEDIUM, Verification.POTENTIAL, "CWE-276",
+                _r(r"os\.chmod\s*\([^)]*,\s*0o?[0-7]{0,2}[2367]\b|os\.umask\s*\(\s*0+\s*\)|"
+                   r"\bchmod\s+(?:-R\s+)?(?:0?[0-7]{2}[2367]|[ugoa]*\+w|o\+w|a\+w)\b"),
+                PY | frozenset({"Shell", "Dockerfile"}), ("chmod", "umask"),
+                description=PERM_DESC, remediation=PERM_FIX),
+    PatternRule("CIA-SEC-PERM-EVERYONE", "Everyone/world granted write or full control", "insecure_permissions", "weakness",
+                Severity.MEDIUM, Confidence.MEDIUM, Verification.POTENTIAL, "CWE-276",
+                _r(r"FileSystemAccessRule\s*\(\s*[\"']Everyone[\"'][^)]*(?:FullControl|Modify|Write)|"
+                   r"\.setWritable\s*\(\s*true\s*,\s*false\s*\)|\.setReadable\s*\(\s*true\s*,\s*false\s*\)|"
+                   r"PosixFilePermissions\.fromString\s*\(\s*[\"'][rwx-]{7}w[rwx-]?[\"']", I),
+                CS | JAVA, ("everyone", "setwritable", "setreadable", "posixfilepermissions"),
+                description=PERM_DESC, remediation=PERM_FIX),
     # ---------------------------------------------------------------- XSS / output encoding
     PatternRule("CIA-SEC-XSS-RAW-HTML", "Unencoded HTML output", "xss", "weakness", Severity.MEDIUM, Confidence.LOW, Verification.HEURISTIC, "CWE-79",
                 _r(r"\.innerHTML\s*=\s*(?![\"'`]\s*[;\"'`]|[\"'][^\"'+$`]*[\"']\s*;)|dangerouslySetInnerHTML|document\.write\s*\(|@Html\.Raw\s*\(|\{!!\s*\$|\|\s*safe\b|mark_safe\s*\(|v-html\s*="),

@@ -81,6 +81,11 @@ def test_run_benchmark_on_default_corpus():
     assert m["by_category"]["weak_authentication"]["precision"] == 1.0
     assert m["by_category"]["weak_authorization"]["recall"] == 1.0
     assert m["by_category"]["weak_authorization"]["precision"] == 1.0
+    # Privilege management (CWE-269) and incorrect default permissions (CWE-276).
+    assert m["by_category"]["privilege_management"]["recall"] == 1.0
+    assert m["by_category"]["privilege_management"]["precision"] == 1.0
+    assert m["by_category"]["insecure_permissions"]["recall"] == 1.0
+    assert m["by_category"]["insecure_permissions"]["precision"] == 1.0
     o = m["overall"]
     # Overall counts are internally consistent and no safe case is mis-flagged in these stable categories.
     assert o["tp"] + o["fn"] >= 10            # at least the labelled vulnerabilities

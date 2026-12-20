@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Added
+- **Kotlin and Rust security coverage** — growing the benchmark corpus to Kotlin and Rust surfaced that Kotlin
+  inherited the Java rules but those match `+`/`String.format`, **not Kotlin string templates**
+  (`exec("ping $host")`, `executeQuery("… $id")`), and **Rust was not wired at all** (`.rs` unsupported by the
+  benchmark; Rust absent from the rule language set). Rust is now a first-class language (added to `CODE` and
+  the benchmark), and five precise rules close the gaps: `CIA-SEC-CMDI-KOTLIN` and `CIA-SEC-SQLI-KOTLIN`
+  (Kotlin string-template command/SQL injection), `CIA-SEC-CMDI-RUST` (`std::process::Command` with a
+  `format!` argument), `CIA-SEC-SQLI-RUST` (SQL built with `format!()`) and `CIA-SEC-SSRF-RUST`
+  (`reqwest::get`/`post` to a `format!`/concatenated URL). Safe look-alikes (argument-list `ProcessBuilder` /
+  `exec.Command`, a parameterised `prepareStatement("… ?")` / sqlx `bind`, a static URL) are not flagged. The
+  corpus is now **139 labelled cases across 50 files and 10 languages** (adds Kotlin, Rust) at **precision
+  100% / recall 100%**.
 - **Go and Ruby security coverage** — growing the benchmark corpus to Go and Ruby surfaced that CIA had **no
   command-injection, code-injection or SSRF rules** for those languages (recall 50–85% on the new cases). Five
   precise rules were added: `CIA-SEC-CMDI-GO` (`os/exec` running a shell or a concatenated command),

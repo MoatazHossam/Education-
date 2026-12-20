@@ -101,6 +101,12 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
         ("svc.rb", "Ruby", 'system("ping #{user_input}")', "CIA-SEC-CMDI-RUBY"),
         ("model.rb", "Ruby", 'User.where("name = \'#{name}\'")', "CIA-SEC-SQLI-RUBY"),
         ("run.rb", "Ruby", "eval(expr)", "CIA-SEC-CODE-RUBY"),
+        # Kotlin / Rust injection idioms.
+        ("Svc.kt", "Kotlin", 'Runtime.getRuntime().exec("ping $host")', "CIA-SEC-CMDI-KOTLIN"),
+        ("Dao.kt", "Kotlin", 'stmt.executeQuery("SELECT * FROM t WHERE id = $id")', "CIA-SEC-SQLI-KOTLIN"),
+        ("main.rs", "Rust", 'Command::new("sh").arg("-c").arg(format!("ping {}", x))', "CIA-SEC-CMDI-RUST"),
+        ("db.rs", "Rust", 'let q = format!("SELECT * FROM t WHERE n = \'{}\'", name);', "CIA-SEC-SQLI-RUST"),
+        ("http.rs", "Rust", 'reqwest::get(format!("http://{}/s", host))', "CIA-SEC-SSRF-RUST"),
     ],
 )
 def test_positive(rel, lang, code, expected):
@@ -146,6 +152,10 @@ def test_positive(rel, lang, code, expected):
         ("client.go", "Go", 'http.Get("https://api.example.com/health")', "CIA-SEC-SSRF-GO"),
         ("svc.rb", "Ruby", 'system("ping", "-c", "1", host)', "CIA-SEC-CMDI-RUBY"),
         ("model.rb", "Ruby", 'User.where("name = ?", name)', "CIA-SEC-SQLI-RUBY"),
+        ("Svc.kt", "Kotlin", 'ProcessBuilder(listOf("ping", "-c", "1", host)).start()', "CIA-SEC-CMDI-KOTLIN"),
+        ("Dao.kt", "Kotlin", 'conn.prepareStatement("SELECT * FROM t WHERE id = ?")', "CIA-SEC-SQLI-KOTLIN"),
+        ("main.rs", "Rust", 'Command::new("ping").arg("-c").arg("1").arg(host)', "CIA-SEC-CMDI-RUST"),
+        ("http.rs", "Rust", 'reqwest::get("https://api.example.com/health")', "CIA-SEC-SSRF-RUST"),
     ],
 )
 def test_negative(rel, lang, code, forbidden):

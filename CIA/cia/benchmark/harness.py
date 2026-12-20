@@ -26,7 +26,7 @@ _MARKER = re.compile(r"BENCH-(VULN|SAFE):\s*([A-Za-z_][\w-]*)(?:\s+cwe=(CWE-\d+)
 _LANG = {
     ".py": "Python", ".js": "JavaScript", ".jsx": "JavaScript", ".ts": "TypeScript", ".tsx": "TypeScript",
     ".java": "Java", ".kt": "Kotlin", ".cs": "C#", ".php": "PHP", ".rb": "Ruby", ".go": "Go",
-    ".c": "C", ".cpp": "C++", ".sql": "SQL", ".sh": "Shell", ".ps1": "PowerShell",
+    ".rs": "Rust", ".c": "C", ".cpp": "C++", ".sql": "SQL", ".sh": "Shell", ".ps1": "PowerShell",
 }
 CASE_EXTENSIONS = tuple(_LANG)
 

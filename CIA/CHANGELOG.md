@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Added
+- **External benchmark: CIA scored against the OWASP Benchmark (roadmap Horizon 2.1)** — a new
+  `scripts/owasp_benchmark.py` runs CIA's real scanner over the public **OWASP Benchmark v1.2** (2 740 labelled
+  Java cases authored by OWASP, not CIA) and scores it against that project's ground truth. We publish the
+  number **even though it is low** — overall **recall 2.3% / precision 55% / Benchmark score 0.3%** — because an
+  honest external figure beats a flattering internal one. The result is diagnostic, not disappointing: the OWASP
+  Benchmark is effectively a *data-flow* benchmark (inputs reach sinks as bare variables built earlier), and CIA
+  has **no Java data-flow yet**, so its Java *pattern* rules — which correctly fire only on a visible injection —
+  can't reach those sinks. It is the clearest argument for the roadmap's depth investment (Java data-flow), and
+  the yardstick we'll use to measure it. Full result, honest interpretation and reproduction in
+  [docs/OWASP_BENCHMARK.md](docs/OWASP_BENCHMARK.md). (The GPL-licensed benchmark sources are not vendored; the
+  doc shows the one-time fetch.)
 - **JavaScript / TypeScript cross-function taint analysis (roadmap Horizon 1, first slice)** — where the JS/TS
   *pattern* rules match an injection on a single line, the new `cia.security.taint_js` follows a value **across
   function boundaries within one file**: a route handler that reads `req.query`/`req.body`/`process.argv` and

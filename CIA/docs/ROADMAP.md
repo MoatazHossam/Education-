@@ -49,8 +49,14 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Keep this file up
 
 | # | Item | Why | Effort |
 |---|------|-----|--------|
-| 2.1 | Run CIA against a **public, independent benchmark** (OWASP Benchmark, or a sample of real OSS CVEs) and publish the number — even if it's lower | Biggest trust upgrade for sales; an external, defensible figure | Medium |
+| 2.1 | ☑ Run CIA against a **public, independent benchmark** and publish the number — even if it's lower | Biggest trust upgrade for sales; an external, defensible figure | Medium |
 | 2.2 | Ship a **GitHub Action template** (SARIF + baseline + `--fail-on`) so a customer adopts in ~10 minutes | Adoption lever — SARIF is done, this is the wrapper | Small |
+
+**2.1 done:** CIA is now scored against the **OWASP Benchmark v1.2** (2 740 external Java cases) via
+`scripts/owasp_benchmark.py`; result published in [OWASP_BENCHMARK.md](OWASP_BENCHMARK.md). The honest number is
+**low (recall 2.3%)** — and diagnostic: the OWASP Benchmark is a *data-flow* benchmark and CIA has no **Java**
+data-flow yet, so this is the measurable case for prioritising Java in Horizon 1.1. Re-run it as Java data-flow
+lands to show the delta.
 
 ---
 

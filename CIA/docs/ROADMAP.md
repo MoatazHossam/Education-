@@ -54,9 +54,15 @@ overall recall **14.8% → 19.1%** at ~59% precision — the honest finding bein
 multi-line fix (the Benchmark's real sinks are in-file multi-line), *not* from cross-file, which nonetheless
 catches genuine cross-file flows our corpus exercises. See [OWASP_BENCHMARK.md](OWASP_BENCHMARK.md).
 
+**Cross-file (project-level) JS/TS taint — landed:** `analyze_js_project` extends the same `taint_project`
+engine to JavaScript **and TypeScript analysed together** (a value can cross a `.js` ↔ `.ts` boundary). The one
+language-specific wrinkle: a JS command sink (`exec`/`execSync`) counts only when the *owning* file binds that
+name from `child_process`, so the engine's `sinks_on` is a closure over a per-file `child_process` name map
+keyed by the callee's path (Java sinks are self-describing, so they needed none). Wired into the same
+`_regex_project_taint` phase; findings (`CIA-TAINT-JS-XF-*`, scanner `cia-taint`) flow to the DB, dashboard and
+SARIF like every other finding — covered by an end-to-end pipeline test.
+
 **Next in Horizon 1:**
-- ☐ Cross-**file** taint for **JS/TS** (the `taint_project` engine is language-generic; needs an `analyze_js_project`
-  that carries per-file `child_process`-bound sink context, unlike Java whose sinks are self-describing).
 - ☐ Better **sanitiser / validator modelling** (the lever for OWASP precision / FPR).
 - ☐ Weak-random (CWE-330/338) and weak-hash (CWE-328) **detectors for Java** (pattern gaps: both 0% on OWASP).
 - ☐ Confidence tiers surfaced in the UI (dataflow-backed vs pattern-only).

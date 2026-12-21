@@ -68,7 +68,7 @@ class _Spec:
 
     strip_family: str
     build_funcs: object       # (code_nostr, code_str) -> list of objects with .name/.params/.src_params/.body/.line
-    sinks_on: object          # (line) -> list[(meta, danger_arg)]
+    sinks_on: object          # (line, func) -> list[(meta, danger_arg)]; func gives per-file context (JS child_process)
     source_re: object         # compiled regex
     blank_sanitizers: object  # (expr) -> expr
     rule_prefix: str
@@ -138,7 +138,7 @@ class _Project:
         for loff, stmt in split_logical_stmts(func.body):  # logical statements may span physical lines
             line_no = func.line + loff
             evidence = stmt[:200]
-            for meta, danger in self.spec.sinks_on(stmt):
+            for meta, danger in self.spec.sinks_on(stmt, func):
                 if self._expr_tainted(danger, tainted, func):
                     hit = True
                     if emit is not None and len(emit) < MAX_FINDINGS:
@@ -275,5 +275,37 @@ def analyze_java_project(files: dict[str, str]) -> list[ProjectTaintFinding]:
         strip_family="c", build_funcs=tj._build_funcs, sinks_on=tj.java_sinks_on,
         source_re=tj._SOURCE_RE, blank_sanitizers=tj._blank_sanitizers,
         rule_prefix="CIA-TAINT-JAVA-XF-", analysis="java_taint",
+    )
+    return _run_project(files, spec)
+
+
+def analyze_js_project(files: dict[str, str]) -> list[ProjectTaintFinding]:
+    """Cross-file JS/TS taint. ``files`` maps rel_path -> source for one project's .js/.ts files (analysed
+    together so a value can cross a .js <-> .ts boundary).
+
+    Unlike Java, a JS command sink (``exec``/``execSync``) is only a sink when the owning file binds that name
+    from ``child_process``. The engine's ``sinks_on`` is therefore a closure over a per-file ``child_process``
+    name map, keyed by the callee function's path — so a helper's ``exec(cmd)`` counts as a sink only when the
+    helper's *own* file imports ``exec`` from ``child_process``.
+    """
+    from cia.analyzers.common import strip_source
+    from cia.security import taint_js as tjs
+
+    cp_by_path: dict[str, tuple[set[str], set[str]]] = {}
+    for path, src in files.items():
+        try:
+            code_str, _ = strip_source(src or "", "js")
+        except Exception:  # noqa: BLE001
+            code_str = ""
+        cp_by_path[path] = tjs._child_process_names(code_str)
+
+    def js_sinks_on(line: str, func: object = None) -> list[tuple]:
+        bare, ns = cp_by_path.get(getattr(func, "path", None), (set(), set()))
+        return tjs.js_sinks_on(line, bare, ns)
+
+    spec = _Spec(
+        strip_family="js", build_funcs=tjs._build_funcs, sinks_on=js_sinks_on,
+        source_re=tjs._SOURCE_RE, blank_sanitizers=tjs._blank_sanitizers,
+        rule_prefix="CIA-TAINT-JS-XF-", analysis="js_taint",
     )
     return _run_project(files, spec)

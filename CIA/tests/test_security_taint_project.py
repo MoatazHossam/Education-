@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from cia.security.taint_project import analyze_java_project
+from sqlalchemy import select
+
+from cia.database.models import SecurityFinding
+from cia.database.session import session_scope
+from cia.security.taint_project import analyze_java_project, analyze_js_project
 
 
 def test_cross_file_sql_injection_through_helper():
@@ -108,3 +112,163 @@ def test_ambiguous_name_is_not_resolved():
 def test_empty_and_broken_safe():
     assert analyze_java_project({}) == []
     assert analyze_java_project({"x.java": "public class { broken {{{ ;;;"}) == []
+
+
+# ---- JS / TS cross-file --------------------------------------------------------------------------
+
+def test_js_cross_file_command_injection_through_helper():
+    files = {
+        "routes.js": (
+            "const { run } = require('./exec');\n"
+            "function handler(req, res) {\n"
+            "  const cmd = req.query.cmd;\n"
+            "  run(cmd);\n"
+            "}\n"
+        ),
+        "exec.js": (
+            "const { exec } = require('child_process');\n"
+            "function run(cmd) {\n"
+            "  exec(cmd);\n"
+            "}\n"
+            "module.exports = { run };\n"
+        ),
+    }
+    res = analyze_js_project(files)
+    assert len(res) == 1
+    f = res[0]
+    assert f.category == "command_injection"
+    assert f.path == "routes.js"  # reported on the caller side
+    assert f.metadata["callee"] == "run"
+    assert f.metadata["callee_path"] == "exec.js"
+    assert f.rule_id == "CIA-TAINT-JS-XF-CMDI"
+
+
+def test_js_cross_file_sql_injection_through_helper():
+    files = {
+        "api.js": (
+            "const { find } = require('./db');\n"
+            "function handler(req) {\n"
+            "  const name = req.query.name;\n"
+            "  find(name);\n"
+            "}\n"
+        ),
+        "db.js": (
+            "function find(name) {\n"
+            "  connection.query(\"SELECT * FROM users WHERE name = '\" + name + \"'\");\n"
+            "}\n"
+            "module.exports = { find };\n"
+        ),
+    }
+    res = analyze_js_project(files)
+    assert {f.category for f in res} == {"sql_injection"}
+    assert res[0].path == "api.js"
+
+
+def test_js_cross_file_safe_when_helper_file_has_no_child_process():
+    # the helper calls a local function named `exec`, NOT child_process.exec -> not a command sink
+    files = {
+        "routes.js": (
+            "const { run } = require('./util');\n"
+            "function handler(req) {\n"
+            "  const x = req.query.x;\n"
+            "  run(x);\n"
+            "}\n"
+        ),
+        "util.js": (
+            "function exec(c) { return c.length; }\n"   # local, unrelated `exec`
+            "function run(cmd) {\n"
+            "  exec(cmd);\n"
+            "}\n"
+            "module.exports = { run };\n"
+        ),
+    }
+    assert analyze_js_project(files) == []
+
+
+def test_js_ts_cross_boundary():
+    # a .ts entry point flows into a .js helper (JS and TS share one project namespace)
+    files = {
+        "handler.ts": (
+            "import { run } from './exec';\n"
+            "export function handle(req: Request) {\n"
+            "  const cmd: string = req.query.cmd;\n"
+            "  run(cmd);\n"
+            "}\n"
+        ),
+        "exec.js": (
+            "const { execSync } = require('child_process');\n"
+            "function run(cmd) {\n"
+            "  execSync(cmd);\n"
+            "}\n"
+        ),
+    }
+    res = analyze_js_project(files)
+    assert "command_injection" in {f.category for f in res}
+    assert res[0].path == "handler.ts"
+
+
+def test_js_same_file_flow_is_not_reported_by_project_engine():
+    # a purely same-file flow is covered per-file in scan_text; the project engine must not duplicate it
+    files = {
+        "x.js": (
+            "const { exec } = require('child_process');\n"
+            "function q(cmd) { exec(cmd); }\n"
+            "function handler(req) { q(req.query.c); }\n"
+        ),
+    }
+    assert analyze_js_project(files) == []
+
+
+def test_js_empty_and_broken_safe():
+    assert analyze_js_project({}) == []
+    assert analyze_js_project({"x.js": "function ( { broken {{{ ;;;"}) == []
+
+
+# ---- end-to-end through the pipeline (proves it reaches the DB that the dashboard reads) ----------
+
+_JS_PROJECT = {
+    "webapp/package.json": '{"name": "webapp", "version": "1.0.0"}\n',
+    "webapp/routes.js": (
+        "const { runCommand } = require('./exec');\n"
+        "function handler(req, res) {\n"
+        "  const cmd = req.query.cmd;\n"
+        "  runCommand(cmd);\n"
+        "}\n"
+        "module.exports = { handler };\n"
+    ),
+    "webapp/exec.js": (
+        "const { exec } = require('child_process');\n"
+        "function runCommand(cmd) {\n"
+        "  exec(cmd);\n"
+        "}\n"
+        "module.exports = { runCommand };\n"
+    ),
+}
+
+
+def test_js_cross_file_finding_lands_in_db(cia_home, make_zip, run_pipeline_for):
+    zip_path = make_zip(_JS_PROJECT, name="js_xf.zip")
+    run_id = run_pipeline_for(
+        zip_path, phases=["validation", "extraction", "inventory", "discovery", "static_analysis", "security_scan"])
+    with session_scope(cia_home.database_path) as s:
+        rows = s.execute(
+            select(SecurityFinding).where(SecurityFinding.run_id == run_id, SecurityFinding.scanner == "cia-taint")
+        ).scalars().all()
+    hits = [r for r in rows if r.rule_id == "CIA-TAINT-JS-XF-CMDI"]
+    assert hits, f"expected a cross-file JS command-injection finding, got {[r.rule_id for r in rows]}"
+    f = hits[0]
+    assert f.finding_class == "vulnerability" and f.cwe == "CWE-78"
+    assert f.path == "webapp/routes.js"  # reported on the caller side (what the dashboard shows)
+
+
+def test_js_cross_file_respects_interproc_toggle(cia_home, make_zip, run_pipeline_for):
+    cia_home.analysis.interprocedural_taint = False
+    zip_path = make_zip(_JS_PROJECT, name="js_xf_off.zip")
+    run_id = run_pipeline_for(
+        zip_path, phases=["validation", "extraction", "inventory", "discovery", "static_analysis", "security_scan"])
+    with session_scope(cia_home.database_path) as s:
+        rows = s.execute(
+            select(SecurityFinding).where(
+                SecurityFinding.run_id == run_id, SecurityFinding.rule_id == "CIA-TAINT-JS-XF-CMDI")
+        ).scalars().all()
+    assert rows == []

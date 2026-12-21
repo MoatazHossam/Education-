@@ -8,9 +8,11 @@ is suspicious on its own.
 Mirrors ``cia.security.interproc`` (Python) but there is no JS parser — it reuses the project's regex +
 brace-matching scanner, so it is heuristic and labelled as such. Shared leaf helpers live in
 ``cia.security.taint_common``. See that module and the git history for the full design notes; honest limits:
-same-file only (cross-*file* JS is a later slice), name-based resolution, flow-insensitive, not a proof of
-exploitability. Command sinks are only names bound from ``child_process`` (never ``RegExp.prototype.exec``);
-numeric coercions are sanitizers; string-literal text is ignored while ``${…}`` interpolation is followed.
+this module is **same-file** (the cross-*file* JS/TS counterpart is ``cia.security.taint_project``
+``analyze_js_project``), name-based resolution, flow-insensitive, not a proof of exploitability. Command sinks
+are only names bound from ``child_process`` (never ``RegExp.prototype.exec``); numeric coercions are sanitizers;
+string-literal text is ignored while ``${…}`` interpolation is followed. ``js_sinks_on`` is shared with the
+cross-file engine so both use one sink definition.
 """
 
 from __future__ import annotations
@@ -74,6 +76,42 @@ def _child_process_names(code: str) -> tuple[set[str], set[str]]:
     return bare, ns
 
 
+def js_sinks_on(line: str, cp_bare: set[str], cp_ns: set[str]) -> list[tuple]:
+    """Return (meta, danger_arg_text) for every JS/TS injection sink call on ``line``. Pure; reused by the
+    same-file engine and the project-level (cross-file) engine. ``cp_bare``/``cp_ns`` are the names bound from
+    ``child_process`` *in the file that owns this line* — so ``exec``/``execSync`` are precise per file (never
+    ``RegExp.prototype.exec``)."""
+    results: list[tuple] = []
+
+    def emit(meta, m, idx=0):
+        args = split_args(args_after(line, m.end() - 1))
+        if args and 0 <= idx < len(args):
+            results.append((meta, args[idx]))
+        elif args and idx == -1:
+            results.append((meta, args[-1]))
+
+    for name in cp_bare:
+        if name in ("exec", "execSync"):
+            for m in re.finditer(r"\b" + re.escape(name) + r"\s*\(", line):
+                emit(_CMDI, m)
+    for nsvar in cp_ns:
+        for m in re.finditer(r"\b" + re.escape(nsvar) + r"\.(?:exec|execSync)\s*\(", line):
+            emit(_CMDI, m)
+    for m in re.finditer(r"\beval\s*\(", line):
+        emit(_CODE, m)
+    for m in re.finditer(r"\bnew\s+Function\s*\(", line):
+        emit(_CODE, m, -1)
+    for meth in _SQL_METHODS:
+        for m in re.finditer(r"\.\s*" + re.escape(meth) + r"\s*\(", line):
+            emit(_SQLI, m)
+    for fn in _SSRF_CALLS:
+        for m in re.finditer(r"\b" + re.escape(fn) + r"\s*\(", line):
+            emit(_SSRF, m)
+    for m in re.finditer(r"\.\s*(?:" + "|".join(_SSRF_METHODS) + r")\s*\(", line):
+        emit(_SSRF, m)
+    return results
+
+
 class _Func:
     __slots__ = ("name", "params", "body", "line")
 
@@ -124,35 +162,7 @@ class _Analyzer:
         self.family: dict[str, tuple] = {}
 
     def _sinks_on(self, line: str):
-        results: list[tuple] = []
-
-        def emit(meta, m, idx=0):
-            args = split_args(args_after(line, m.end() - 1))
-            if args and 0 <= idx < len(args):
-                results.append((meta, args[idx]))
-            elif args and idx == -1:
-                results.append((meta, args[-1]))
-
-        for name in self.cp_bare:
-            if name in ("exec", "execSync"):
-                for m in re.finditer(r"\b" + re.escape(name) + r"\s*\(", line):
-                    emit(_CMDI, m)
-        for nsvar in self.cp_ns:
-            for m in re.finditer(r"\b" + re.escape(nsvar) + r"\.(?:exec|execSync)\s*\(", line):
-                emit(_CMDI, m)
-        for m in re.finditer(r"\beval\s*\(", line):
-            emit(_CODE, m)
-        for m in re.finditer(r"\bnew\s+Function\s*\(", line):
-            emit(_CODE, m, -1)
-        for meth in _SQL_METHODS:
-            for m in re.finditer(r"\.\s*" + re.escape(meth) + r"\s*\(", line):
-                emit(_SQLI, m)
-        for fn in _SSRF_CALLS:
-            for m in re.finditer(r"\b" + re.escape(fn) + r"\s*\(", line):
-                emit(_SSRF, m)
-        for m in re.finditer(r"\.\s*(?:" + "|".join(_SSRF_METHODS) + r")\s*\(", line):
-            emit(_SSRF, m)
-        return results
+        return js_sinks_on(line, self.cp_bare, self.cp_ns)
 
     def _expr_tainted(self, expr: str, tainted: set[str]) -> bool:
         if not expr:

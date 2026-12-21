@@ -3,6 +3,19 @@
 ## Unreleased
 
 ### Added
+- **Wider validator / coercion modelling in the taint engines (roadmap Horizon 1)** — the data-flow engines now
+  recognise more genuinely *value-transforming* validators as sanitisers, cutting taint false positives on real
+  code: **numeric coercion** (`Integer.parseUnsignedInt`/`decode`, Apache `NumberUtils.toInt/toLong/…`, Guava
+  `Ints.tryParse`/`Longs.tryParse`/`Doubles.tryParse`), **enum coercion** (`<Enum>.valueOf(x)` for a capitalised
+  type — excluding `String.valueOf`, which only stringifies), and **allow-list strips**
+  (`x.replaceAll("[^…]","")` in Java, `x.replace(/[^…]/g,"")` in JS: a negated character class stripped to empty,
+  so the result can only hold allow-listed characters). A bare `.matches()` *guard* is deliberately **not**
+  modelled (it only tests the value and gating it is flow-sensitive), nor is OWASP's opaque-predicate dead branch
+  — both would risk real-world false negatives. Shared `blank_allowlist_strips` lives in `cia.security.taint_common`
+  and is applied before string literals are blanked; the numeric list is now matched allowing a package qualifier.
+  These validators do **not** appear in the OWASP Benchmark, so its numbers are unchanged (measured as a
+  regression guard); the gain is real-world precision. 7 new unit tests, including deny-list and `String.valueOf`
+  must-still-flag guards; in-repo benchmark unchanged at 100%/100%; 768 tests pass.
 - **Confidence tiers in the dashboard: data-flow vs pattern evidence (roadmap Horizon 1)** — every security
   finding now carries an `analysis_basis` that tells the reader *how* it was found, so they can trust the right
   ones: `dataflow` (a value was traced from a request source into a sink by CIA's taint engines — within or

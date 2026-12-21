@@ -194,6 +194,70 @@ def test_html_encoder_on_error_message_does_not_hide_command_injection():
     assert "command_injection" in _cats(code)
 
 
+# ------------------------------------------------------------------ validator / coercion modelling
+def test_enum_coercion_is_safe():
+    code = (
+        "public class T {\n"
+        "  public void doGet(HttpServletRequest request) throws Exception {\n"
+        "    Status s = Status.valueOf(request.getParameter(\"s\"));\n"
+        "    stmt.executeQuery(\"SELECT * FROM t WHERE st = \" + s);\n"
+        "  }\n}"
+    )
+    assert analyze_java_taint(code) == []
+
+
+def test_numeric_coercion_helpers_are_safe():
+    for coerce in ("org.apache.commons.lang3.math.NumberUtils.toInt(request.getParameter(\"n\"))",
+                   "Integer.parseUnsignedInt(request.getParameter(\"n\"))",
+                   "com.google.common.primitives.Ints.tryParse(request.getParameter(\"n\"))"):
+        code = (
+            "public class T {\n"
+            "  public void doGet(HttpServletRequest request) throws Exception {\n"
+            f"    int n = {coerce};\n"
+            "    Runtime.getRuntime().exec(\"ping -c \" + n);\n"
+            "  }\n}"
+        )
+        assert analyze_java_taint(code) == [], coerce
+
+
+def test_allowlist_strip_is_safe():
+    # reassignment that strips every character outside an allow-list -> the result is constrained
+    code = (
+        "public class T {\n"
+        "  public void doGet(HttpServletRequest request) throws Exception {\n"
+        "    String id = request.getParameter(\"id\");\n"
+        "    id = id.replaceAll(\"[^0-9]\", \"\");\n"
+        "    stmt.executeQuery(\"SELECT * FROM t WHERE id = \" + id);\n"
+        "  }\n}"
+    )
+    assert analyze_java_taint(code) == []
+
+
+def test_denylist_replace_is_not_treated_as_sanitiser():
+    # a deny-list strip ([0-9], no caret) keeps injection metacharacters -> must still be flagged
+    code = (
+        "public class T {\n"
+        "  public void doGet(HttpServletRequest request) throws Exception {\n"
+        "    String q = request.getParameter(\"q\");\n"
+        "    q = q.replaceAll(\"[0-9]\", \"\");\n"
+        "    stmt.executeQuery(\"SELECT * FROM t WHERE n = '\" + q + \"'\");\n"
+        "  }\n}"
+    )
+    assert "sql_injection" in _cats(code)
+
+
+def test_string_valueof_is_not_a_sanitiser():
+    # String.valueOf only stringifies; it does not constrain the value, so the flow must still be flagged
+    code = (
+        "public class T {\n"
+        "  public void doGet(HttpServletRequest request) throws Exception {\n"
+        "    String q = String.valueOf(request.getParameter(\"q\"));\n"
+        "    stmt.executeQuery(\"SELECT * FROM t WHERE n = '\" + q + \"'\");\n"
+        "  }\n}"
+    )
+    assert "sql_injection" in _cats(code)
+
+
 def test_empty_and_parse_safe():
     assert analyze_java_taint("") == []
     assert analyze_java_taint("public class { broken {{{ ;;;") == []

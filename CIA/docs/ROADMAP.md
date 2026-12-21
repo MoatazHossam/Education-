@@ -71,9 +71,16 @@ do *not* suppress OWASP's opaque-predicate dead-branch false positives (`if (con
 — the taint genuinely can reach the sink there, so suppressing it would game the benchmark and cause real-world
 false negatives. See [OWASP_BENCHMARK.md](OWASP_BENCHMARK.md).
 
+**Wider validator modelling — landed (coercion + allow-list strip):** the taint engines now treat genuinely
+*transforming* validators as sanitisers: numeric coercion (`Integer.parseUnsignedInt`, `NumberUtils.toInt`,
+Guava `Ints.tryParse`, …), enum coercion (`<Enum>.valueOf(x)`, excluding `String.valueOf`), and allow-list
+**strips** (`x.replaceAll("[^…]","")` / `x.replace(/[^…]/g,"")`, negated class → empty). A bare `.matches()`
+*guard* is deliberately **not** modelled (it only tests, and gating is flow-sensitive), and neither is the OWASP
+opaque-predicate pattern. These do not appear in the OWASP Benchmark (measured: no change there); the value is
+fewer taint false positives on real code. Covered by unit tests incl. deny-list / `String.valueOf` must-still-flag
+guards.
+
 **Next in Horizon 1:**
-- ☐ Wider validator modelling where it is *correct* (e.g. allow-list regex validation, numeric/enum coercion)
-  — not the OWASP opaque-predicate pattern.
 - ☑ Weak-random (CWE-338) and weak-hash (CWE-328) **detectors for Java** — landed. `java.util.Random`/
   `Math.random` (excluding `SecureRandom`) and broken literal hash algorithms (`MessageDigest.getInstance("MD5"/
   "SHA-1"/…)`, `DigestUtils`, Guava `Hashing`). On OWASP: weakrand 0→**100%**, hash 0→**69%** (both 100%

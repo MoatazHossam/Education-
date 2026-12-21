@@ -164,8 +164,9 @@ def main() -> int:
         "",
         "> Honest reading: CIA's Java detection is static pattern rules + same-file and cross-file data-flow, "
         "measured on an external set (pass --helpers to enable the cross-file pass). Categories CIA does not "
-        "target (LDAP/XPath injection, trust boundary, secure cookie), and weak-random/weak-hash (no Java "
-        "detector), score recall 0. Numbers describe this dataset and this CIA version only.",
+        "target (LDAP/XPath injection, trust boundary, secure cookie) score recall 0. Weak-hash recall is "
+        "bounded by config-driven algorithm names CIA does not trace (literal weak algorithms are caught). "
+        "Numbers describe this dataset and this CIA version only.",
     ]
     report = "\n".join(lines)
     print(report)

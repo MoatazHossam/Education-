@@ -74,7 +74,10 @@ false negatives. See [OWASP_BENCHMARK.md](OWASP_BENCHMARK.md).
 **Next in Horizon 1:**
 - ☐ Wider validator modelling where it is *correct* (e.g. allow-list regex validation, numeric/enum coercion)
   — not the OWASP opaque-predicate pattern.
-- ☐ Weak-random (CWE-330/338) and weak-hash (CWE-328) **detectors for Java** (pattern gaps: both 0% on OWASP).
+- ☑ Weak-random (CWE-338) and weak-hash (CWE-328) **detectors for Java** — landed. `java.util.Random`/
+  `Math.random` (excluding `SecureRandom`) and broken literal hash algorithms (`MessageDigest.getInstance("MD5"/
+  "SHA-1"/…)`, `DigestUtils`, Guava `Hashing`). On OWASP: weakrand 0→**100%**, hash 0→**69%** (both 100%
+  precision), lifting overall recall 19.1→**40.8%**, precision 59.6→**75.9%**, Benchmark score 5.3→**27.0%**.
 - ☐ Confidence tiers surfaced in the UI (dataflow-backed vs pattern-only).
 - ☐ Ternary/comparison allow-list narrowing (a known same-file false-positive source to reduce).
 

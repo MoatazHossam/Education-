@@ -79,7 +79,7 @@ OWASP_TOP10_2021: tuple[OwaspEntry, ...] = (
     OwaspEntry("A01", "Broken Access Control",
                cwes=frozenset({"CWE-22", "CWE-352", "CWE-862", "CWE-863", "CWE-284", "CWE-732", "CWE-200"})),
     OwaspEntry("A02", "Cryptographic Failures",
-               cwes=frozenset({"CWE-327", "CWE-319", "CWE-916", "CWE-338", "CWE-295", "CWE-321", "CWE-312"})),
+               cwes=frozenset({"CWE-327", "CWE-328", "CWE-319", "CWE-916", "CWE-338", "CWE-295", "CWE-321", "CWE-312"})),
     OwaspEntry("A03", "Injection",
                cwes=frozenset({"CWE-79", "CWE-89", "CWE-78", "CWE-94", "CWE-95", "CWE-98", "CWE-611", "CWE-74"})),
     OwaspEntry("A04", "Insecure Design"),  # design-level; no static pattern CIA claims
@@ -128,6 +128,7 @@ CWE_NAMES: dict[str, str] = {
     "CWE-319": "Cleartext Transmission of Sensitive Information",
     "CWE-321": "Use of Hard-coded Cryptographic Key",
     "CWE-327": "Use of a Broken or Risky Cryptographic Algorithm",
+    "CWE-328": "Use of Weak Hash",
     "CWE-338": "Use of Cryptographically Weak PRNG",
     "CWE-347": "Improper Verification of Cryptographic Signature",
     "CWE-352": "Cross-Site Request Forgery (CSRF)",

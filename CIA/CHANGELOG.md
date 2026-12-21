@@ -3,6 +3,18 @@
 ## Unreleased
 
 ### Added
+- **Java weak-hash (CWE-328) and weak-PRNG (CWE-338) detectors (roadmap Horizon 1)** — two pattern rules for the
+  crypto gaps the external OWASP Benchmark exposed (both categories had **no Java detector**, so both scored 0%
+  recall). `CIA-SEC-CRYPTO-WEAK-HASH-JAVA` flags a broken **literal** hash algorithm
+  (`MessageDigest.getInstance("MD5"/"MD2"/"MD4"/"SHA-1"/…)`, Apache commons-codec `DigestUtils.md5/sha1`, Guava
+  `Hashing.md5/sha1`) — SHA-256/384/512 and config-driven algorithm names are deliberately not flagged.
+  `CIA-SEC-CRYPTO-WEAK-RANDOM-JAVA` flags `java.util.Random`/`Math.random` used as a PRNG (excluding
+  `SecureRandom`), at **LOW confidence / heuristic** with wording that it only matters for security-sensitive
+  values. On the external OWASP Benchmark this took **weakrand 0% → 100%** recall/precision and **hash 0% →
+  69%** recall at **100%** precision (the 40 misses are `.properties`-driven algorithm names CIA does not trace),
+  lifting **overall recall 19.1% → 40.8%**, **precision 59.6% → 75.9%** and the **Benchmark score 5.3% → 27.0%**
+  with **zero new false positives**. In-repo benchmark corpus extended (MD5/SHA-1 vs SHA-256, `java.util.Random`
+  vs `SecureRandom`), still 100%/100%; 9 new rule unit tests (positive + must-not-flag negatives); 759 tests pass.
 - **Category-specific sanitiser / validator modelling for taint analysis (roadmap Horizon 1)** — the taint
   engines now understand that an output encoder neutralises **one** sink family, not all. HTML/output encoders
   (`ESAPI.encoder().encodeForHTML`, `HtmlUtils.htmlEscape`, `StringEscapeUtils.escapeHtml`/`escapeHtml4`,

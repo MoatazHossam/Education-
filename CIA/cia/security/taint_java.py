@@ -32,8 +32,10 @@ from cia.core.masking import redact_line
 from cia.security.taint_common import (
     _IDENT,
     args_after,
+    blank_allowlist_strips,
     blank_sanitizers,
     code_only,
+    match_paren,
     split_args,
     split_logical_stmts,
 )
@@ -67,7 +69,16 @@ _SSRF_CTORS = ("URL", "URI")
 _SSRF_METHODS = ("getForObject", "getForEntity", "postForObject", "postForEntity", "exchange", "openStream")
 _SANITIZERS = ("Integer.parseInt", "Long.parseLong", "Double.parseDouble", "Float.parseFloat",
                "Boolean.parseBoolean", "Integer.valueOf", "Long.valueOf", "Double.valueOf",
-               "Short.parseShort", "Byte.parseByte", "UUID.fromString")
+               "Short.parseShort", "Byte.parseByte", "UUID.fromString",
+               # numeric coercions: the result is a number (or throws), so it cannot carry an injection payload
+               "Integer.parseUnsignedInt", "Long.parseUnsignedLong", "Integer.decode", "Long.decode",
+               "NumberUtils.toInt", "NumberUtils.toLong", "NumberUtils.toDouble", "NumberUtils.toFloat",
+               "Ints.tryParse", "Longs.tryParse", "Doubles.tryParse")
+# Enum coercion: ``SomeEnum.valueOf(x)`` returns one of a fixed set of constants (or throws), so its value is not
+# attacker-controlled. Matched as ``<Type>.valueOf(`` for a capitalised type, excluding ``String.valueOf`` (which
+# merely stringifies and does not constrain the value). Heuristic: a non-enum ``Foo.valueOf`` returning a raw
+# string would be a (rare) false negative.
+_ENUM_VALUEOF_RE = re.compile(r"(?<![\w$.])([A-Z][\w$]*)\s*\.\s*valueOf\s*\(")
 
 # Category-specific sanitizers: each neutralizes ONE sink family, not all. An HTML/output encoder stops
 # reflected XSS but does nothing against SQL/command/path injection, so it must be blanked only for the XSS
@@ -83,7 +94,20 @@ _CAT_SANITIZERS: dict[str, tuple[str, ...]] = {"xss": _XSS_SANITIZERS}
 
 
 def _blank_sanitizers(expr: str) -> str:
-    return blank_sanitizers(expr, _SANITIZERS)
+    # enum coercion: blank `<Type>.valueOf(...)` and its args, but never `String.valueOf` (which does not constrain)
+    pos = 0
+    while True:
+        m = _ENUM_VALUEOF_RE.search(expr, pos)
+        if not m:
+            break
+        if m.group(1) == "String":
+            pos = m.end()
+            continue
+        end = match_paren(expr, m.end() - 1)
+        expr = expr[: m.start()] + " " * (end - m.start()) + expr[end:]
+        pos = end
+    # allow_receiver so a package qualifier (java.lang.Integer.parseInt, ...math.NumberUtils.toInt) still matches
+    return blank_sanitizers(expr, _SANITIZERS, allow_receiver=True)
 
 
 def _java_params(params: str | None) -> tuple[list[str], set[str]]:
@@ -204,6 +228,7 @@ class _Analyzer:
                       safe_for: dict[str, set[str]] | None = None) -> bool:
         if not expr:
             return False
+        expr = blank_allowlist_strips(expr, "c")  # strip "x.replaceAll('[^..]','')" on the raw text first
         expr = _blank_sanitizers(code_only(expr))
         if category and category in _CAT_SANITIZERS:
             expr = blank_sanitizers(expr, _CAT_SANITIZERS[category], allow_receiver=True)

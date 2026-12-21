@@ -117,6 +117,30 @@ def test_no_source_no_findings():
     assert analyze_js_taint(code) == []
 
 
+def test_allowlist_strip_is_safe():
+    # stripping every character outside an allow-list constrains the value -> no command-injection flow
+    code = (
+        "const { exec } = require('child_process');\n"
+        "function h(req) {\n"
+        "  const id = req.query.id.replace(/[^0-9]/g, '');\n"
+        "  exec('ping -c ' + id);\n"
+        "}\n"
+    )
+    assert analyze_js_taint(code) == []
+
+
+def test_denylist_replace_is_not_a_sanitiser():
+    # a deny-list replace (no caret) does not constrain the value -> still flagged
+    code = (
+        "const { exec } = require('child_process');\n"
+        "function h(req) {\n"
+        "  const cmd = req.query.cmd.replace(/[0-9]/g, '');\n"
+        "  exec('ping ' + cmd);\n"
+        "}\n"
+    )
+    assert "command_injection" in _cats(code)
+
+
 def test_empty_and_parse_safe():
     assert analyze_js_taint("") == []
     assert analyze_js_taint("const x = ;;; {{{ broken") == []  # never raises

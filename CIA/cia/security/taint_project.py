@@ -29,6 +29,7 @@ from cia.core.masking import redact_line
 from cia.security.taint_common import (
     _IDENT,
     args_after,
+    blank_allowlist_strips,
     blank_sanitizers,
     code_only,
     split_args,
@@ -120,6 +121,7 @@ class _Project:
                       safe_for: dict[str, set[str]] | None = None) -> bool:
         if not expr:
             return False
+        expr = blank_allowlist_strips(expr, self.spec.strip_family)  # allow-list strip on the raw text first
         expr = self.spec.blank_sanitizers(code_only(expr))
         if category and category in self.spec.cat_sanitizers:
             expr = blank_sanitizers(expr, self.spec.cat_sanitizers[category], allow_receiver=True)

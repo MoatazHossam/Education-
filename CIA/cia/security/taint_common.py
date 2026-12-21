@@ -155,6 +155,33 @@ def blank_sanitizers(expr: str, sanitizers: tuple[str, ...], allow_receiver: boo
     return expr
 
 
+# Allow-list strip: ``x.replaceAll("[^...]", "")`` (Java) / ``x.replace(/[^...]/g, "")`` (JS) removes every
+# character *outside* an allow-list, so the result can only contain allow-listed characters and cannot carry an
+# injection metacharacter the list excludes. This is a real *transforming* validator (unlike a bare ``.matches()``
+# guard, which only tests and is flow-sensitive — not modelled here). Conservative by design: the class must be
+# NEGATED (``[^...]`` or ``\W``) and the replacement empty; a deny-list (``[...]``) or non-empty replacement is
+# not treated as sanitising. The receiver is a dotted identifier (``id`` / ``req.id`` / ``this.name``); an inline
+# ``getParameter(..).replaceAll(..)`` is not matched (reassignment is the dominant real-world shape).
+_STRIP_C = re.compile(
+    r"(?<![\w$.])[\w$]+(?:\s*\.\s*[\w$]+)*\s*\.\s*replaceAll\s*\(\s*"
+    r'"(?:\\\\W|\[\^[^"]*\])[+*]?"\s*,\s*""\s*\)')
+_STRIP_JS = re.compile(
+    r"(?<![\w$.])[\w$]+(?:\s*\.\s*[\w$]+)*\s*\.\s*replace(?:All)?\s*\(\s*"
+    r"/(?:\\W|\[\^[^/\n]*\])[+*]?/[a-z]*\s*,\s*(?:''|\"\"|``)\s*\)")
+
+
+def blank_allowlist_strips(expr: str, family: str) -> str:
+    """Blank ``x.replaceAll("[^...]","")`` / ``x.replace(/[^...]/g,"")`` spans (allow-list strips) so the
+    constrained result is not treated as tainted. Must run on the RAW expression (before string literals are
+    blanked), since it inspects the regex/string argument. ``family`` is ``"js"`` or anything else (Java/C)."""
+    pat = _STRIP_JS if family == "js" else _STRIP_C
+    while True:
+        m = pat.search(expr)
+        if not m:
+            return expr
+        expr = expr[: m.start()] + " " * (m.end() - m.start()) + expr[m.end():]
+
+
 def _last_nonspace(buf: list[str]) -> str:
     for ch in reversed(buf):
         if not ch.isspace():

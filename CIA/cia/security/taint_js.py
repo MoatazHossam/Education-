@@ -26,6 +26,7 @@ from cia.core.masking import redact_line
 from cia.security.taint_common import (
     _IDENT,
     args_after,
+    blank_allowlist_strips,
     blank_sanitizers,
     code_only,
     split_args,
@@ -167,6 +168,7 @@ class _Analyzer:
     def _expr_tainted(self, expr: str, tainted: set[str]) -> bool:
         if not expr:
             return False
+        expr = blank_allowlist_strips(expr, "js")  # strip "x.replace(/[^..]/g,'')" on the raw text first
         expr = _blank_sanitizers(code_only(expr))
         if _SOURCE_RE.search(expr):
             return True

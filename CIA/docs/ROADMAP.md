@@ -62,8 +62,18 @@ keyed by the callee's path (Java sinks are self-describing, so they needed none)
 `_regex_project_taint` phase; findings (`CIA-TAINT-JS-XF-*`, scanner `cia-taint`) flow to the DB, dashboard and
 SARIF like every other finding — covered by an end-to-end pipeline test.
 
+**Category-specific sanitiser modelling — landed:** output encoders are now modelled per sink family, not
+globally. HTML/output encoders (`encodeForHTML`, `HtmlUtils.htmlEscape`, `StringEscapeUtils.escapeHtml4`, …)
+neutralise the **XSS** sink only — never SQL/command/path, where they offer no protection and where blanking
+them would turn vulnerable cases into false negatives. On the external OWASP Benchmark this raised XSS precision
+61.3% → 65.7% and overall precision 58.7% → 59.6% (FPR 14.3% → 13.8%) with **recall unchanged**. We deliberately
+do *not* suppress OWASP's opaque-predicate dead-branch false positives (`if (cond) bar="const"; else bar=param;`)
+— the taint genuinely can reach the sink there, so suppressing it would game the benchmark and cause real-world
+false negatives. See [OWASP_BENCHMARK.md](OWASP_BENCHMARK.md).
+
 **Next in Horizon 1:**
-- ☐ Better **sanitiser / validator modelling** (the lever for OWASP precision / FPR).
+- ☐ Wider validator modelling where it is *correct* (e.g. allow-list regex validation, numeric/enum coercion)
+  — not the OWASP opaque-predicate pattern.
 - ☐ Weak-random (CWE-330/338) and weak-hash (CWE-328) **detectors for Java** (pattern gaps: both 0% on OWASP).
 - ☐ Confidence tiers surfaced in the UI (dataflow-backed vs pattern-only).
 - ☐ Ternary/comparison allow-list narrowing (a known same-file false-positive source to reduce).

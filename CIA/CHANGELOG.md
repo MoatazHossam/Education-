@@ -3,6 +3,22 @@
 ## Unreleased
 
 ### Added
+- **Category-specific sanitiser / validator modelling for taint analysis (roadmap Horizon 1)** — the taint
+  engines now understand that an output encoder neutralises **one** sink family, not all. HTML/output encoders
+  (`ESAPI.encoder().encodeForHTML`, `HtmlUtils.htmlEscape`, `StringEscapeUtils.escapeHtml`/`escapeHtml4`,
+  `encodeForJavaScript`, …) are modelled as **XSS-only** sanitisers: a value HTML-encoded before a reflected
+  output sink is no longer flagged, but the same encoder does **not** suppress a SQL / command / path sink
+  (where it provides no protection). The Java same-file engine (`taint_java`) and the cross-file engine
+  (`taint_project`) thread a sink *category* and a per-variable `safe_for` map through the data-flow, and
+  `taint_common.blank_sanitizers` gained `allow_receiver=True` to blank a method called on any receiver. On the
+  external OWASP Benchmark this raised **XSS precision 61.3% → 65.7%** and overall **precision 58.7% → 59.6%**
+  (FPR 14.3% → 13.8%, Benchmark score 4.7% → 5.3%) **with recall unchanged — zero new false negatives**. We
+  deliberately did *not* suppress OWASP's remaining opaque-predicate dead-branch false positives
+  (`if (cond) bar="const"; else bar=param;`): there the tainted value genuinely can reach the sink, so
+  suppressing it would be benchmark-gaming that introduces real-world false negatives (documented in
+  [docs/OWASP_BENCHMARK.md](docs/OWASP_BENCHMARK.md)). 4 new Java unit tests including the category-specificity
+  guard (an HTML encoder must not hide a SQLi/CMDi finding); 750 tests pass; in-repo benchmark unchanged at
+  100%/100%.
 - **Cross-file (project-level) taint analysis for JavaScript / TypeScript (roadmap Horizon 1)** — extends the
   `cia.security.taint_project` engine (added for Java) to JS/TS, following request input **across files**: a
   route handler that reads `req.query`/`req.body`/`process.argv` in one file and passes it into a helper defined

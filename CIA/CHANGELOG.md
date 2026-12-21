@@ -3,6 +3,22 @@
 ## Unreleased
 
 ### Added
+- **Cross-file (project-level) taint analysis for Java + multi-line statement handling (roadmap Horizon 1)** —
+  a new `cia.security.taint_project` engine follows tainted input **across files**: a Spring/servlet entry
+  point in one file that reads request input and passes it into a helper defined in another file which reaches
+  a SQL / command / path / SSRF / code / XSS sink is now reported, mirroring Python's `interproc` (summary
+  fixpoint with name-based call resolution: same-file first, else a unique project-wide definition, else
+  skipped — conservative by design). It is wired as its own project-level pass in `cia.security.phase`
+  (`_regex_project_taint`, gated by `analysis.interprocedural_taint`), writing `cia-taint` findings alongside
+  the existing Python cross-file pass. The same change taught the leaf scanner **multi-line statements**
+  (`taint_common.split_logical_stmts`): a sink split across lines — e.g. `conn.prepareStatement(\n  sql, …)` —
+  is now flattened before analysis, so same-file data-flow no longer misses the (common) case where the sink
+  call wraps. **Measured impact on the external OWASP Benchmark: overall recall 14.8% → 19.1%** (cmdi to 28.6%,
+  sqli 38.2%, xss 26.4%, pathtraver 24.1%) at ~59% precision — and the honest finding that the gain came from
+  the multi-line fix, *not* cross-file (the Benchmark's real sinks are in-file multi-line; the cross-file engine
+  adds 0 there but catches genuine cross-file flows our corpus exercises). 6 new project-level unit tests;
+  in-repo benchmark held at 100%/100%; 738 tests pass. See [docs/OWASP_BENCHMARK.md](docs/OWASP_BENCHMARK.md)
+  for the before/after and the `--helpers` reproduction.
 - **Java cross-function (same-file) taint analysis (roadmap Horizon 1.1)** — brings CIA's data-flow tracking to
   Java, the language where the external OWASP Benchmark exposed near-zero pattern-only detection.
   `cia.security.taint_java` follows request input — servlet `request.getParameter`/`getHeader`/… and Spring

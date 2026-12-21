@@ -45,9 +45,18 @@ the **external OWASP Benchmark**, this took overall recall **2.3% → 14.8%** (t
 ~20–26%) at steady precision — see [OWASP_BENCHMARK.md](OWASP_BENCHMARK.md). Shared leaf helpers were factored
 into `cia.security.taint_common`.
 
+**Cross-file (project-level) Java taint — landed:** `cia.security.taint_project` follows tainted input across
+files (entry point in one file → helper in another → sink), wired as its own project-level phase
+(`_regex_project_taint` in `cia.security.phase`), mirroring Python's `interproc`. The same change taught the
+scanner **multi-line statements** (`taint_common.split_logical_stmts`), so a sink call that wraps across lines
+(`conn.prepareStatement(\n sql, …)`) is no longer missed. Measured on the **external OWASP Benchmark** this took
+overall recall **14.8% → 19.1%** at ~59% precision — the honest finding being that the gain came from the
+multi-line fix (the Benchmark's real sinks are in-file multi-line), *not* from cross-file, which nonetheless
+catches genuine cross-file flows our corpus exercises. See [OWASP_BENCHMARK.md](OWASP_BENCHMARK.md).
+
 **Next in Horizon 1:**
-- ☐ Cross-**file** taint for JS/TS and Java (project-level, like Python's `interproc`), wired as its own phase —
-  the lever to push the OWASP recall higher (many tests route input through another file).
+- ☐ Cross-**file** taint for **JS/TS** (the `taint_project` engine is language-generic; needs an `analyze_js_project`
+  that carries per-file `child_process`-bound sink context, unlike Java whose sinks are self-describing).
 - ☐ Better **sanitiser / validator modelling** (the lever for OWASP precision / FPR).
 - ☐ Weak-random (CWE-330/338) and weak-hash (CWE-328) **detectors for Java** (pattern gaps: both 0% on OWASP).
 - ☐ Confidence tiers surfaced in the UI (dataflow-backed vs pattern-only).

@@ -32,7 +32,7 @@ from cia.security.taint_common import (
     blank_sanitizers,
     code_only,
     split_args,
-    split_stmts,
+    split_logical_stmts,
 )
 
 MAX_FINDINGS = 50
@@ -54,7 +54,9 @@ _CODE = ("CODE", "code_injection", "CWE-95", Severity.CRITICAL, "dynamic code ev
 _XSS = ("XSS", "xss", "CWE-79", Severity.MEDIUM, "HTTP response")
 
 _SQL_METHODS = ("executeQuery", "executeUpdate", "execute", "prepareStatement", "prepareCall",
-                "addBatch", "createQuery", "createNativeQuery", "createSQLQuery", "nativeQuery")
+                "addBatch", "createQuery", "createNativeQuery", "createSQLQuery", "nativeQuery",
+                # Spring JdbcTemplate (distinctive names, low false-positive risk)
+                "queryForObject", "queryForList", "queryForMap", "queryForRowSet", "batchUpdate")
 _PATH_CTORS = ("File", "FileInputStream", "FileOutputStream", "FileReader", "FileWriter", "RandomAccessFile")
 _FILES_METHODS = ("newInputStream", "newOutputStream", "readAllBytes", "readAllLines", "lines",
                   "newBufferedReader", "newBufferedWriter", "copy", "write", "delete")
@@ -118,6 +120,55 @@ def _build_funcs(code_nostr: str, code_str: str) -> list[_Func]:
     return funcs
 
 
+def java_sinks_on(line: str) -> list[tuple]:
+    """Return (meta, danger_arg_text) for every Java injection sink call on ``line``. Pure; reused by the
+    same-file engine and the project-level (cross-file) engine."""
+    results: list[tuple] = []
+
+    def emit(meta, m, idx=0):
+        args = split_args(args_after(line, m.end() - 1))
+        if not args:
+            return
+        if idx == -1:
+            results.append((meta, args[-1]))
+        elif 0 <= idx < len(args):
+            results.append((meta, args[idx]))
+
+    def emit_all(meta, m):  # any argument tainted matters (e.g. ProcessBuilder command parts)
+        inner = args_after(line, m.end() - 1)
+        if inner.strip():
+            results.append((meta, inner))
+
+    for meth in _SQL_METHODS:
+        for m in re.finditer(r"\.\s*" + meth + r"\s*\(", line):
+            emit(_SQLI, m)
+    for m in re.finditer(r"\.\s*exec\s*\(", line):            # Runtime.getRuntime().exec(cmd) / exec(cmd[], env[])
+        emit_all(_CMDI, m)
+    for m in re.finditer(r"\bnew\s+(?:[\w.]*\.)?ProcessBuilder\s*\(", line):
+        emit_all(_CMDI, m)
+    for m in re.finditer(r"\.\s*command\s*\(", line):         # ProcessBuilder.command(...)
+        emit_all(_CMDI, m)
+    for ctor in _PATH_CTORS:
+        for m in re.finditer(r"\bnew\s+(?:[\w.]*\.)?" + ctor + r"\s*\(", line):
+            emit(_PATH, m)
+    for m in re.finditer(r"\bPaths\s*\.\s*get\s*\(", line):
+        emit(_PATH, m)
+    for meth in _FILES_METHODS:
+        for m in re.finditer(r"\bFiles\s*\.\s*" + meth + r"\s*\(", line):
+            emit(_PATH, m)
+    for ctor in _SSRF_CTORS:
+        for m in re.finditer(r"\bnew\s+(?:[\w.]*\.)?" + ctor + r"\s*\(", line):
+            emit(_SSRF, m)
+    for meth in _SSRF_METHODS:
+        for m in re.finditer(r"\.\s*" + meth + r"\s*\(", line):
+            emit(_SSRF, m)
+    for m in re.finditer(r"\.\s*eval\s*\(", line):            # ScriptEngine.eval(...)
+        emit(_CODE, m)
+    for m in re.finditer(r"getWriter\s*\(\s*\)\s*\.\s*(?:print|println|write|format|append)\s*\(", line):
+        emit(_XSS, m)
+    return results
+
+
 class _Analyzer:
     def __init__(self, code_str: str, code_nostr: str) -> None:
         self.funcs = _build_funcs(code_nostr, code_str)
@@ -130,50 +181,7 @@ class _Analyzer:
         self.family: dict[str, tuple] = {}
 
     def _sinks_on(self, line: str):
-        results: list[tuple] = []
-
-        def emit(meta, m, idx=0):
-            args = split_args(args_after(line, m.end() - 1))
-            if not args:
-                return
-            if idx == -1:
-                results.append((meta, args[-1]))
-            elif 0 <= idx < len(args):
-                results.append((meta, args[idx]))
-
-        def emit_all(meta, m):  # any argument tainted matters (e.g. ProcessBuilder command parts)
-            inner = args_after(line, m.end() - 1)
-            if inner.strip():
-                results.append((meta, inner))
-
-        for meth in _SQL_METHODS:
-            for m in re.finditer(r"\.\s*" + meth + r"\s*\(", line):
-                emit(_SQLI, m)
-        for m in re.finditer(r"\.\s*exec\s*\(", line):            # Runtime.getRuntime().exec(...)
-            emit(_CMDI, m)
-        for m in re.finditer(r"\bnew\s+(?:[\w.]*\.)?ProcessBuilder\s*\(", line):
-            emit_all(_CMDI, m)
-        for m in re.finditer(r"\.\s*command\s*\(", line):         # ProcessBuilder.command(...)
-            emit_all(_CMDI, m)
-        for ctor in _PATH_CTORS:
-            for m in re.finditer(r"\bnew\s+(?:[\w.]*\.)?" + ctor + r"\s*\(", line):
-                emit(_PATH, m)
-        for m in re.finditer(r"\bPaths\s*\.\s*get\s*\(", line):
-            emit(_PATH, m)
-        for meth in _FILES_METHODS:
-            for m in re.finditer(r"\bFiles\s*\.\s*" + meth + r"\s*\(", line):
-                emit(_PATH, m)
-        for ctor in _SSRF_CTORS:
-            for m in re.finditer(r"\bnew\s+(?:[\w.]*\.)?" + ctor + r"\s*\(", line):
-                emit(_SSRF, m)
-        for meth in _SSRF_METHODS:
-            for m in re.finditer(r"\.\s*" + meth + r"\s*\(", line):
-                emit(_SSRF, m)
-        for m in re.finditer(r"\.\s*eval\s*\(", line):            # ScriptEngine.eval(...)
-            emit(_CODE, m)
-        for m in re.finditer(r"getWriter\s*\(\s*\)\s*\.\s*(?:print|println|write|format|append)\s*\(", line):
-            emit(_XSS, m)
-        return results
+        return java_sinks_on(line)
 
     def _expr_tainted(self, expr: str, tainted: set[str]) -> bool:
         if not expr:
@@ -203,37 +211,36 @@ class _Analyzer:
         if with_sources:
             tainted |= func.src_params
         hit_sink = ret_tainted = False
-        for off, raw in enumerate(func.body.split("\n")):
-            line_no = func.line + off
-            evidence = raw.strip()
-            for stmt in split_stmts(raw):
-                for meta, danger in self._sinks_on(stmt):
-                    if self._expr_tainted(danger, tainted):
+        for loff, stmt in split_logical_stmts(func.body):  # logical statements may span physical lines
+            line_no = func.line + loff
+            evidence = stmt[:200]
+            for meta, danger in self._sinks_on(stmt):
+                if self._expr_tainted(danger, tainted):
+                    hit_sink = True
+                    if emit is not None and len(emit) < MAX_FINDINGS:
+                        emit.append(("same", meta, line_no, evidence))
+            rm = re.search(r"\breturn\b(.*)", stmt)
+            if rm and self._expr_tainted(rm.group(1), tainted):
+                ret_tainted = True
+            for m in re.finditer(r"\b(" + _IDENT + r")\s*\(", stmt):
+                fn = m.group(1)
+                callee = self.by_name.get(fn)
+                if callee is None or callee is func or not self.sink_params.get(fn):
+                    continue
+                sp = self.sink_params[fn]
+                for idx, arg in enumerate(split_args(args_after(stmt, m.end() - 1))):
+                    if idx < len(callee.params) and callee.params[idx] in sp and self._expr_tainted(arg, tainted):
                         hit_sink = True
                         if emit is not None and len(emit) < MAX_FINDINGS:
-                            emit.append(("same", meta, line_no, evidence))
-                rm = re.search(r"\breturn\b(.*)", stmt)
-                if rm and self._expr_tainted(rm.group(1), tainted):
-                    ret_tainted = True
-                for m in re.finditer(r"\b(" + _IDENT + r")\s*\(", stmt):
-                    fn = m.group(1)
-                    callee = self.by_name.get(fn)
-                    if callee is None or callee is func or not self.sink_params.get(fn):
-                        continue
-                    sp = self.sink_params[fn]
-                    for idx, arg in enumerate(split_args(args_after(stmt, m.end() - 1))):
-                        if idx < len(callee.params) and callee.params[idx] in sp and self._expr_tainted(arg, tainted):
-                            hit_sink = True
-                            if emit is not None and len(emit) < MAX_FINDINGS:
-                                emit.append(("cross", fn, line_no, evidence))
-                am = re.search(r"(?:final\s+)?[\w.$<>\[\]]+\s+(" + _IDENT + r")\s*=\s*(?!=)(.+)$", stmt) or \
-                    re.search(r"(?<![=!<>+\-*/%&|^])\b(" + _IDENT + r")\s*=\s*(?!=)(.+)$", stmt)
-                if am:
-                    name, rhs = am.group(1), am.group(2)
-                    if self._expr_tainted(rhs, tainted):
-                        tainted.add(name)
-                    elif name in tainted:
-                        tainted.discard(name)
+                            emit.append(("cross", fn, line_no, evidence))
+            am = re.search(r"(?:final\s+)?[\w.$<>\[\]]+\s+(" + _IDENT + r")\s*=\s*(?!=)(.+)$", stmt) or \
+                re.search(r"(?<![=!<>+\-*/%&|^])\b(" + _IDENT + r")\s*=\s*(?!=)(.+)$", stmt)
+            if am:
+                name, rhs = am.group(1), am.group(2)
+                if self._expr_tainted(rhs, tainted):
+                    tainted.add(name)
+                elif name in tainted:
+                    tainted.discard(name)
         return hit_sink, ret_tainted
 
     def compute_summaries(self) -> None:

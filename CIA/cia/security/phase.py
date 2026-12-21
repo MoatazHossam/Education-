@@ -469,6 +469,64 @@ def _interproc_taint(ctx: PipelineContext) -> int:
     return len(out)
 
 
+def _regex_project_taint(ctx: PipelineContext) -> int:
+    """Cross-**file** taint for the regex engines (Java now; JS/TS later), the project-level counterpart to the
+    same-file pass that runs per file in ``scan_text``. Only flows that cross a file boundary are reported here,
+    so same-file findings are not duplicated. Scanner ``cia-taint`` => idempotent on re-run.
+    """
+    if not getattr(ctx.settings.analysis, "interprocedural_taint", True):
+        return 0
+    from cia.security.taint_project import analyze_java_project
+
+    langs = {"Java": analyze_java_project}
+    max_files = int(getattr(ctx.settings.analysis, "interproc_max_files", 2000))
+    max_bytes = int(getattr(ctx.settings.analysis, "max_source_file_bytes", 2 * 1024 * 1024))
+    total = 0
+    for language, analyze in langs.items():
+        with ctx.session() as s:
+            rows = s.execute(
+                select(FileRecord.id, FileRecord.rel_path, FileRecord.project_id)
+                .where(FileRecord.run_id == ctx.run_id, FileRecord.language == language,
+                       FileRecord.is_vendor.is_(False), FileRecord.is_generated.is_(False))
+                .order_by(FileRecord.rel_path)
+            ).all()
+        if not rows:
+            continue
+        by_proj: dict[int | None, list[tuple[int, str]]] = defaultdict(list)
+        for fid, rel, pid in rows:
+            by_proj[pid].append((fid, rel))
+        out: list[dict[str, Any]] = []
+        for pid, items in by_proj.items():
+            ctx.cancel.check()
+            files: dict[str, str] = {}
+            fid_by_path: dict[str, int] = {}
+            for fid, rel in items[:max_files]:
+                try:
+                    p = ctx.abs_path(rel)
+                    if p.stat().st_size > max_bytes:
+                        continue
+                    files[rel] = p.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+                fid_by_path[rel] = fid
+            if not files:
+                continue
+            for f in analyze(files):
+                meta = dict(f.metadata)
+                out.append({
+                    "run_id": ctx.run_id, "project_id": pid, "file_id": fid_by_path.get(f.path), "path": f.path,
+                    "line": f.line, "rule_id": f.rule_id, "category": f.category, "finding_class": "vulnerability",
+                    "severity": f.severity, "confidence": f.confidence, "verification_status": f.verification,
+                    "title": f.title[:300], "description": f.description[:3000], "evidence": f.evidence,
+                    "remediation": f.remediation, "scanner": TAINT_SCANNER, "cwe": f.cwe,
+                    "fingerprint": _fp(f.rule_id, f.path, f.line, meta.get("callee", "")), "metadata_json": json.dumps(meta)})
+        if out:
+            with ctx.session() as s:
+                ctx.bulk_insert(s, SecurityFinding, out)
+            total += len(out)
+    return total
+
+
 def risk_summary(findings: list[tuple[str, str, str, str, str]]) -> dict[str, Any]:
     """findings: list of (severity, confidence, verification_status, finding_class, rule_id)."""
     sev = Counter(f[0] for f in findings)
@@ -546,6 +604,7 @@ def run_security_scan(ctx: PipelineContext) -> None:
     ctx.cancel.check()
     n_dedup = _dedup_sca(ctx)
     n_taint = _interproc_taint(ctx)
+    n_taint += _regex_project_taint(ctx)  # cross-file Java taint (JS/TS cross-file is a later slice)
     ctx.cancel.check()
     n_merged = _calibrate_findings(ctx)
     n_unused = _reachability_filter(ctx)

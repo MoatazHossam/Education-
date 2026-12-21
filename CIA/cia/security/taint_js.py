@@ -27,7 +27,7 @@ from cia.security.taint_common import (
     blank_sanitizers,
     code_only,
     split_args,
-    split_stmts,
+    split_logical_stmts,
 )
 
 MAX_FINDINGS = 50
@@ -180,40 +180,39 @@ class _Analyzer:
     def _run(self, func: _Func, seed: set[str], emit: list | None):
         tainted = set(seed)
         hit_sink = ret_tainted = src_return = False
-        for off, raw in enumerate(func.body.split("\n")):
-            line_no = func.line + off
-            evidence = raw.strip()
-            for stmt in split_stmts(raw):
-                for meta, danger in self._sinks_on(stmt):
-                    if self._expr_tainted(danger, tainted):
+        for loff, stmt in split_logical_stmts(func.body):  # logical statements may span physical lines
+            line_no = func.line + loff
+            evidence = stmt[:200]
+            for meta, danger in self._sinks_on(stmt):
+                if self._expr_tainted(danger, tainted):
+                    hit_sink = True
+                    if emit is not None and len(emit) < MAX_FINDINGS:
+                        emit.append(("same", meta, line_no, evidence))
+            rm = re.search(r"\breturn\b(.*)", stmt)
+            if rm:
+                if _SOURCE_RE.search(code_only(rm.group(1))):
+                    src_return = ret_tainted = True
+                elif self._expr_tainted(rm.group(1), tainted):
+                    ret_tainted = True
+            for m in re.finditer(r"\b(" + _IDENT + r")\s*\(", stmt):
+                fn = m.group(1)
+                callee = self.by_name.get(fn)
+                if callee is None or callee is func or not self.sink_params.get(fn):
+                    continue
+                sp = self.sink_params[fn]
+                for idx, arg in enumerate(split_args(args_after(stmt, m.end() - 1))):
+                    if idx < len(callee.params) and callee.params[idx] in sp and self._expr_tainted(arg, tainted):
                         hit_sink = True
                         if emit is not None and len(emit) < MAX_FINDINGS:
-                            emit.append(("same", meta, line_no, evidence))
-                rm = re.search(r"\breturn\b(.*)", stmt)
-                if rm:
-                    if _SOURCE_RE.search(code_only(rm.group(1))):
-                        src_return = ret_tainted = True
-                    elif self._expr_tainted(rm.group(1), tainted):
-                        ret_tainted = True
-                for m in re.finditer(r"\b(" + _IDENT + r")\s*\(", stmt):
-                    fn = m.group(1)
-                    callee = self.by_name.get(fn)
-                    if callee is None or callee is func or not self.sink_params.get(fn):
-                        continue
-                    sp = self.sink_params[fn]
-                    for idx, arg in enumerate(split_args(args_after(stmt, m.end() - 1))):
-                        if idx < len(callee.params) and callee.params[idx] in sp and self._expr_tainted(arg, tainted):
-                            hit_sink = True
-                            if emit is not None and len(emit) < MAX_FINDINGS:
-                                emit.append(("cross", fn, line_no, evidence))
-                am = re.search(r"(?:const|let|var)\s+(" + _IDENT + r")\s*(?::[^=;]+?)?=\s*(?!=)(.+)$", stmt) or \
-                    re.search(r"(?<![=!<>+\-*/%&|^])\b(" + _IDENT + r")\s*=\s*(?!=)(.+)$", stmt)
-                if am:
-                    name, rhs = am.group(1), am.group(2)
-                    if self._expr_tainted(rhs, tainted):
-                        tainted.add(name)
-                    elif name in tainted:
-                        tainted.discard(name)
+                            emit.append(("cross", fn, line_no, evidence))
+            am = re.search(r"(?:const|let|var)\s+(" + _IDENT + r")\s*(?::[^=;]+?)?=\s*(?!=)(.+)$", stmt) or \
+                re.search(r"(?<![=!<>+\-*/%&|^])\b(" + _IDENT + r")\s*=\s*(?!=)(.+)$", stmt)
+            if am:
+                name, rhs = am.group(1), am.group(2)
+                if self._expr_tainted(rhs, tainted):
+                    tainted.add(name)
+                elif name in tainted:
+                    tainted.discard(name)
         return hit_sink, ret_tainted, src_return
 
     def compute_summaries(self) -> None:

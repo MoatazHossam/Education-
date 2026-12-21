@@ -5,61 +5,53 @@ CIA's authors. This page records CIA measured against the **OWASP Benchmark v1.2
 cases authored by the OWASP project — so the number comes from a dataset we did not write. We publish it **even
 though it is low**, because an honest external figure is worth more than a flattering internal one.
 
-## Result (CIA 1.0.0, 2026-12-21) — with same-file Java data-flow
+## Result (CIA 1.0.0, 2026-12-21) — with Java data-flow + multi-line + cross-file
 
 | OWASP category | CIA targets? | Precision | Recall | TP | FP | FN | TN |
 |---|:--:|--:|--:|--:|--:|--:|--:|
-| cmdi | yes | 55.6% | 19.8% | 25 | 20 | 101 | 105 |
+| cmdi | yes | 66.7% | 28.6% | 36 | 18 | 90 | 107 |
 | crypto | yes | 55.0% | 25.4% | 33 | 27 | 97 | 89 |
 | hash | yes | — | 0.0% | 0 | 0 | 129 | 107 |
-| pathtraver | yes | 49.2% | 21.8% | 29 | 30 | 104 | 105 |
-| sqli | yes | 55.1% | 21.7% | 59 | 48 | 213 | 184 |
+| pathtraver | yes | 51.6% | 24.1% | 32 | 30 | 101 | 105 |
+| sqli | yes | 58.4% | 38.2% | 104 | 74 | 168 | 158 |
 | weakrand | yes | — | 0.0% | 0 | 0 | 218 | 275 |
-| xss | yes | 60.6% | 25.6% | 63 | 41 | 183 | 168 |
+| xss | yes | 61.3% | 26.4% | 65 | 41 | 181 | 168 |
 | ldapi | no | — | 0.0% | 0 | 0 | 27 | 32 |
 | securecookie | no | — | 0.0% | 0 | 0 | 36 | 31 |
 | trustbound | no | — | 0.0% | 0 | 0 | 83 | 43 |
 | xpathi | no | — | 0.0% | 0 | 0 | 15 | 20 |
-| **overall** |  | **55.7%** | **14.8%** | 209 | 166 | 1206 | 1159 |
+| **overall** |  | **58.7%** | **19.1%** | 270 | 190 | 1145 | 1135 |
 
-**OWASP Benchmark score (Youden's J = TPR − FPR): 2.2%** (TPR 14.8%, FPR 12.5%).
+**OWASP Benchmark score (Youden's J = TPR − FPR): 4.7%** (TPR 19.1%, FPR 14.3%).
 
-### Before vs after Java data-flow
+### The journey (each step measured on this external set)
 
-| | Recall | Precision | Benchmark score |
+| Step | Recall | Precision | Benchmark score |
 |---|--:|--:|--:|
-| Pattern rules only (first measurement) | 2.3% | 55.0% | 0.3% |
-| **+ same-file data-flow ([`taint_java`](../cia/security/taint_java.py))** | **14.8%** | **55.7%** | **2.2%** |
+| Pattern rules only | 2.3% | 55.0% | 0.3% |
+| + same-file data-flow ([`taint_java`](../cia/security/taint_java.py)) | 14.8% | 55.7% | 2.2% |
+| **+ multi-line statements, more sinks, cross-file engine** | **19.1%** | **58.7%** | **4.7%** |
 
-The four injection categories went from **0% recall to ~20–26%** (sqli 0→21.7%, cmdi 0→19.8%, pathtraver
-0→21.8%, xss 0→25.6%) while precision held, exactly as the roadmap predicted: the OWASP Benchmark is a
-*data-flow* benchmark, so data-flow is what moves it.
+Overall recall is now **8.3×** the pattern-only baseline, at *higher* precision. sqli 2.3→38.2%, cmdi 0→28.6%,
+pathtraver 0→24.1%, xss 0→26.4%.
 
-## What this means (honestly)
+## What moved the number — and what didn't (honestly)
 
-The OWASP Benchmark reaches sinks through variables built earlier — e.g.:
+- **Multi-line statement handling was the big lever.** The OWASP sinks are in the test file but written across
+  several physical lines, e.g. `conn.prepareStatement(\n sql, TYPE_FORWARD_ONLY, ...)`. The engines now work on
+  *logical* statements (joining physical lines, keeping array/object initializers intact), so these are seen.
+- **More sink coverage helped** — Spring `JdbcTemplate.queryForObject`/… and `Runtime.exec(cmd[], env[])`
+  (all-argument) forms.
+- **Cross-file taint ([`taint_project`](../cia/security/taint_project.py)) is wired but added 0 here** — a fully
+  honest result. The OWASP flows that *look* cross-file (`DatabaseHelper.printResults(statement, sql, ...)`)
+  actually have the real sink (`prepareStatement(sql)`) in the test file; the helper only prints. Cross-file
+  taint is a genuine capability for real codebases (where the sink lives in another file); this benchmark just
+  doesn't exercise it.
 
-```java
-String sql = "... " + param;              // built here
-CallableStatement st = conn.prepareCall(sql);
-st.executeQuery();                         // bare variable at the sink
-```
-
-CIA's Java *pattern* rules only fire when the injection is visible on the sink line, so they can't reach this
-shape. CIA's new **same-file data-flow** ([`taint_java`](../cia/security/taint_java.py)) follows the value from
-the request source through the variable (and across helper methods in the same file) to the sink, which is why
-recall jumped. It is still a first slice, honestly bounded:
-
-- **Same-file only.** Many OWASP tests route the value through another *file*; cross-file Java data-flow (like
-  Python's [`interproc`](../cia/security/interproc.py)) is the next step and should raise recall further.
-- **Precision ~56% / FPR 12.5%.** The benign ("safe") OWASP variants sanitise with validators CIA doesn't model
-  yet, so they read as tainted. Better sanitiser modelling is the lever for precision.
-- **`weakrand` and `hash` stay 0** — CIA has no weak-random / weak-hash *detector* for Java (a pattern gap, not
-  a data-flow one). The four categories CIA doesn't target (LDAP/XPath injection, trust boundary, secure
-  cookie) are recall 0 by design.
-
-This benchmark is the yardstick for the roadmap's depth work; re-run it as cross-file Java data-flow and
-sanitiser modelling land, and report the delta.
+Still honestly bounded: **precision ~59% / FPR 14%** — benign OWASP variants sanitise with validators CIA
+doesn't model yet (the lever for precision). **`weakrand`/`hash` stay 0** — no Java weak-random/weak-hash
+*detector* (a pattern gap, not data-flow). LDAP/XPath injection, trust boundary and secure cookie are not
+targeted. Re-run this as sanitiser modelling and JS cross-file land, and report the delta.
 
 ## Reproduce
 
@@ -68,13 +60,17 @@ then run the scorer:
 
 ```bash
 BASE=https://raw.githubusercontent.com/OWASP-Benchmark/BenchmarkJava/master
-mkdir -p /tmp/owasp/testcode
+SRC=$BASE/src/main/java/org/owasp/benchmark
+mkdir -p /tmp/owasp/testcode /tmp/owasp/helpers
 curl -sS "$BASE/expectedresults-1.2.csv" -o /tmp/owasp/expectedresults-1.2.csv
 tail -n +2 /tmp/owasp/expectedresults-1.2.csv | cut -d, -f1 | tr -d ' ' | \
-  xargs -P24 -I{} sh -c 'curl -sS "$0/src/main/java/org/owasp/benchmark/testcode/{}.java" \
-    -o /tmp/owasp/testcode/{}.java' "$BASE"
+  xargs -P24 -I{} sh -c 'curl -sS "$0/testcode/{}.java" -o /tmp/owasp/testcode/{}.java' "$SRC"
+for h in Utils DatabaseHelper SeparateClassRequest ThingInterface ThingFactory LDAPManager; do
+  curl -sS "$SRC/helpers/$h.java" -o /tmp/owasp/helpers/$h.java; done
 
-python scripts/owasp_benchmark.py --testcode /tmp/owasp/testcode --csv /tmp/owasp/expectedresults-1.2.csv
+# --helpers enables the cross-file pass (same as the pipeline); omit it for per-file only.
+python scripts/owasp_benchmark.py --testcode /tmp/owasp/testcode --csv /tmp/owasp/expectedresults-1.2.csv \
+  --helpers /tmp/owasp/helpers
 ```
 
 Scoring follows the OWASP convention: one test file = one case; a vulnerable case is a true positive when CIA

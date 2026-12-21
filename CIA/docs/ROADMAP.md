@@ -38,9 +38,19 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Keep this file up
 - ☑ **Landed cross-function (same-file) dataflow for JS/TS** (`cia.security.taint_js`, wired into `scan_text`);
   benchmark held at precision 100% / recall 100% with the new cases, and 16 unit tests cover it.
 
+**Java data-flow — landed (same-file):** `cia.security.taint_java` brings the same cross-function taint to
+Java (sources: `request.get*` + Spring `@RequestParam`/`@PathVariable`/…; sinks: JDBC, `Runtime.exec`/
+`ProcessBuilder`, file/path, `new URL`/`RestTemplate`, `ScriptEngine.eval`, response-writer XSS). Measured on
+the **external OWASP Benchmark**, this took overall recall **2.3% → 14.8%** (the four injection categories 0% →
+~20–26%) at steady precision — see [OWASP_BENCHMARK.md](OWASP_BENCHMARK.md). Shared leaf helpers were factored
+into `cia.security.taint_common`.
+
 **Next in Horizon 1:**
-- ☐ Cross-**file** JS/TS taint (project-level, like Python's `interproc`), wired as its own phase.
-- ☐ Confidence tiers surfaced in the UI (dataflow-backed vs pattern-only) and Java support.
+- ☐ Cross-**file** taint for JS/TS and Java (project-level, like Python's `interproc`), wired as its own phase —
+  the lever to push the OWASP recall higher (many tests route input through another file).
+- ☐ Better **sanitiser / validator modelling** (the lever for OWASP precision / FPR).
+- ☐ Weak-random (CWE-330/338) and weak-hash (CWE-328) **detectors for Java** (pattern gaps: both 0% on OWASP).
+- ☐ Confidence tiers surfaced in the UI (dataflow-backed vs pattern-only).
 - ☐ Ternary/comparison allow-list narrowing (a known same-file false-positive source to reduce).
 
 ---

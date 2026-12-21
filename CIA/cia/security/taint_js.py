@@ -5,33 +5,12 @@ function boundaries within one file**: a route handler that reads ``req.query`` 
 through a local variable — into a helper that reaches an injection sink is reported, even though no single line
 is suspicious on its own.
 
-Design (mirrors ``cia.security.interproc`` for Python, but there is no JS parser — we reuse the project's
-regex + brace-matching scanner, so this is heuristic and labelled as such):
-
-1. **Function models.** ``cia.analyzers.common.parse_blocks`` + ``annotate_blocks`` give every function /
-   method / arrow with its name, parameter list and body span.
-2. **Summaries (a fixpoint).** For each function we compute, conservatively:
-   * ``sink_params`` — parameters whose taint reaches an injection sink inside the function (directly, or
-     through a call it makes to another same-file function), plus the sink *family* each reaches;
-   * ``returns_source`` — the function can return a value derived from a request source;
-   * ``returns_params`` — parameters whose taint reaches the function's ``return`` expression.
-   Because functions call each other, the summaries are recomputed until they stop growing.
-3. **Finding generation.** Seeding taint from request sources, we report:
-   * **same function** — a source reaches a sink inside one function (confidence medium);
-   * **argument-to-sink** — a tainted value is passed into a same-file function at a parameter that reaches a
-     sink (confidence low — cross-function).
-
-Honest limits (by design, to keep precision high — we prefer false negatives to false positives):
-  * No JS engine or parser runs; structure is recovered by the brace scanner, so unusual formatting, heavy
-    minification or exotic syntax can be missed.
-  * Call resolution is **name-based and same-file only** (cross-file JS taint is a later slice; cross-file for
-    Python already exists in ``interproc``). Dynamic dispatch and computed members are not resolved.
-  * Sources are the request object (``req`` / ``request`` / ``ctx`` ``.query/.body/.params/...``) and
-    ``process.argv``. Command-injection sinks are only names actually bound from ``child_process`` (so a
-    ``RegExp.prototype.exec`` is never mistaken for a shell call).
-  * Flow-insensitive across branches; not a proof of exploitability.
-
-Pure and side-effect free: :func:`analyze_js_taint` takes source text and returns a ``SecurityRec`` list.
+Mirrors ``cia.security.interproc`` (Python) but there is no JS parser — it reuses the project's regex +
+brace-matching scanner, so it is heuristic and labelled as such. Shared leaf helpers live in
+``cia.security.taint_common``. See that module and the git history for the full design notes; honest limits:
+same-file only (cross-*file* JS is a later slice), name-based resolution, flow-insensitive, not a proof of
+exploitability. Command sinks are only names bound from ``child_process`` (never ``RegExp.prototype.exec``);
+numeric coercions are sanitizers; string-literal text is ignored while ``${…}`` interpolation is followed.
 """
 
 from __future__ import annotations
@@ -42,11 +21,17 @@ from cia.analyzers.base import SecurityRec
 from cia.analyzers.common import annotate_blocks, parse_blocks, strip_source
 from cia.core.constants import Confidence, Severity, Verification
 from cia.core.masking import redact_line
+from cia.security.taint_common import (
+    _IDENT,
+    args_after,
+    blank_sanitizers,
+    code_only,
+    split_args,
+    split_stmts,
+)
 
 MAX_FINDINGS = 50
 MAX_ITERATIONS = 8  # summary fixpoint bound (summaries only grow)
-
-_IDENT = r"[A-Za-z_$][\w$]*"
 
 _SOURCE_RE = re.compile(
     r"\b(?:req|request)\s*\.\s*(?:query|body|params|param|headers|header|cookies|rawBody|url|originalUrl)\b"
@@ -64,6 +49,11 @@ _CODE = ("CODE", "code_injection", "CWE-95", Severity.CRITICAL, "dynamic code ev
 _SQL_METHODS = ("query", "execute", "raw", "unsafe", "$queryRawUnsafe", "$executeRawUnsafe")
 _SSRF_CALLS = ("fetch", "axios", "got", "superagent")
 _SSRF_METHODS = ("get", "post", "put", "delete", "patch", "head", "request")
+_SANITIZERS = ("Number", "parseInt", "parseFloat", "BigInt", "Boolean")
+
+
+def _blank_sanitizers(expr: str) -> str:
+    return blank_sanitizers(expr, _SANITIZERS)
 
 
 def _child_process_names(code: str) -> tuple[set[str], set[str]]:
@@ -84,178 +74,6 @@ def _child_process_names(code: str) -> tuple[set[str], set[str]]:
     return bare, ns
 
 
-def _split_args(arglist: str) -> list[str]:
-    """Split a call's argument text on top-level commas (respecting (), [], {}, and string literals)."""
-    out: list[str] = []
-    depth = 0
-    quote = ""
-    cur: list[str] = []
-    prev = ""
-    for ch in arglist:
-        if quote:
-            cur.append(ch)
-            if ch == quote and prev != "\\":
-                quote = ""
-            prev = ch
-            continue
-        if ch in "'\"`":
-            quote = ch
-            cur.append(ch)
-        elif ch in "([{":
-            depth += 1
-            cur.append(ch)
-        elif ch in ")]}":
-            depth -= 1
-            cur.append(ch)
-        elif ch == "," and depth == 0:
-            out.append("".join(cur))
-            cur = []
-        else:
-            cur.append(ch)
-        prev = ch
-    if cur:
-        out.append("".join(cur))
-    return [a.strip() for a in out]
-
-
-def _code_only(expr: str) -> str:
-    """Blank plain string-literal text but keep ``${...}`` template interpolation code.
-
-    So matching a tainted variable or a source ignores characters that merely sit inside a string
-    (e.g. the word ``id`` in ``'... WHERE id = ?'``) while still seeing ``${id}`` interpolation.
-    """
-    out: list[str] = []
-    i, n = 0, len(expr)
-    while i < n:
-        ch = expr[i]
-        if ch in "'\"":
-            j = i + 1
-            while j < n and not (expr[j] == ch and expr[j - 1] != "\\"):
-                j += 1
-            out.append(" " * (j - i + 1))
-            i = j + 1
-        elif ch == "`":
-            out.append(" ")
-            i += 1
-            while i < n and expr[i] != "`":
-                if expr[i] == "$" and i + 1 < n and expr[i + 1] == "{":
-                    out.append("  ")
-                    i += 2
-                    depth = 1
-                    while i < n and depth:
-                        if expr[i] == "{":
-                            depth += 1
-                        elif expr[i] == "}":
-                            depth -= 1
-                        out.append(expr[i] if depth else " ")
-                        i += 1
-                else:
-                    out.append(" ")
-                    i += 1
-            out.append(" ")
-            i += 1
-        else:
-            out.append(ch)
-            i += 1
-    return "".join(out)
-
-
-# Calls whose result is safe regardless of input (coercions that cannot carry an injection payload).
-_SANITIZERS = ("Number", "parseInt", "parseFloat", "BigInt", "Boolean")
-
-
-def _match_paren(code: str, open_idx: int) -> int:
-    """Index just past the ``)`` that matches the ``(`` at ``open_idx`` (string-aware)."""
-    depth = 0
-    quote = ""
-    prev = ""
-    for i in range(open_idx, len(code)):
-        ch = code[i]
-        if quote:
-            if ch == quote and prev != "\\":
-                quote = ""
-        elif ch in "'\"`":
-            quote = ch
-        elif ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-            if depth == 0:
-                return i + 1
-        prev = ch
-    return len(code)
-
-
-def _blank_sanitizers(expr: str) -> str:
-    """Blank ``Number(...)`` / ``parseInt(...)`` etc. spans so their (safe) result is not treated as tainted."""
-    for san in _SANITIZERS:
-        pat = re.compile(r"\b" + san + r"\s*\(")
-        while True:
-            m = pat.search(expr)
-            if not m:
-                break
-            end = _match_paren(expr, m.end() - 1)
-            expr = expr[: m.start()] + " " * (end - m.start()) + expr[end:]
-    return expr
-
-
-def _split_stmts(line: str) -> list[str]:
-    """Split a physical line into statements on top-level ``;`` (string/paren/brace aware)."""
-    out: list[str] = []
-    depth = 0
-    quote = ""
-    cur: list[str] = []
-    prev = ""
-    for ch in line:
-        if quote:
-            cur.append(ch)
-            if ch == quote and prev != "\\":
-                quote = ""
-            prev = ch
-            continue
-        if ch in "'\"`":
-            quote = ch
-            cur.append(ch)
-        elif ch in "([{":
-            depth += 1
-            cur.append(ch)
-        elif ch in ")]}":
-            depth -= 1
-            cur.append(ch)
-        elif ch == ";" and depth == 0:
-            out.append("".join(cur))
-            cur = []
-        else:
-            cur.append(ch)
-        prev = ch
-    if cur:
-        out.append("".join(cur))
-    return out
-
-
-def _args_after(code: str, paren_open: int) -> str:
-    """Given the index of a '(' return the balanced inner argument text (string-aware)."""
-    depth = 0
-    quote = ""
-    start = paren_open + 1
-    prev = ""
-    for i in range(paren_open, len(code)):
-        ch = code[i]
-        if quote:
-            if ch == quote and prev != "\\":
-                quote = ""
-        elif ch in "'\"`":
-            quote = ch
-        elif ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-            if depth == 0:
-                return code[start:i]
-        prev = ch
-    return code[start:]
-
-
 class _Func:
     __slots__ = ("name", "params", "body", "line")
 
@@ -267,10 +85,11 @@ class _Func:
 
 
 def _param_names(params: str | None) -> list[str]:
+    """JS/TS params: ``name``, ``name: Type``, ``{ a, b }`` — the name is the leading identifier."""
     if not params:
         return []
     names: list[str] = []
-    for p in _split_args(params):
+    for p in split_args(params):
         p = p.split("=")[0].split(":")[0].strip().lstrip(".")
         m = re.match(r"\{?\s*(" + _IDENT + r")", p)
         if m:
@@ -279,14 +98,14 @@ def _param_names(params: str | None) -> list[str]:
 
 
 def _build_funcs(code_nostr: str, code_str: str) -> list[_Func]:
-    blocks = parse_blocks(code_nostr)  # structure on strings-blanked code (braces in strings don't fool it)
+    blocks = parse_blocks(code_nostr)
     annotate_blocks(code_nostr, blocks)
     funcs: list[_Func] = []
     for b in blocks:
         if b.kind not in ("function", "lambda"):
             continue
         name = b.name or f"<anon@{b.open}>"
-        body = code_str[b.open + 1 : b.close] if b.close > b.open else code_str[b.open + 1 :]  # content keeps strings
+        body = code_str[b.open + 1 : b.close] if b.close > b.open else code_str[b.open + 1 :]
         funcs.append(_Func(name, _param_names(b.params), body, code_nostr.count("\n", 0, b.open) + 1))
     return funcs
 
@@ -297,24 +116,23 @@ class _Analyzer:
         self.funcs = _build_funcs(code_nostr, code_str)
         self.by_name: dict[str, _Func] = {}
         for f in self.funcs:
-            self.by_name.setdefault(f.name, f)  # first definition of an (ambiguous) name wins
-        self.cp_bare, self.cp_ns = _child_process_names(code_str)  # needs the 'child_process' string literal
+            self.by_name.setdefault(f.name, f)
+        self.cp_bare, self.cp_ns = _child_process_names(code_str)
         self.sink_params: dict[str, set[str]] = {f.name: set() for f in self.funcs}
         self.returns_source: dict[str, bool] = {f.name: False for f in self.funcs}
         self.returns_params: dict[str, set[str]] = {f.name: set() for f in self.funcs}
-        self.family: dict[str, tuple] = {}  # callee name -> sink family meta (set after summaries)
+        self.family: dict[str, tuple] = {}
 
-    # ---- sink detection on a single line -------------------------------------------------------
     def _sinks_on(self, line: str):
-        """Yield (meta, danger_arg_text) for each sink call on the line."""
+        results: list[tuple] = []
+
         def emit(meta, m, idx=0):
-            args = _split_args(_args_after(line, m.end() - 1))
+            args = split_args(args_after(line, m.end() - 1))
             if args and 0 <= idx < len(args):
                 results.append((meta, args[idx]))
             elif args and idx == -1:
                 results.append((meta, args[-1]))
 
-        results: list[tuple] = []
         for name in self.cp_bare:
             if name in ("exec", "execSync"):
                 for m in re.finditer(r"\b" + re.escape(name) + r"\s*\(", line):
@@ -336,11 +154,10 @@ class _Analyzer:
             emit(_SSRF, m)
         return results
 
-    # ---- taint of an expression given a tainted-var set --------------------------------------
     def _expr_tainted(self, expr: str, tainted: set[str]) -> bool:
         if not expr:
             return False
-        expr = _blank_sanitizers(_code_only(expr))  # ignore string text; drop sanitised (coerced) sub-exprs
+        expr = _blank_sanitizers(code_only(expr))
         if _SOURCE_RE.search(expr):
             return True
         for v in tainted:
@@ -355,21 +172,18 @@ class _Analyzer:
                 return True
             rp = self.returns_params.get(fn)
             if rp:
-                for idx, arg in enumerate(_split_args(_args_after(expr, m.end() - 1))):
+                for idx, arg in enumerate(split_args(args_after(expr, m.end() - 1))):
                     if idx < len(callee.params) and callee.params[idx] in rp and self._expr_tainted(arg, tainted):
                         return True
         return False
 
-    # ---- one forward pass over a function body ------------------------------------------------
     def _run(self, func: _Func, seed: set[str], emit: list | None):
-        """Forward taint. Returns (hit_sink, ret_tainted, src_return). If emit is a list, append findings:
-        ("same", meta, line_no, evidence) or ("cross", callee_name, line_no, evidence)."""
         tainted = set(seed)
         hit_sink = ret_tainted = src_return = False
         for off, raw in enumerate(func.body.split("\n")):
             line_no = func.line + off
             evidence = raw.strip()
-            for stmt in _split_stmts(raw):  # process statements in order so same-line assign-then-use works
+            for stmt in split_stmts(raw):
                 for meta, danger in self._sinks_on(stmt):
                     if self._expr_tainted(danger, tainted):
                         hit_sink = True
@@ -377,7 +191,7 @@ class _Analyzer:
                             emit.append(("same", meta, line_no, evidence))
                 rm = re.search(r"\breturn\b(.*)", stmt)
                 if rm:
-                    if _SOURCE_RE.search(_code_only(rm.group(1))):
+                    if _SOURCE_RE.search(code_only(rm.group(1))):
                         src_return = ret_tainted = True
                     elif self._expr_tainted(rm.group(1), tainted):
                         ret_tainted = True
@@ -387,12 +201,11 @@ class _Analyzer:
                     if callee is None or callee is func or not self.sink_params.get(fn):
                         continue
                     sp = self.sink_params[fn]
-                    for idx, arg in enumerate(_split_args(_args_after(stmt, m.end() - 1))):
+                    for idx, arg in enumerate(split_args(args_after(stmt, m.end() - 1))):
                         if idx < len(callee.params) and callee.params[idx] in sp and self._expr_tainted(arg, tainted):
                             hit_sink = True
                             if emit is not None and len(emit) < MAX_FINDINGS:
                                 emit.append(("cross", fn, line_no, evidence))
-                # declaration (optional TS type annotation between name and '='), or a plain reassignment
                 am = re.search(r"(?:const|let|var)\s+(" + _IDENT + r")\s*(?::[^=;]+?)?=\s*(?!=)(.+)$", stmt) or \
                     re.search(r"(?<![=!<>+\-*/%&|^])\b(" + _IDENT + r")\s*=\s*(?!=)(.+)$", stmt)
                 if am:
@@ -421,13 +234,11 @@ class _Analyzer:
                         changed = True
             if not changed:
                 break
-        # resolve each sink-reaching function's dominant sink family, transitively (for cross-function records)
-        pending: dict[str, str] = {}  # fn -> first cross-callee, when it has no direct sink of its own
+        pending: dict[str, str] = {}
         for f in self.funcs:
             if not self.sink_params.get(f.name):
                 continue
-            direct = None
-            cross_to = None
+            direct = cross_to = None
             for p in f.params:
                 emit: list = []
                 self._run(f, {p}, emit)
@@ -439,7 +250,7 @@ class _Analyzer:
                 self.family[f.name] = direct
             elif cross_to is not None:
                 pending[f.name] = cross_to
-        for _ in range(MAX_ITERATIONS):  # propagate families along cross-calls
+        for _ in range(MAX_ITERATIONS):
             progressed = False
             for fn, callee in list(pending.items()):
                 if callee in self.family:
@@ -458,7 +269,7 @@ class _Analyzer:
             for item in emit:
                 if item[0] == "same":
                     rec = _record_same(item[1], item[2], item[3])
-                else:  # cross
+                else:
                     callee = self.by_name.get(item[1])
                     fam = self.family.get(item[1], _CODE)
                     rec = _record_cross(fam, callee, item[1], item[2], item[3])
@@ -514,7 +325,7 @@ def _record_cross(meta: tuple, callee: "_Func | None", callee_name: str, line: i
 def analyze_js_taint(source: str) -> list[SecurityRec]:
     """Return same-file (intra + cross-function) taint findings for JS/TS ``source``. Never raises."""
     try:
-        code_str, code_nostr = strip_source(source, "js")  # keep strings for content; blanked for structure
+        code_str, code_nostr = strip_source(source, "js")
         an = _Analyzer(code_str, code_nostr)
         if not an.funcs:
             return []

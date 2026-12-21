@@ -3,6 +3,22 @@
 ## Unreleased
 
 ### Added
+- **JavaScript / TypeScript cross-function taint analysis (roadmap Horizon 1, first slice)** — where the JS/TS
+  *pattern* rules match an injection on a single line, the new `cia.security.taint_js` follows a value **across
+  function boundaries within one file**: a route handler that reads `req.query`/`req.body`/`process.argv` and
+  passes it — directly, through a local variable, or via a helper's return — into a function that reaches a
+  command-exec, SQL, SSRF or eval sink is now reported, even when no single line looks dangerous. It mirrors
+  the existing Python interprocedural engine (summary fixpoint: `sink_params` / `returns_source` /
+  `returns_params`) but runs on the project's regex + brace scanner (no JS parser is executed), and runs
+  per-file inside `scan_text`, so it also flows to the dashboard, SARIF and the benchmark. Conservative by
+  design (prefer false negatives to false positives): command sinks are only names actually bound from
+  `child_process` (never `RegExp.prototype.exec`), numeric coercions (`Number`/`parseInt`/…) are sanitizers,
+  string-literal text is ignored while `${…}` interpolation is followed, and cross-function findings are
+  labelled lower confidence. 16 new unit tests; the benchmark corpus adds cross-function JS + TS cases
+  (**218 labelled cases / 81 files**) and stays at **precision 100% / recall 100%**. Honest limits documented
+  in the module: same-file only (cross-*file* JS is a later slice), name-based resolution, flow-insensitive,
+  not a proof of exploitability. No new CWEs; the coverage matrix is unchanged (these CWEs were already
+  data-flow + pattern covered).
 - **Dashboard wiring for triage, SARIF, suggested fixes and the coverage matrix** — the capabilities that
   shipped as CLI commands are now in the local web UI too:
   - **Findings screen** gained a *Triage (security)* panel — pick a **baseline run** to show only findings a

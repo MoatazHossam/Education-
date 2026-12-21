@@ -29,12 +29,19 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Keep this file up
 | 1.3 | A **more realistic corpus** (beyond inline-marker synthetic cases) to measure true precision/recall | Honest measurement | Medium |
 
 **First week (concrete start):**
-- ☐ Spike: can the current Python taint model (`cia/security/taint.py`) generalise to a language-agnostic
-  source→sink graph, or do we need a per-language adapter? Write a one-page design note.
-- ☐ Pick the 3 highest-value JS/TS sink families to support first (command exec, SQL, SSRF) — reuse the
-  existing rule metadata for sinks.
-- ☐ Add 10–15 *cross-function* JS/TS corpus cases (vuln + safe look-alikes) so the work is measured from day one.
-- ☐ Land cross-function (same-file) dataflow for JS/TS behind the benchmark; report the precision/recall delta.
+- ☑ Spike: the Python taint model does **not** generalise directly — Python uses `ast`, and CIA runs no JS
+  parser by design. Decision: build JS/TS taint on the existing regex + brace scanner (no new dependency),
+  mirroring `interproc`'s summary-fixpoint. (Recorded in `cia/security/taint_js.py`'s module docstring.)
+- ☑ Sink families supported first: command exec (`child_process`-bound names only), SQL (`.query`/`.execute`/
+  `.raw`/…), SSRF (`fetch`/`axios`/`got`/`.get`/…) and `eval`/`new Function`.
+- ☑ Added cross-function JS + TS corpus cases (vuln + safe look-alikes); benchmark is now 218 cases / 81 files.
+- ☑ **Landed cross-function (same-file) dataflow for JS/TS** (`cia.security.taint_js`, wired into `scan_text`);
+  benchmark held at precision 100% / recall 100% with the new cases, and 16 unit tests cover it.
+
+**Next in Horizon 1:**
+- ☐ Cross-**file** JS/TS taint (project-level, like Python's `interproc`), wired as its own phase.
+- ☐ Confidence tiers surfaced in the UI (dataflow-backed vs pattern-only) and Java support.
+- ☐ Ternary/comparison allow-list narrowing (a known same-file false-positive source to reduce).
 
 ---
 

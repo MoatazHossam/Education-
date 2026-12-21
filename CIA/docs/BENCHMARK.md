@@ -63,7 +63,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (207 labelled cases across 79 files; 17 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (218 labelled cases across 81 files; 17 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -130,7 +130,7 @@ The corpus now also covers SSRF, authentication/authorization, privilege managem
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 207 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 218 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

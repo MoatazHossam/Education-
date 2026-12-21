@@ -193,9 +193,15 @@ def scan_text_with_notes(text: str, lines: list[str] | None, task: FileTask, set
                 rec = _check_from(stripped, lineno, docker_stages)
                 if rec is not None:
                     add(rec, "")
-    # ---- intraprocedural data-flow (taint) for Python: request input reaching an injection sink
+    # ---- data-flow (taint): request input reaching an injection sink
     if language == "Python":
         for rec in analyze_python_taint(text):
+            add(rec, rec.evidence)
+    elif language in ("JavaScript", "TypeScript"):
+        # same-file (intra + cross-function) taint for JS/TS
+        from cia.security.taint_js import analyze_js_taint
+
+        for rec in analyze_js_taint(text):
             add(rec, rec.evidence)
     if language == "Dockerfile" and not has_user_instruction and stopped_at is None and lines:
         r = R.DOCKER_NO_USER

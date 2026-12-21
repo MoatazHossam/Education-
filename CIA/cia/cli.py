@@ -110,6 +110,20 @@ def _print_final(s, run_id: str, status: str) -> None:
     rep_dir = s.reports_dir / run_id
     if rep_dir.exists():
         typer.echo(f"Reports: {rep_dir}")
+    if status == "completed":
+        try:  # capability banner: say plainly which optional scanners are absent and what that costs
+            from cia.services.toolcheck import capability_report, live_sca_available
+
+            rep = capability_report(s)
+            missing = [r["tool"] for r in rep if not r["installed"]]
+            if missing:
+                typer.secho(f"Optional scanners: {len(rep) - len(missing)}/{len(rep)} installed; "
+                            f"missing: {', '.join(missing)}.", fg=typer.colors.YELLOW)
+                if not live_sca_available(rep):
+                    typer.echo("  dependency findings are embedded-list-only (no live SCA database).")
+                typer.echo("  Run 'cia capabilities' for the exact coverage impact of each.")
+        except Exception:  # noqa: BLE001 - a banner must never break the run summary
+            pass
     if status in ("cancelled", "interrupted", "failed"):
         typer.echo(f"Resume with:  cia resume {run_id}")
 
@@ -313,6 +327,33 @@ def tools(config: Optional[Path] = ConfigOpt) -> None:
 
     for row in detect_all(s):
         typer.echo(f"{row['tool']:<10} {row['status']:<9} {row.get('version') or '':<30} {row.get('path') or row.get('note') or ''}")
+
+
+@app.command()
+def capabilities(config: Optional[Path] = ConfigOpt) -> None:
+    """Show which optional scanners are installed and exactly what coverage is reduced without each one.
+
+    CIA never downloads or installs these tools; a missing one is an explained, bounded reduction, never a
+    silent gap. The core scan (CIA's own pattern + data-flow rules) always runs."""
+    s = _settings(config)
+    from cia.services.toolcheck import capability_report, live_sca_available
+
+    rep = capability_report(s)
+    installed = sum(1 for r in rep if r["installed"])
+    typer.secho(f"Optional scanners: {installed}/{len(rep)} installed.", bold=True)
+    for r in rep:
+        mark = "OK " if r["installed"] else "-- "
+        color = typer.colors.GREEN if r["installed"] else typer.colors.YELLOW
+        typer.secho(f"  [{mark}] {r['tool']}", fg=color, bold=True)
+        if r["installed"]:
+            typer.echo(f"        adds: {r['adds']}")
+        else:
+            typer.echo(f"        not installed -> {r['without']}")
+    if not live_sca_available(rep):
+        typer.secho("\nNote: no live SCA database (osv-scanner / trivy absent) - dependency findings come from the "
+                    "embedded curated list, which is NOT a vulnerability database.", fg=typer.colors.YELLOW)
+    typer.echo("\nCIA's core scan (its own pattern + data-flow rules) always runs. A clean result is never proof "
+               "of security. Install any tool and re-run to add its coverage.")
 
 
 @app.command()

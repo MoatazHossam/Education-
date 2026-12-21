@@ -176,6 +176,43 @@ def detect_all(settings: CIASettings) -> list[dict[str, Any]]:
     return rows
 
 
+# Optional security scanners, what each ADDS, and the honest coverage CIA falls back to WITHOUT it.
+# CIA never downloads or installs these; this map lets the user see exactly what a missing tool costs,
+# so an absent scanner is an explained, bounded reduction — not a silent gap. Order = rough value.
+TOOL_CAPABILITIES: tuple[tuple[str, str, str], ...] = (
+    ("osv-scanner", "dependency vulnerabilities checked against the live OSV.dev advisory database (offline-DB mode)",
+     "dependency scan falls back to CIA's embedded curated advisory list — a best-effort snapshot, NOT a live vulnerability database"),
+    ("trivy", "dependency CVEs against a live, dated vulnerability database (plus extra secret rules)",
+     "no live vulnerability database unless osv-scanner is present; otherwise the embedded curated list only"),
+    ("semgrep", "the bundled Semgrep ruleset (config/semgrep/cia-rules.yml) on top of CIA's own rules",
+     "CIA's own built-in pattern + data-flow rules only (still the core of the scan)"),
+    ("gitleaks", "broad secret detection (entropy + a large community rule pack)",
+     "CIA's built-in secret shapes and offline verifiers only"),
+    ("checkov", "deep infrastructure-as-code misconfiguration scan (Dockerfile, Compose, Kubernetes, Terraform, …)",
+     "CIA's built-in Dockerfile/Compose checks only; no deep IaC misconfiguration scan"),
+    ("syft", "a standalone CycloneDX / SPDX SBOM of detected components",
+     "CIA's own dependency inventory only; no standalone SBOM export"),
+)
+
+
+def capability_report(settings: CIASettings) -> list[dict[str, Any]]:
+    """Per optional security scanner: whether it is installed, what it adds, and what CIA does without it.
+
+    Pure view over :func:`detect_all` — drives ``cia capabilities`` and the end-of-run banner, so the user
+    always knows the exact coverage impact of a missing tool (Horizon 3: no silent dependency anxiety)."""
+    status = {r["tool"]: r["status"] for r in detect_all(settings)}
+    out: list[dict[str, Any]] = []
+    for tool, adds, without in TOOL_CAPABILITIES:
+        st = status.get(tool, "missing")
+        out.append({"tool": tool, "installed": st == "ok", "status": st, "adds": adds, "without": without})
+    return out
+
+
+def live_sca_available(report: list[dict[str, Any]]) -> bool:
+    """True if at least one live-database SCA scanner (osv-scanner or trivy) is installed."""
+    return any(r["installed"] for r in report if r["tool"] in ("osv-scanner", "trivy"))
+
+
 def doctor_report(settings: CIASettings) -> list[str]:
     from cia import __version__
     from cia.core.resources import disk_free_bytes, snapshot

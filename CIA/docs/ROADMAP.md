@@ -121,8 +121,11 @@ and the docs.
   Turn the one-pager's placeholder contact into a real funnel (the "send one project, get a sample report" offer).
 - ☐ **Lean into D365 as the moat**: it has no real competitor. Consider making the D365 module the spearhead
   vertical for entering accounts.
-- ☐ **Reduce external-tool dependency anxiety**: auto-provision or bundle semgrep/osv/checkov, or degrade
-  gracefully with a clear capability banner (partly there already).
+- ◐ **Reduce external-tool dependency anxiety**: degrade gracefully with a clear capability banner — **done**:
+  `cia capabilities` and the end-of-`cia analyze` banner name every optional scanner, whether it is installed,
+  and the exact coverage CIA falls back to without it (see [CAPABILITIES.md](CAPABILITIES.md)); the core scan
+  always runs. Still open: auto-provisioning/bundling the tools (deliberately not done — CIA never downloads or
+  installs anything).
 
 ---
 

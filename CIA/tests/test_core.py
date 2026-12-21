@@ -253,6 +253,31 @@ def test_cli_findings_sarif_output_and_gate(cia_home, make_zip, tmp_path):
     assert runner.invoke(app, ["findings", "--fail-on", "critical"]).exit_code == 0
 
 
+def test_capability_report_is_honest_about_missing_tools(cia_home):
+    from cia.services.toolcheck import TOOL_CAPABILITIES, capability_report, live_sca_available
+
+    rep = capability_report(cia_home)
+    assert {r["tool"] for r in rep} == {t[0] for t in TOOL_CAPABILITIES}
+    for r in rep:
+        # every entry explains what it adds and what CIA does without it — no silent gaps
+        assert r["adds"] and r["without"]
+        assert isinstance(r["installed"], bool)
+    # live SCA availability is a pure function of whether osv-scanner / trivy are installed
+    assert live_sca_available(rep) == any(r["installed"] for r in rep if r["tool"] in ("osv-scanner", "trivy"))
+
+
+def test_cli_capabilities_command(cia_home):
+    from typer.testing import CliRunner
+
+    from cia.cli import app
+
+    res = CliRunner().invoke(app, ["capabilities"])
+    assert res.exit_code == 0
+    assert "Optional scanners:" in res.output
+    assert "osv-scanner" in res.output and "semgrep" in res.output
+    assert "always runs" in res.output  # the honest "core scan always runs" line
+
+
 def test_safe_print_survives_cp1252_stream(monkeypatch):
     """Progress/event output must never crash on a cp1252 stream (Windows) with non-Latin text."""
     import io

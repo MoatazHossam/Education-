@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Added
+- **Capability banner: honest graceful degradation for optional scanners (roadmap Horizon 3)** — a new
+  `cia capabilities` command, and a one-line banner at the end of every `cia analyze` run, name each optional
+  third-party scanner (`osv-scanner`, `trivy`, `semgrep`, `gitleaks`, `checkov`, `syft`), whether it is installed,
+  and the **exact coverage CIA falls back to without it** (e.g. "no live SCA database → embedded curated list,
+  not a vulnerability database"). A missing tool is now an explained, bounded reduction rather than a silent gap;
+  the core scan (CIA's own pattern + data-flow rules) always runs and a clean result is never called proof of
+  security. Pure `capability_report()` / `live_sca_available()` in `cia.services.toolcheck` drive both surfaces.
+  New [docs/CAPABILITIES.md](docs/CAPABILITIES.md) + README row; 2 new tests; CIA still downloads/installs nothing.
 - **GitHub Actions starter workflow for code scanning (roadmap Horizon 2.2)** — a copy-paste
   [`examples/github/cia-code-scan.yml`](examples/github/cia-code-scan.yml) that installs CIA, scans the checkout
   (`cia analyze . --skip-phase reporting`), uploads findings to GitHub **code scanning** as SARIF (so they show on

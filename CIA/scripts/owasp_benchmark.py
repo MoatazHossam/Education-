@@ -75,11 +75,13 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Score CIA against the OWASP Benchmark (Java).")
     ap.add_argument("--testcode", required=True, help="Directory of BenchmarkTest*.java files.")
     ap.add_argument("--csv", required=True, help="expectedresults-1.2.csv ground truth.")
+    ap.add_argument("--helpers", help="Directory of OWASP helper classes (enables cross-file taint).")
     ap.add_argument("--out", help="Write the Markdown report here (also printed).")
     args = ap.parse_args()
 
     from cia.benchmark.harness import run_file
     from cia.core.config import load_settings
+    from cia.security.taint_project import analyze_java_project
 
     settings = load_settings()
     testdir = Path(args.testcode)
@@ -94,6 +96,19 @@ def main() -> int:
                 continue
             rows.append((name, row[1].strip(), row[2].strip().lower() == "true"))
 
+    # cross-file pass: run the project (cross-file) taint over all test files + helpers once, index by file
+    xf: dict[str, set[str]] = {}
+    pfiles: dict[str, str] = {}
+    for name, _c, _v in rows:
+        src = testdir / f"{name}.java"
+        if src.is_file():
+            pfiles[f"{name}.java"] = src.read_text(encoding="utf-8", errors="replace")
+    if args.helpers:
+        for h in Path(args.helpers).glob("*.java"):
+            pfiles[f"helpers/{h.name}"] = h.read_text(encoding="utf-8", errors="replace")
+    for f in analyze_java_project(pfiles):
+        xf.setdefault(f.path, set()).add(f.category)
+
     per: dict[str, _C] = {c: _C() for c in CAT_MAP}
     overall = _C()
     scanned = missing = 0
@@ -104,7 +119,7 @@ def main() -> int:
             continue
         scanned += 1
         text = src.read_text(encoding="utf-8", errors="replace")
-        found = {f.category for f in run_file(f"{name}.java", text, settings)}
+        found = {f.category for f in run_file(f"{name}.java", text, settings)} | xf.get(f"{name}.java", set())
         mapped = CAT_MAP.get(cat)
         flagged = mapped is not None and mapped in found
         c = per[cat]
@@ -147,10 +162,10 @@ def main() -> int:
         f"**OWASP Benchmark score (Youden's J = TPR − FPR): {(tpr - fpr) * 100:.1f}%** "
         f"(TPR {tpr * 100:.1f}%, FPR {fpr * 100:.1f}%).",
         "",
-        "> Honest reading: CIA's Java detection is static pattern rules + same-file data-flow (no cross-file "
-        "Java data-flow yet), measured on an external set. Categories CIA does not target (LDAP/XPath "
-        "injection, trust boundary, secure cookie), and weak-random/weak-hash (no Java detector), score recall "
-        "0. Numbers describe this dataset and this CIA version only.",
+        "> Honest reading: CIA's Java detection is static pattern rules + same-file and cross-file data-flow, "
+        "measured on an external set (pass --helpers to enable the cross-file pass). Categories CIA does not "
+        "target (LDAP/XPath injection, trust boundary, secure cookie), and weak-random/weak-hash (no Java "
+        "detector), score recall 0. Numbers describe this dataset and this CIA version only.",
     ]
     report = "\n".join(lines)
     print(report)

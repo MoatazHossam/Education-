@@ -151,6 +151,95 @@ def blank_sanitizers(expr: str, sanitizers: tuple[str, ...]) -> str:
     return expr
 
 
+def _last_nonspace(buf: list[str]) -> str:
+    for ch in reversed(buf):
+        if not ch.isspace():
+            return ch
+    return ""
+
+
+def split_logical_stmts(body: str) -> list[tuple[int, str]]:
+    """Split a function body into logical statements that may span physical lines.
+
+    Splits on top-level ``;`` and on **block** ``{`` / ``}`` (ignoring parens, brackets, strings, and
+    *initializer* braces such as ``= {...}`` / lambda bodies), returning ``(line_offset, flattened_statement)``
+    pairs with each statement's internal newlines/indentation collapsed to single spaces. This lets the
+    single-line sink/assignment regexes see a multi-line call (``conn.prepareStatement(\\n sql, ...)``) as one
+    statement, while array/object initializers (``String[] a = {"x", cmd}``) stay intact. ``line_offset`` is
+    0-based from ``body``'s start.
+    """
+    out: list[tuple[int, str]] = []
+    pdepth = 0          # () and [] nesting
+    init_depth = 0      # initializer / lambda-body braces (non-splitting)
+    brace_stack: list[bool] = []  # True = initializer brace, False = block brace
+    quote = ""
+    prev = ""
+    buf: list[str] = []
+    line = 0
+    start: int | None = None
+
+    def flush():
+        nonlocal start
+        text = " ".join("".join(buf).split())
+        if text:
+            out.append((start if start is not None else line, text))
+        buf.clear()
+        start = None
+
+    for ch in body:
+        if quote:
+            buf.append(ch)
+            if ch == quote and prev != "\\":
+                quote = ""
+            if ch == "\n":
+                line += 1
+            prev = ch
+            continue
+        if ch in "'\"`":
+            start = line if start is None else start
+            quote = ch
+            buf.append(ch)
+        elif ch in "([":
+            start = line if start is None else start
+            pdepth += 1
+            buf.append(ch)
+        elif ch in ")]":
+            pdepth = pdepth - 1 if pdepth > 0 else 0
+            buf.append(ch)
+        elif ch == "{":
+            pc = _last_nonspace(buf)
+            tail = "".join(buf).rstrip()
+            initializer = pc in "=(,[:" or tail.endswith("->") or tail.endswith("return") or pdepth > 0 or init_depth > 0
+            if initializer:
+                init_depth += 1
+                brace_stack.append(True)
+                start = line if start is None else start
+                buf.append(ch)
+            else:
+                brace_stack.append(False)
+                flush()  # block brace at top level is a statement boundary
+        elif ch == "}":
+            if brace_stack and brace_stack[-1]:
+                brace_stack.pop()
+                init_depth = init_depth - 1 if init_depth > 0 else 0
+                buf.append(ch)
+            else:
+                if brace_stack:
+                    brace_stack.pop()
+                flush()
+        elif ch == ";" and pdepth == 0 and init_depth == 0:
+            flush()
+        else:
+            if start is None and not ch.isspace():
+                start = line
+            buf.append(ch)
+        if ch == "\n":
+            line += 1
+        prev = ch
+    flush()
+    return out
+
+
 def split_stmts(line: str) -> list[str]:
     """Split a physical line into statements on top-level ``;`` (string/paren/brace aware)."""
     out: list[str] = []

@@ -72,6 +72,16 @@
     var labels = { observed: "Observed", static_analysis: "Static analysis", ai_interpretation: "AI interpretation", hypothesis: "Hypothesis", recommendation: "Recommendation" };
     return el("span", { cls: "basis basis-" + (basis || "hypothesis"), text: labels[basis] || basis || "unknown" });
   }
+  // Evidence tier for a security finding: data-flow (reachability-backed) vs pattern (rule match only).
+  function tierBadge(basis) {
+    if (!basis) return null;
+    var labels = { dataflow: "data-flow", pattern: "pattern" };
+    var titles = {
+      dataflow: "Backed by data-flow / taint reachability: a value was traced from a request source into a sink.",
+      pattern: "Pattern-rule match: a suspicious construct was seen; no data-flow was traced."
+    };
+    return el("span", { cls: "tier tier-" + basis, text: labels[basis] || basis, title: titles[basis] || "" });
+  }
   function evidenceLink(path, line) {
     if (!path) return el("span", { cls: "text-body-secondary", text: "–" });
     var href = "/runs/" + encodeURIComponent(RUN) + "/evidence?path=" + encodeURIComponent(path) + (line ? "&line=" + line : "");
@@ -456,7 +466,7 @@
     function head() {
       var tr = el("tr");
       var cols = state.type === "security"
-        ? ["ID", "Severity", "Finding", "Verification / confidence", "Location", "Project", "Scanner"]
+        ? ["ID", "Severity", "Finding", "Evidence · confidence", "Location", "Project", "Scanner"]
         : ["ID", "Severity", "Finding", "Basis / metric", "Location", "Project", "Tool"];
       cols.forEach(function (c) { append(tr, el("th", { scope: "col", text: c })); });
       append(clear($("finding-head")), tr);
@@ -491,9 +501,15 @@
           } else if (f.remediation) {
             append(main, el("div", { cls: "small", text: "Remediation: " + f.remediation }));
           }
-          var col4 = state.type === "security"
-            ? el("td", { cls: "small", text: (f.verification_status || "").replace(/_/g, " ") + " · " + f.confidence })
-            : el("td", { cls: "small", text: f.basis + (f.metric_name ? " · " + f.metric_name + "=" + f.metric_value + (f.threshold !== null && f.threshold !== undefined ? " (limit " + f.threshold + ")" : "") : "") });
+          var col4;
+          if (state.type === "security") {
+            col4 = el("td", { cls: "small" });
+            var tier = tierBadge(f.analysis_basis);
+            if (tier) append(col4, tier, " ");
+            append(col4, el("span", { text: (f.verification_status || "").replace(/_/g, " ") + " · " + f.confidence }));
+          } else {
+            col4 = el("td", { cls: "small", text: f.basis + (f.metric_name ? " · " + f.metric_name + "=" + f.metric_value + (f.threshold !== null && f.threshold !== undefined ? " (limit " + f.threshold + ")" : "") : "") });
+          }
           append(tb, el("tr", {}, el("td", { cls: "font-monospace small", text: f.uid || "–" }), el("td", {}, sevBadge(f.severity)), main, col4,
             el("td", {}, evidenceLink(f.path, f.line)), el("td", { cls: "small", text: f.project_uid || "–" }), el("td", { cls: "small", text: f.scanner || f.tool || "–" })));
         });

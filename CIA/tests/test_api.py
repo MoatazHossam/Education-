@@ -416,6 +416,31 @@ def test_findings_include_suggested_fix(client, populated):
         assert item["suggested_fix"]["summary"]  # never blank (falls back to remediation)
 
 
+def test_findings_include_analysis_basis(client, populated):
+    # every security finding carries the evidence-tier field (the two synthetic ones are a secret + a
+    # non-CIA-SEC weakness, so both are "not applicable" / null — the key must still be present).
+    d = client.get(f"/api/runs/{populated}/findings").json()
+    for item in d["items"]:
+        assert "analysis_basis" in item
+        assert item["analysis_basis"] in (None, "dataflow", "pattern")
+
+
+def test_analysis_basis_tiers():
+    from cia.api.routes_data import analysis_basis
+
+    # data-flow / taint reachability
+    assert analysis_basis("cia-taint", "CIA-TAINT-JAVA-XF-SQLI", "vulnerability", {}) == "dataflow"
+    assert analysis_basis("cia", "CIA-TAINT-JS-CMDI", "vulnerability", {"basis": "same_function"}) == "dataflow"
+    assert analysis_basis("cia", "CIA-SEC-SQLI-JAVA", "weakness", {"basis": "cross_function_data_flow"}) == "dataflow"
+    # pattern-rule match only
+    assert analysis_basis("cia", "CIA-SEC-CRYPTO-WEAK-HASH-JAVA", "weakness", {}) == "pattern"
+    assert analysis_basis("cia", "CIA-SEC-SQLI-JAVA", "vulnerability", None) == "pattern"
+    # not applicable: dependency / secret / external-tool findings
+    assert analysis_basis("cia-advisories", "CIA-ADV-CVE-2021-1", "dependency", {}) is None
+    assert analysis_basis("cia", "CIA-SECRET-PASSWORD", "secret", {}) is None
+    assert analysis_basis("semgrep", "java.lang.security.audit.xss", "vulnerability", {}) is None
+
+
 def test_findings_triage_suppress(client, populated):
     # Suppress the CIA-HTTP (low) finding via a .ciaignore rule -> only the secret remains.
     d = client.get(f"/api/runs/{populated}/findings", params={"suppress": "CIA-HTTP"}).json()

@@ -228,6 +228,24 @@ def _findings_query(s, run_id: str, ftype: str, project: str | None, severity: s
     return model, stmt
 
 
+def analysis_basis(scanner: str | None, rule_id: str | None, finding_class: str | None, meta: dict | None) -> str | None:
+    """Evidence tier for a security finding, so the reader can trust the right ones:
+
+    - ``"dataflow"``  — backed by data-flow / taint reachability (CIA's taint engines): a value was actually
+      traced from a request source into a sink, within or across functions/files.
+    - ``"pattern"``   — a CIA pattern-rule match (a suspicious construct was seen; no data-flow was traced).
+    - ``None``        — not one of those (dependency/secret/file findings, external-tool findings).
+
+    Pure and derivable from fields the API already has, so it is testable and also drives the CSV export.
+    """
+    basis = str((meta or {}).get("basis") or "")
+    if scanner == "cia-taint" or "data_flow" in basis or (rule_id or "").startswith("CIA-TAINT"):
+        return "dataflow"
+    if (rule_id or "").startswith("CIA-SEC-") and finding_class in ("vulnerability", "weakness"):
+        return "pattern"
+    return None
+
+
 def _finding_dict(model, f, puid, pname) -> dict[str, Any]:
     if model is SecurityFinding:
         from cia.security.fixes import suggest_fix
@@ -236,6 +254,7 @@ def _finding_dict(model, f, puid, pname) -> dict[str, Any]:
             "uid": f.uid, "type": "security", "severity": f.severity, "confidence": f.confidence,
             "verification_status": f.verification_status, "title": f.title, "description": f.description,
             "category": f.category, "finding_class": f.finding_class, "rule_id": f.rule_id, "scanner": f.scanner,
+            "analysis_basis": analysis_basis(f.scanner, f.rule_id, f.finding_class, loads(f.metadata_json, {})),
             "path": f.path, "line": f.line, "evidence": safe_redact(f.evidence),
             "remediation": f.remediation, "cwe": f.cwe, "project_uid": puid, "project_name": pname,
             "suggested_fix": suggest_fix(f.rule_id, f.category, f.cwe, f.remediation or "").as_dict(),

@@ -62,6 +62,7 @@ Samples generated from the synthetic sample archive are in [`samples/`](samples/
 | [SECURITY_ROADMAP](docs/SECURITY_ROADMAP.md) | prioritised plan to strengthen security coverage (and what it can never claim) |
 | [ROADMAP](docs/ROADMAP.md) | next-steps plan: detection depth, external benchmark, GTM — ordered by impact |
 | [BENCHMARK](docs/BENCHMARK.md) | measuring detection precision/recall on a labelled corpus (`cia benchmark`) |
+| [OWASP_BENCHMARK](docs/OWASP_BENCHMARK.md) | CIA scored on the external OWASP Benchmark (Java) — an honest independent number (`scripts/owasp_benchmark.py`) |
 | [COVERAGE](docs/COVERAGE.md) | which CWE Top 25 / OWASP Top 10 weaknesses CIA has a detector for (`cia coverage`) |
 | [TRIAGE](docs/TRIAGE.md) | show only *new* findings vs a baseline, and silence known false positives with `.ciaignore` (`cia baseline` / `cia findings`) |
 | [SARIF](docs/SARIF.md) | export findings as SARIF 2.1.0 for GitHub code-scanning and IDEs (`cia findings --format sarif`) |

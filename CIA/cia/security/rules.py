@@ -418,6 +418,27 @@ RULES: list[PatternRule] = [
                 CODE, ("random", "rand("),
                 description="A security-sensitive value (token/password/salt) appears to be generated with a non-cryptographic PRNG.",
                 remediation="Use a CSPRNG: secrets (Python), crypto.randomBytes / crypto.getRandomValues (JS), RandomNumberGenerator (.NET), SecureRandom (Java), random_bytes (PHP)."),
+    PatternRule("CIA-SEC-CRYPTO-WEAK-HASH-JAVA", "Broken hash algorithm (MD2/MD4/MD5/SHA-1)", "insecure_crypto", "weakness",
+                Severity.MEDIUM, Confidence.MEDIUM, Verification.POTENTIAL, "CWE-328",
+                _r(r"\bMessageDigest\s*\.\s*getInstance\s*\(\s*\"(?:MD[245]|SHA(?:-?[01])?|RIPEMD\d*)\""
+                   r"|\bDigestUtils\s*\.\s*(?:md[245]|sha1)(?:Hex)?\s*\("
+                   r"|\bDigestUtils\s*\.\s*get(?:Md[245]|Sha1?)Digest\s*\("
+                   r"|\bHashing\s*\.\s*(?:md5|sha1)\s*\(", I),
+                JAVA, ("messagedigest", "digestutils", "hashing"),
+                description="A cryptographically broken hash (MD2/MD4/MD5 or SHA-1) is requested by name. These have practical "
+                "collision/preimage attacks and must not be used for integrity, signatures or password storage. (Only literal "
+                "algorithm names are flagged; an algorithm read from config is not traced.)",
+                remediation="Use SHA-256/SHA-384/SHA-512 (or SHA-3) for integrity, and a dedicated password hash "
+                "(Argon2id/bcrypt/scrypt/PBKDF2) for passwords."),
+    PatternRule("CIA-SEC-CRYPTO-WEAK-RANDOM-JAVA", "Non-cryptographic PRNG (java.util.Random / Math.random)", "insecure_crypto",
+                "weakness", Severity.LOW, Confidence.LOW, Verification.HEURISTIC, "CWE-338",
+                _r(r"\bnew\s+(?:java\s*\.\s*util\s*\.\s*)?Random\s*\(|\bMath\s*\.\s*random\s*\("),
+                JAVA, ("random",), negative=_r(r"SecureRandom"),
+                description="java.util.Random / Math.random is a predictable, non-cryptographic PRNG seeded from the clock. "
+                "If its output is used for anything security-sensitive (token, nonce, salt, key, OTP, session id, password reset) "
+                "it is guessable. Flagged broadly and at low confidence — it is harmless for non-security randomness (shuffling, "
+                "jitter, test data).",
+                remediation="Use java.security.SecureRandom for any value an attacker must not be able to predict."),
     # ---------------------------------------------------------------- TLS
     PatternRule("CIA-SEC-TLS-PY-VERIFY", "TLS certificate verification disabled (verify=False)", "insecure_transport", "vulnerability", Severity.HIGH,
                 Confidence.HIGH, Verification.POTENTIAL, "CWE-295",

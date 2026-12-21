@@ -146,6 +146,12 @@ def ids(rel: str, lang: str, text: str) -> list[str]:
         ("Jenkinsfile.groovy", "Groovy", 'sh "git checkout ${ref}"', "CIA-SEC-CMDI-GROOVY"),
         ("dao.groovy", "Groovy", 'sql.rows("SELECT * FROM t WHERE id = ${id}")', "CIA-SEC-SQLI-GROOVY"),
         ("net.groovy", "Groovy", 'new URL("http://${host}/x").text', "CIA-SEC-SSRF-GROOVY"),
+        # Weak hash (CWE-328) and non-cryptographic PRNG (CWE-338) in Java — literal weak algorithms / java.util.Random.
+        ("Hash.java", "Java", 'MessageDigest md = java.security.MessageDigest.getInstance("MD5");', "CIA-SEC-CRYPTO-WEAK-HASH-JAVA"),
+        ("Hash.java", "Java", 'MessageDigest md = MessageDigest.getInstance("SHA-1");', "CIA-SEC-CRYPTO-WEAK-HASH-JAVA"),
+        ("Hash.java", "Java", "String h = org.apache.commons.codec.digest.DigestUtils.md5Hex(data);", "CIA-SEC-CRYPTO-WEAK-HASH-JAVA"),
+        ("Rng.java", "Java", "float r = new java.util.Random().nextFloat();", "CIA-SEC-CRYPTO-WEAK-RANDOM-JAVA"),
+        ("Rng.java", "Java", "int n = (int) (Math.random() * 100);", "CIA-SEC-CRYPTO-WEAK-RANDOM-JAVA"),
     ],
 )
 def test_positive(rel, lang, code, expected):
@@ -221,6 +227,11 @@ def test_positive(rel, lang, code, expected):
         ("build.groovy", "Groovy", '["ping", "-c", "1", host].execute()', "CIA-SEC-CMDI-GROOVY"),
         ("dao.groovy", "Groovy", 'sql.rows("SELECT * FROM t WHERE id = ?", [id])', "CIA-SEC-SQLI-GROOVY"),
         ("net.groovy", "Groovy", 'new URL("https://api.example.com/health").text', "CIA-SEC-SSRF-GROOVY"),
+        # Strong hash / CSPRNG must NOT be flagged as weak.
+        ("Hash.java", "Java", 'MessageDigest md = MessageDigest.getInstance("SHA-256");', "CIA-SEC-CRYPTO-WEAK-HASH-JAVA"),
+        ("Hash.java", "Java", 'MessageDigest md = MessageDigest.getInstance("SHA-512", "SUN");', "CIA-SEC-CRYPTO-WEAK-HASH-JAVA"),
+        ("Rng.java", "Java", 'int n = java.security.SecureRandom.getInstance("SHA1PRNG").nextInt(99);', "CIA-SEC-CRYPTO-WEAK-RANDOM-JAVA"),
+        ("Rng.java", "Java", "SecureRandom sr = new SecureRandom(); int n = sr.nextInt();", "CIA-SEC-CRYPTO-WEAK-RANDOM-JAVA"),
     ],
 )
 def test_negative(rel, lang, code, forbidden):

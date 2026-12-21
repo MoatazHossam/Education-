@@ -117,8 +117,11 @@ and the docs.
 
 ## Horizon 3 — Product / GTM (in parallel)
 
-- ☐ **Pricing & packaging**: a clear tier story — free local CLI / paid dashboard + reports + D365 / consultancy.
+- ◐ **Pricing & packaging**: a clear tier story — free local CLI / paid dashboard + reports + D365 / consultancy.
   Turn the one-pager's placeholder contact into a real funnel (the "send one project, get a sample report" offer).
+  The tier story and funnel are drafted in [PRICING.md](PRICING.md) (a GTM working doc; prices are owner-set
+  placeholders). Still open: setting real prices and wiring the one-pager contact to the offer — a
+  business/content step, not code.
 - ☐ **Lean into D365 as the moat**: it has no real competitor. Consider making the D365 module the spearhead
   vertical for entering accounts.
 - ◐ **Reduce external-tool dependency anxiety**: degrade gracefully with a clear capability banner — **done**:

@@ -61,6 +61,7 @@ Samples generated from the synthetic sample archive are in [`samples/`](samples/
 | [SECURITY](docs/SECURITY.md) | threat model and defences |
 | [SECURITY_ROADMAP](docs/SECURITY_ROADMAP.md) | prioritised plan to strengthen security coverage (and what it can never claim) |
 | [ROADMAP](docs/ROADMAP.md) | next-steps plan: detection depth, external benchmark, GTM — ordered by impact |
+| [PRICING](docs/PRICING.md) | GTM working doc: proposed tiers (free CLI / paid dashboard / D365 add-on / consultancy) and the sample-report funnel |
 | [BENCHMARK](docs/BENCHMARK.md) | measuring detection precision/recall on a labelled corpus (`cia benchmark`) |
 | [OWASP_BENCHMARK](docs/OWASP_BENCHMARK.md) | CIA scored on the external OWASP Benchmark (Java) — an honest independent number (`scripts/owasp_benchmark.py`) |
 | [COVERAGE](docs/COVERAGE.md) | which CWE Top 25 / OWASP Top 10 weaknesses CIA has a detector for (`cia coverage`) |

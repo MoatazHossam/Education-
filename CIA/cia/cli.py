@@ -54,6 +54,15 @@ def _fail(msg: str, code: int = 1) -> None:
     raise typer.Exit(code)
 
 
+def _emit(payload: str, output: "Optional[Path]") -> None:
+    """Write machine output (sarif/json) to a file when --output is given (keeps stdout clean for CI), else echo."""
+    if output:
+        output.write_text(payload + "\n", encoding="utf-8")
+        typer.secho(f"Wrote {output}", fg=typer.colors.CYAN, err=True)
+    else:
+        typer.echo(payload)
+
+
 @app.command()
 def version() -> None:
     """Print the CIA version."""
@@ -401,6 +410,7 @@ def findings(
     severity: Optional[str] = typer.Option(None, "--severity", help="Only findings at/above info|low|medium|high|critical."),
     fmt: str = typer.Option("table", "--format", help="table | json | sarif"),
     fail_on: Optional[str] = typer.Option(None, "--fail-on", help="Exit 1 if any shown finding is at/above this severity (for CI)."),
+    output: Optional[Path] = typer.Option(None, "--output", "-o", help="Write sarif/json to this file instead of stdout (keeps stdout clean in CI)."),
     config: Optional[Path] = ConfigOpt,
 ) -> None:
     """List a run's security findings after `.ciaignore` suppression and an optional baseline diff."""
@@ -445,17 +455,17 @@ def findings(
         with session_scope(s.database_path) as ses:
             rows = ses.execute(select(SecurityFinding).where(SecurityFinding.run_id == rid)).scalars().all()
             dicts = [d for d in finding_dicts_from_rows(rows) if d["fingerprint"] in shown_fps]
-        typer.echo(json.dumps(build_sarif(dicts, tool_version=__version__), indent=2, ensure_ascii=False))
+        _emit(json.dumps(build_sarif(dicts, tool_version=__version__), indent=2, ensure_ascii=False), output)
     elif fmt == "json":
         from cia.security.fixes import suggest_fix
 
-        typer.echo(json.dumps({
+        _emit(json.dumps({
             "run_id": rid, "counts": res.counts(),
             "findings": [{"rule_id": f.rule_id, "path": f.path, "line": f.line, "severity": f.severity,
                           "category": f.category, "cwe": f.cwe, "title": f.title,
                           "fingerprint": f.fingerprint,
                           "suggested_fix": suggest_fix(f.rule_id, f.category, f.cwe).summary} for f in res.shown],
-        }, indent=2))
+        }, indent=2), output)
     else:
         for f in sorted(res.shown, key=lambda x: (-x.severity_rank(), x.path or "", x.line or 0)):
             typer.echo(f"  {f.severity.upper():<8} {f.rule_id:<28} {(f.path or '')}:{f.line or 0}  {f.title}")

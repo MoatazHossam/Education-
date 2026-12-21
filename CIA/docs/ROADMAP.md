@@ -97,13 +97,21 @@ guards.
 | # | Item | Why | Effort |
 |---|------|-----|--------|
 | 2.1 | ☑ Run CIA against a **public, independent benchmark** and publish the number — even if it's lower | Biggest trust upgrade for sales; an external, defensible figure | Medium |
-| 2.2 | Ship a **GitHub Action template** (SARIF + baseline + `--fail-on`) so a customer adopts in ~10 minutes | Adoption lever — SARIF is done, this is the wrapper | Small |
+| 2.2 | ☑ Ship a **GitHub Action template** (SARIF + baseline + `--fail-on`) so a customer adopts in ~10 minutes | Adoption lever — SARIF is done, this is the wrapper | Small |
 
 **2.1 done:** CIA is now scored against the **OWASP Benchmark v1.2** (2 740 external Java cases) via
 `scripts/owasp_benchmark.py`; result published in [OWASP_BENCHMARK.md](OWASP_BENCHMARK.md). The honest number is
 **low (recall 2.3%)** — and diagnostic: the OWASP Benchmark is a *data-flow* benchmark and CIA has no **Java**
 data-flow yet, so this is the measurable case for prioritising Java in Horizon 1.1. Re-run it as Java data-flow
-lands to show the delta.
+lands to show the delta. (After Horizon 1 that delta is in: recall **2.3% → 40.8%**, Benchmark score
+**0.3% → 27.0%** — see [OWASP_BENCHMARK.md](OWASP_BENCHMARK.md).)
+
+**2.2 done:** a copy-paste [GitHub Actions starter workflow](../examples/github/cia-code-scan.yml) runs CIA over a
+checkout, uploads findings to GitHub code scanning as SARIF, and fails the build at a chosen severity
+(`cia findings --fail-on`); it supports new-findings-only gating via a baseline and `.ciaignore` suppression.
+`cia findings` gained `--output` so the SARIF file is written cleanly in CI. Adoption guide:
+[GITHUB_ACTION.md](GITHUB_ACTION.md). SARIF, baseline and the severity gate already existed — this is the wrapper
+and the docs.
 
 ---
 

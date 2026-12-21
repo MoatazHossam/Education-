@@ -470,23 +470,29 @@ def _interproc_taint(ctx: PipelineContext) -> int:
 
 
 def _regex_project_taint(ctx: PipelineContext) -> int:
-    """Cross-**file** taint for the regex engines (Java now; JS/TS later), the project-level counterpart to the
+    """Cross-**file** taint for the regex engines (Java and JS/TS), the project-level counterpart to the
     same-file pass that runs per file in ``scan_text``. Only flows that cross a file boundary are reported here,
     so same-file findings are not duplicated. Scanner ``cia-taint`` => idempotent on re-run.
+
+    JS and TS are analysed together as one language group so a value can cross a ``.js`` <-> ``.ts`` boundary.
     """
     if not getattr(ctx.settings.analysis, "interprocedural_taint", True):
         return 0
-    from cia.security.taint_project import analyze_java_project
+    from cia.security.taint_project import analyze_java_project, analyze_js_project
 
-    langs = {"Java": analyze_java_project}
+    # (languages analysed together) -> analyzer
+    groups: list[tuple[tuple[str, ...], Any]] = [
+        (("Java",), analyze_java_project),
+        (("JavaScript", "TypeScript"), analyze_js_project),
+    ]
     max_files = int(getattr(ctx.settings.analysis, "interproc_max_files", 2000))
     max_bytes = int(getattr(ctx.settings.analysis, "max_source_file_bytes", 2 * 1024 * 1024))
     total = 0
-    for language, analyze in langs.items():
+    for languages, analyze in groups:
         with ctx.session() as s:
             rows = s.execute(
                 select(FileRecord.id, FileRecord.rel_path, FileRecord.project_id)
-                .where(FileRecord.run_id == ctx.run_id, FileRecord.language == language,
+                .where(FileRecord.run_id == ctx.run_id, FileRecord.language.in_(languages),
                        FileRecord.is_vendor.is_(False), FileRecord.is_generated.is_(False))
                 .order_by(FileRecord.rel_path)
             ).all()
@@ -604,7 +610,7 @@ def run_security_scan(ctx: PipelineContext) -> None:
     ctx.cancel.check()
     n_dedup = _dedup_sca(ctx)
     n_taint = _interproc_taint(ctx)
-    n_taint += _regex_project_taint(ctx)  # cross-file Java taint (JS/TS cross-file is a later slice)
+    n_taint += _regex_project_taint(ctx)  # cross-file Java + JS/TS taint
     ctx.cancel.check()
     n_merged = _calibrate_findings(ctx)
     n_unused = _reachability_filter(ctx)

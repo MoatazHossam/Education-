@@ -3,6 +3,22 @@
 ## Unreleased
 
 ### Added
+- **Cross-file (project-level) taint analysis for JavaScript / TypeScript (roadmap Horizon 1)** — extends the
+  `cia.security.taint_project` engine (added for Java) to JS/TS, following request input **across files**: a
+  route handler that reads `req.query`/`req.body`/`process.argv` in one file and passes it into a helper defined
+  in another file which reaches a command / SQL / SSRF / `eval` sink is now reported. JavaScript and TypeScript
+  are analysed **together** as one project namespace, so a value can cross a `.js` ↔ `.ts` boundary. The one
+  language-specific wrinkle is handled precisely: a command sink (`exec`/`execSync`) counts only when the file
+  that *owns* the sink binds that name from `child_process`, so the engine resolves the sink set per file (via a
+  `child_process` name map keyed by the callee's path) rather than globally — a helper's bare `exec(cmd)` is a
+  sink only when its own module imported `exec` from `child_process`. Wired into the existing
+  `_regex_project_taint` phase; findings (`CIA-TAINT-JS-XF-*`, scanner `cia-taint`) flow to the database,
+  dashboard (`/runs/{id}/findings`) and SARIF like any other finding — covered by an **end-to-end pipeline
+  test** that asserts the row lands in the DB the dashboard reads, plus the `interprocedural_taint` toggle. The
+  shared `js_sinks_on` was factored out of the same-file engine so both paths use one sink definition. 8 new
+  project-level unit tests (JS cross-file command/SQL injection, the no-`child_process` safe case, the `.js`↔`.ts`
+  boundary, same-file-not-duplicated, end-to-end DB, toggle); 744 tests pass; in-repo benchmark unchanged at
+  100%/100%.
 - **Cross-file (project-level) taint analysis for Java + multi-line statement handling (roadmap Horizon 1)** —
   a new `cia.security.taint_project` engine follows tainted input **across files**: a Spring/servlet entry
   point in one file that reads request input and passes it into a helper defined in another file which reaches

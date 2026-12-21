@@ -120,9 +120,11 @@ def _build_funcs(code_nostr: str, code_str: str) -> list[_Func]:
     return funcs
 
 
-def java_sinks_on(line: str) -> list[tuple]:
+def java_sinks_on(line: str, func: object = None) -> list[tuple]:
     """Return (meta, danger_arg_text) for every Java injection sink call on ``line``. Pure; reused by the
-    same-file engine and the project-level (cross-file) engine."""
+    same-file engine and the project-level (cross-file) engine. ``func`` is accepted (and ignored) so this
+    matches the project engine's ``sinks_on(line, func)`` calling convention — Java sinks are self-describing,
+    unlike JS where the sink set depends on the file's ``child_process`` imports."""
     results: list[tuple] = []
 
     def emit(meta, m, idx=0):

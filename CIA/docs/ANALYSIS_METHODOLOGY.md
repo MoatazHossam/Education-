@@ -86,22 +86,26 @@ osv-scanner against a live vulnerability database when installed - the embedded 
 or current database and is only a fallback once a live scanner runs. When installed, checkov (and trivy's misconfig
 scanner) add infrastructure-as-code `misconfiguration` findings for Dockerfiles, Compose, Kubernetes and Terraform.
 
-For **Python**, injection findings are additionally backed by **intraprocedural data-flow (taint) analysis**: CIA
-tracks values from request input (`request.*` / `input()`) to SQL/command/code-evaluation sinks within a single
-function, so a parameterised or sanitised query is not flagged while a query built from request data over several
-statements is. It is intraprocedural (values are not followed across function calls) and does not prove
+For **Python, JavaScript/TypeScript and Java**, injection findings are additionally backed by **data-flow
+(taint) analysis**: CIA tracks values from request input (`request.*` / `input()` for Python; `req`/`request`/
+`process.argv` for JS/TS; `request.get*` and Spring `@RequestParam`-style parameters for Java) to
+SQL/command/path/SSRF/code-evaluation sinks, so a parameterised or sanitised query is not flagged while a query
+built from request data over several statements is. Within a file the analysis is cross-function (Python via
+`ast`; JS/TS and Java via the regex + brace scanner, no language parser is executed); it does not prove
 exploitability.
 
-An additional **interprocedural / cross-file taint** pass (`cia/security/interproc.py`, scanner `cia-taint`,
-rules `CIA-TAINT-IP-*`) then follows the same request input *across function calls and files* within a project,
-using two read-only AST passes (nothing is executed): it first computes conservative per-function summaries
-(can the function return request input? which parameters flow to its return value, and which reach a sink?) in a
-fixpoint, then reports request input that is **returned** by one function and reaches a sink in another, or
-**passed into** a function that reaches a sink with that argument - naming both ends with `file:line`. Call
-resolution is name-based (a same-file definition, or the only project-wide definition of that name; ambiguous
-names are skipped), so confidence is **medium** when both ends are in one file and **low** when the flow crosses
-files; dynamic dispatch and monkey-patching are not followed, and a finding is a high-signal candidate, not a
-proof. It can be disabled with `analysis.interprocedural_taint=false`.
+An additional **cross-file taint** pass then follows the same request input *across files* within a project and
+writes `cia-taint` findings. For Python this is `cia/security/interproc.py` (rules `CIA-TAINT-IP-*`, two
+read-only AST passes); for Java and JS/TS it is `cia/security/taint_project.py` (rules `CIA-TAINT-JAVA-XF-*` /
+`CIA-TAINT-JS-XF-*`, the regex engine's project-level counterpart, with JS and TS analysed together). All three
+compute conservative per-function summaries in a fixpoint (can the function return request input? which
+parameters flow to its return value, and which reach a sink?), then report request input that is **returned** by
+one function and reaches a sink in another, or **passed into** a function that reaches a sink with that argument
+— naming both ends with `file:line`. Call resolution is name-based (a same-file definition, or the only
+project-wide definition of that name; ambiguous names are skipped), so confidence is **medium** when both ends
+are in one file and **low** when the flow crosses files; dynamic dispatch and monkey-patching are not followed,
+and a finding is a high-signal candidate, not a proof. It can be disabled with
+`analysis.interprocedural_taint=false`.
 
 When CIA's own rules and external tools report the same issue at one `path:line:CWE`, the findings
 are merged into one calibrated finding (agreement raises confidence).

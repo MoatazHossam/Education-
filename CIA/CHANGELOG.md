@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- **GitHub Actions starter workflow for code scanning (roadmap Horizon 2.2)** — a copy-paste
+  [`examples/github/cia-code-scan.yml`](examples/github/cia-code-scan.yml) that installs CIA, scans the checkout
+  (`cia analyze . --skip-phase reporting`), uploads findings to GitHub **code scanning** as SARIF (so they show on
+  the Security tab and inline on PRs), and **fails the build** at a chosen severity (`cia findings --fail-on`). It
+  documents new-findings-only gating via a baseline (`cia baseline` + `--baseline`) and `.ciaignore` suppression,
+  and least-privilege permissions (`contents: read`, `security-events: write`). `cia findings` gained
+  **`--output/-o`** so sarif/json is written to a file with stdout kept clean for CI (the status line goes to
+  stderr). Adoption guide: [docs/GITHUB_ACTION.md](docs/GITHUB_ACTION.md); README doc table updated. End-to-end CLI
+  test covers analyse → SARIF-to-file → severity gate; 769 tests pass. (SARIF, baseline and the gate already
+  existed — this is the ~10-minute adoption wrapper.)
 - **Wider validator / coercion modelling in the taint engines (roadmap Horizon 1)** — the data-flow engines now
   recognise more genuinely *value-transforming* validators as sanitisers, cutting taint false positives on real
   code: **numeric coercion** (`Integer.parseUnsignedInt`/`decode`, Apache `NumberUtils.toInt/toLong/…`, Guava

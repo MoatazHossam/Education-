@@ -66,6 +66,7 @@ Samples generated from the synthetic sample archive are in [`samples/`](samples/
 | [COVERAGE](docs/COVERAGE.md) | which CWE Top 25 / OWASP Top 10 weaknesses CIA has a detector for (`cia coverage`) |
 | [TRIAGE](docs/TRIAGE.md) | show only *new* findings vs a baseline, and silence known false positives with `.ciaignore` (`cia baseline` / `cia findings`) |
 | [SARIF](docs/SARIF.md) | export findings as SARIF 2.1.0 for GitHub code-scanning and IDEs (`cia findings --format sarif`) |
+| [GITHUB_ACTION](docs/GITHUB_ACTION.md) | run CIA in GitHub Actions in ~10 min: SARIF to code scanning + severity gate ([starter workflow](examples/github/cia-code-scan.yml)) |
 | [FIXES](docs/FIXES.md) | suggested fixes per finding — category-specific guidance with examples (`cia fix`) |
 | [diagrams](docs/diagrams/) | draw.io (.drawio, exports to Visio .vsdx) + PDF/SVG: database ERD, pipeline, data-flow and report-generation diagrams |
 | [TESTING](docs/TESTING.md) | test suite and results |

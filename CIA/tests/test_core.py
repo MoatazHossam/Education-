@@ -227,6 +227,32 @@ def test_cli_smoke(cia_home, make_zip, monkeypatch):
     assert res.exit_code == 0
 
 
+def test_cli_findings_sarif_output_and_gate(cia_home, make_zip, tmp_path):
+    # The GitHub Action flow: analyse -> SARIF to a file -> severity gate (docs/GITHUB_ACTION.md).
+    import json
+
+    from typer.testing import CliRunner
+
+    from cia.cli import app
+
+    runner = CliRunner()
+    z = make_zip({"app/vuln.py": "import os\ndef h(req):\n    os.system('ping ' + req.args['t'])\n"})
+    assert runner.invoke(app, ["analyze", str(z)]).exit_code == 0
+
+    out = tmp_path / "cia.sarif"
+    res = runner.invoke(app, ["findings", "--format", "sarif", "--output", str(out)])
+    assert res.exit_code == 0
+    assert out.is_file(), "--output must write the SARIF file"
+    doc = json.loads(out.read_text(encoding="utf-8"))
+    assert doc["runs"][0]["results"], "expected at least one finding for the vulnerable sample"
+    # stdout stays clean (the 'Wrote ...' status goes to stderr), so the file is the only machine output
+    assert not res.stdout.strip().startswith("{")
+
+    # the severity gate: a medium command-injection finding fails --fail-on low but not --fail-on critical
+    assert runner.invoke(app, ["findings", "--fail-on", "low"]).exit_code == 1
+    assert runner.invoke(app, ["findings", "--fail-on", "critical"]).exit_code == 0
+
+
 def test_safe_print_survives_cp1252_stream(monkeypatch):
     """Progress/event output must never crash on a cp1252 stream (Windows) with non-Latin text."""
     import io

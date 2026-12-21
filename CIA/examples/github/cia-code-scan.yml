@@ -1,0 +1,80 @@
+# CIA security scan — starter GitHub Actions workflow.
+#
+# Copy this file into your repository at .github/workflows/cia-code-scan.yml and commit it.
+# It runs the Codebase Intelligence Auditor over your checkout, uploads the findings to GitHub
+# code scanning as SARIF (so they appear under the repository's "Security" tab and inline on PRs),
+# and fails the build when a finding at or above a chosen severity is present.
+#
+# Honesty note: CIA is static analysis — pattern rules plus data-flow (taint) for Python, JS/TS and
+# Java. A clean run is NOT proof the code is secure, and findings are high-signal candidates, not
+# confirmed vulnerabilities. Treat this as one layer, not a gate you trust blindly.
+#
+# Security note: the `uses:` lines below are pinned to a floating major tag for readability. For a
+# locked-down pipeline, pin each to a full commit SHA (with the version in a comment) and let
+# Dependabot (github-actions ecosystem) propose updates — the CIA repository's own CI does this.
+
+name: CIA security scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Least privilege: read the code, write code-scanning alerts. Nothing else.
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: cia-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: CIA scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # How to install CIA. Until it is on PyPI, install from the repository subdirectory.
+      # When published you can switch this to: codebase-intelligence-auditor==<version>
+      CIA_INSTALL: "codebase-intelligence-auditor @ git+https://github.com/MoatazHossam/Education-.git#subdirectory=CIA"
+      # Fail the job when a shown finding is at or above this severity: info | low | medium | high | critical.
+      # Set to an empty string to report only (never fail the build).
+      CIA_FAIL_ON: "high"
+    steps:
+      - name: Check out the code to scan
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install CIA
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "$CIA_INSTALL"
+          cia --version
+
+      - name: Analyse the checkout
+        # Scans the current directory. --skip-phase reporting drops PDF/HTML report generation,
+        # which this workflow does not need. Add more --skip-phase flags (quality, architecture)
+        # to go faster if you only want security findings.
+        run: cia analyze . --skip-phase reporting
+
+      - name: Export findings as SARIF
+        # --output keeps stdout clean and writes valid SARIF 2.1.0. Uses the most recent run.
+        run: cia findings --format sarif --output cia.sarif
+
+      - name: Upload SARIF to code scanning
+        # Always upload, even if a later gate step fails, so the alerts are visible on the PR / Security tab.
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: cia.sarif
+          category: cia
+
+      - name: Fail on findings at or above the threshold
+        if: env.CIA_FAIL_ON != ''
+        run: cia findings --fail-on "$CIA_FAIL_ON"

@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Added
+- **Confidence tiers in the dashboard: data-flow vs pattern evidence (roadmap Horizon 1)** — every security
+  finding now carries an `analysis_basis` that tells the reader *how* it was found, so they can trust the right
+  ones: `dataflow` (a value was traced from a request source into a sink by CIA's taint engines — within or
+  across functions/files), `pattern` (a CIA pattern-rule match; a suspicious construct was seen but no data-flow
+  was traced), or null (dependency/secret/file findings and external-tool findings, where the tier does not
+  apply). It is derived purely from the finding's scanner, rule id and data-flow metadata (`analysis_basis()` in
+  `cia.api.routes_data`), shown as a coloured badge in the dashboard findings table (new "Evidence · confidence"
+  column) and included in the findings CSV export. 2 new tests (the pure tier mapping across taint/pattern/
+  not-applicable cases, plus the API field being present). 761 tests pass.
 - **Java weak-hash (CWE-328) and weak-PRNG (CWE-338) detectors (roadmap Horizon 1)** — two pattern rules for the
   crypto gaps the external OWASP Benchmark exposed (both categories had **no Java detector**, so both scored 0%
   recall). `CIA-SEC-CRYPTO-WEAK-HASH-JAVA` flags a broken **literal** hash algorithm

@@ -43,6 +43,10 @@ body { background: #f5f7fa; color: #1d2433; }
 .basis-ai_interpretation { color: #6f2da8; border-color: #6f2da8; }
 .basis-hypothesis { color: #8a5a00; border-color: #8a5a00; }
 .basis-recommendation { color: #444; border-color: #444; }
+/* Evidence tier for a security finding: data-flow (reachability-backed) vs pattern-only. */
+.tier { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; border-radius: .3rem; padding: .1rem .35rem; border: 1px solid; white-space: nowrap; }
+.tier-dataflow { color: #0b5394; border-color: #0b5394; background: #eaf2fb; }
+.tier-pattern { color: #5c5c5c; border-color: #bcbcbc; background: #f4f4f4; }
 .dropzone { border: 2px dashed #9fb3c8; border-radius: .6rem; padding: 1rem; text-align: center; background: #fbfcfe; cursor: pointer; }
 .dropzone:focus { outline: 3px solid rgba(31,111,235,.45); outline-offset: 2px; }
 .dropzone.dragover { background: #e8f1ff; border-color: var(--cia-accent); }

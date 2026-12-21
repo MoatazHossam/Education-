@@ -122,8 +122,10 @@ and the docs.
   The tier story and funnel are drafted in [PRICING.md](PRICING.md) (a GTM working doc; prices are owner-set
   placeholders). Still open: setting real prices and wiring the one-pager contact to the offer — a
   business/content step, not code.
-- ☐ **Lean into D365 as the moat**: it has no real competitor. Consider making the D365 module the spearhead
-  vertical for entering accounts.
+- ◐ **Lean into D365 as the moat**: it has no real competitor. Consider making the D365 module the spearhead
+  vertical for entering accounts. Positioning drafted in [D365_POSITIONING.md](D365_POSITIONING.md) (the pitch,
+  why it's a moat, the sell motion, and the honest limits). Still open: building the actual sales collateral /
+  deck and running the motion — a business step, not code.
 - ◐ **Reduce external-tool dependency anxiety**: degrade gracefully with a clear capability banner — **done**:
   `cia capabilities` and the end-of-`cia analyze` banner name every optional scanner, whether it is installed,
   and the exact coverage CIA falls back to without it (see [CAPABILITIES.md](CAPABILITIES.md)); the core scan

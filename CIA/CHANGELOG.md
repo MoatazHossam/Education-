@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- **GTM working doc: D365 F&O positioning (roadmap Horizon 3)** — [docs/D365_POSITIONING.md](docs/D365_POSITIONING.md)
+  frames the D365 module as the wedge/moat (no real competitor, understands X++ *and* the AOT metadata,
+  local-first so NDA/bank/government buyers can say yes), with the concrete first-conversation outputs
+  (extension/upgrade risk, performance, the role→duty→privilege security graph, BP suppressions), the sell motion
+  (lead with D365 → sample-report demo → land the add-on → expand), and the honest limits to state up front. Docs
+  only, grounded in the real module ([D365_FO.md](docs/D365_FO.md)); README + ROADMAP updated.
 - **GTM working doc: pricing & packaging (roadmap Horizon 3)** — [docs/PRICING.md](docs/PRICING.md) drafts the
   tier story (free local CLI / paid dashboard + reports / D365 add-on / consultancy) and the
   "send one project, get a sample report" funnel, grounded in CIA's real capabilities and the measured OWASP

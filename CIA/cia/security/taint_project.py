@@ -26,7 +26,14 @@ from dataclasses import dataclass, field
 
 from cia.core.constants import Confidence, Verification
 from cia.core.masking import redact_line
-from cia.security.taint_common import _IDENT, args_after, code_only, split_args, split_logical_stmts
+from cia.security.taint_common import (
+    _IDENT,
+    args_after,
+    blank_sanitizers,
+    code_only,
+    split_args,
+    split_logical_stmts,
+)
 
 MAX_FINDINGS = 200
 MAX_ITERATIONS = 6
@@ -70,10 +77,11 @@ class _Spec:
     build_funcs: object       # (code_nostr, code_str) -> list of objects with .name/.params/.src_params/.body/.line
     sinks_on: object          # (line, func) -> list[(meta, danger_arg)]; func gives per-file context (JS child_process)
     source_re: object         # compiled regex
-    blank_sanitizers: object  # (expr) -> expr
+    blank_sanitizers: object  # (expr) -> expr  (universal sanitizers for this language)
     rule_prefix: str
     analysis: str
     src_params_of: object = None  # (func) -> set[str]; None => func.src_params or empty
+    cat_sanitizers: dict = field(default_factory=dict)  # category -> sanitizers that neutralize that sink only
 
 
 class _Project:
@@ -108,13 +116,18 @@ class _Project:
             return same[0]
         return cands[0] if len(cands) == 1 else None
 
-    def _expr_tainted(self, expr: str, tainted: set[str], caller: _PFunc) -> bool:
+    def _expr_tainted(self, expr: str, tainted: set[str], caller: _PFunc, category: str | None = None,
+                      safe_for: dict[str, set[str]] | None = None) -> bool:
         if not expr:
             return False
         expr = self.spec.blank_sanitizers(code_only(expr))
+        if category and category in self.spec.cat_sanitizers:
+            expr = blank_sanitizers(expr, self.spec.cat_sanitizers[category], allow_receiver=True)
         if self.spec.source_re.search(expr):
             return True
         for v in tainted:
+            if safe_for and category and category in safe_for.get(v, ()):
+                continue  # v was neutralized for this sink category (e.g. HTML-encoded before an XSS sink)
             if re.search(r"(?<![\w$])" + re.escape(v) + r"(?![\w$])", expr):
                 return True
         for m in re.finditer(r"\b(" + _IDENT + r")\s*\(", expr):
@@ -126,12 +139,14 @@ class _Project:
             rp = self.returns_params[callee.idx]
             if rp:
                 for i, arg in enumerate(split_args(args_after(expr, m.end() - 1))):
-                    if i < len(callee.params) and callee.params[i] in rp and self._expr_tainted(arg, tainted, caller):
+                    if i < len(callee.params) and callee.params[i] in rp and \
+                            self._expr_tainted(arg, tainted, caller, category, safe_for):
                         return True
         return False
 
     def _run(self, func: _PFunc, seed: set[str], emit: list | None, with_sources: bool):
         tainted = set(seed)
+        safe_for: dict[str, set[str]] = {}  # var -> sink categories it has been neutralized for
         if with_sources:
             tainted |= func.src_params
         hit = ret = False
@@ -139,12 +154,12 @@ class _Project:
             line_no = func.line + loff
             evidence = stmt[:200]
             for meta, danger in self.spec.sinks_on(stmt, func):
-                if self._expr_tainted(danger, tainted, func):
+                if self._expr_tainted(danger, tainted, func, category=meta[1], safe_for=safe_for):
                     hit = True
                     if emit is not None and len(emit) < MAX_FINDINGS:
                         emit.append(("same", meta, line_no, evidence, func))
             rm = re.search(r"\breturn\b(.*)", stmt)
-            if rm and self._expr_tainted(rm.group(1), tainted, func):
+            if rm and self._expr_tainted(rm.group(1), tainted, func):  # return flow is category-agnostic
                 ret = True
             for m in re.finditer(r"\b(" + _IDENT + r")\s*\(", stmt):
                 callee = self.resolve(m.group(1), func)
@@ -162,9 +177,16 @@ class _Project:
             if am:
                 name, rhs = am.group(1), am.group(2)
                 if self._expr_tainted(rhs, tainted, func):
+                    sf = {c for c in self.spec.cat_sanitizers
+                          if not self._expr_tainted(rhs, tainted, func, category=c, safe_for=safe_for)}
                     tainted.add(name)
-                elif name in tainted:
+                    if sf:
+                        safe_for[name] = sf
+                    else:
+                        safe_for.pop(name, None)
+                else:
                     tainted.discard(name)
+                    safe_for.pop(name, None)
         return hit, ret
 
     def compute_summaries(self) -> None:
@@ -274,7 +296,7 @@ def analyze_java_project(files: dict[str, str]) -> list[ProjectTaintFinding]:
     spec = _Spec(
         strip_family="c", build_funcs=tj._build_funcs, sinks_on=tj.java_sinks_on,
         source_re=tj._SOURCE_RE, blank_sanitizers=tj._blank_sanitizers,
-        rule_prefix="CIA-TAINT-JAVA-XF-", analysis="java_taint",
+        rule_prefix="CIA-TAINT-JAVA-XF-", analysis="java_taint", cat_sanitizers=tj._CAT_SANITIZERS,
     )
     return _run_project(files, spec)
 

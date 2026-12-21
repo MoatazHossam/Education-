@@ -14,7 +14,10 @@ controller parameters annotated ``@RequestParam`` / ``@PathVariable`` / ``@Reque
 (``response.getWriter().print*/write``).
 
 Honest limits (shared with the other taint engines): same-file only, name-based resolution, flow-insensitive,
-heuristic (no parser), not a proof of exploitability. ``Integer.parseInt``/``Long.parseLong``/… are sanitizers.
+heuristic (no parser), not a proof of exploitability. ``Integer.parseInt``/``Long.parseLong``/… are universal
+sanitizers; HTML/output encoders (``ESAPI.encoder().encodeForHTML``, ``HtmlUtils.htmlEscape``,
+``StringEscapeUtils.escapeHtml4``, …) are **category-specific** — they neutralize the XSS sink only, never
+SQL/command/path (see ``_CAT_SANITIZERS``).
 Pure and side-effect free: :func:`analyze_java_taint` takes source text and returns a ``SecurityRec`` list.
 """
 
@@ -65,6 +68,18 @@ _SSRF_METHODS = ("getForObject", "getForEntity", "postForObject", "postForEntity
 _SANITIZERS = ("Integer.parseInt", "Long.parseLong", "Double.parseDouble", "Float.parseFloat",
                "Boolean.parseBoolean", "Integer.valueOf", "Long.valueOf", "Double.valueOf",
                "Short.parseShort", "Byte.parseByte", "UUID.fromString")
+
+# Category-specific sanitizers: each neutralizes ONE sink family, not all. An HTML/output encoder stops
+# reflected XSS but does nothing against SQL/command/path injection, so it must be blanked only for the XSS
+# sink — blanking it everywhere would turn genuinely vulnerable SQLi/CMDi cases (which may HTML-encode an
+# unrelated error message) into false negatives. Matched as a method on any receiver
+# (``ESAPI.encoder().encodeForHTML(..)``, ``HtmlUtils.htmlEscape(..)``, ``StringEscapeUtils.escapeHtml4(..)``).
+_XSS_SANITIZERS = ("encodeForHTML", "encodeForHTMLAttribute", "encodeForJavaScript", "encodeForCSS",
+                   "encodeForXML", "encodeForXMLAttribute", "htmlEscape",
+                   "escapeHtml", "escapeHtml3", "escapeHtml4", "escapeEcmaScript", "escapeXml",
+                   "escapeXml10", "escapeXml11")
+# category (meta[1]) -> sanitizers that neutralize that sink only.
+_CAT_SANITIZERS: dict[str, tuple[str, ...]] = {"xss": _XSS_SANITIZERS}
 
 
 def _blank_sanitizers(expr: str) -> str:
@@ -185,13 +200,18 @@ class _Analyzer:
     def _sinks_on(self, line: str):
         return java_sinks_on(line)
 
-    def _expr_tainted(self, expr: str, tainted: set[str]) -> bool:
+    def _expr_tainted(self, expr: str, tainted: set[str], category: str | None = None,
+                      safe_for: dict[str, set[str]] | None = None) -> bool:
         if not expr:
             return False
         expr = _blank_sanitizers(code_only(expr))
+        if category and category in _CAT_SANITIZERS:
+            expr = blank_sanitizers(expr, _CAT_SANITIZERS[category], allow_receiver=True)
         if _SOURCE_RE.search(expr):
             return True
         for v in tainted:
+            if safe_for and category and category in safe_for.get(v, ()):
+                continue  # v was neutralized for this sink category (e.g. HTML-encoded before an XSS sink)
             if re.search(r"(?<![\w$])" + re.escape(v) + r"(?![\w$])", expr):
                 return True
         for m in re.finditer(r"\b(" + _IDENT + r")\s*\(", expr):
@@ -204,12 +224,14 @@ class _Analyzer:
             rp = self.returns_params.get(fn)
             if rp:
                 for idx, arg in enumerate(split_args(args_after(expr, m.end() - 1))):
-                    if idx < len(callee.params) and callee.params[idx] in rp and self._expr_tainted(arg, tainted):
+                    if idx < len(callee.params) and callee.params[idx] in rp and \
+                            self._expr_tainted(arg, tainted, category, safe_for):
                         return True
         return False
 
     def _run(self, func: _Func, seed: set[str], emit: list | None, with_sources: bool):
         tainted = set(seed)
+        safe_for: dict[str, set[str]] = {}  # var -> sink categories it has been neutralized for
         if with_sources:
             tainted |= func.src_params
         hit_sink = ret_tainted = False
@@ -217,12 +239,12 @@ class _Analyzer:
             line_no = func.line + loff
             evidence = stmt[:200]
             for meta, danger in self._sinks_on(stmt):
-                if self._expr_tainted(danger, tainted):
+                if self._expr_tainted(danger, tainted, category=meta[1], safe_for=safe_for):
                     hit_sink = True
                     if emit is not None and len(emit) < MAX_FINDINGS:
                         emit.append(("same", meta, line_no, evidence))
             rm = re.search(r"\breturn\b(.*)", stmt)
-            if rm and self._expr_tainted(rm.group(1), tainted):
+            if rm and self._expr_tainted(rm.group(1), tainted):  # return flow is category-agnostic (conservative)
                 ret_tainted = True
             for m in re.finditer(r"\b(" + _IDENT + r")\s*\(", stmt):
                 fn = m.group(1)
@@ -240,9 +262,17 @@ class _Analyzer:
             if am:
                 name, rhs = am.group(1), am.group(2)
                 if self._expr_tainted(rhs, tainted):
+                    # tainted overall, but record the sink categories the RHS has been neutralized for
+                    sf = {c for c in _CAT_SANITIZERS
+                          if not self._expr_tainted(rhs, tainted, category=c, safe_for=safe_for)}
                     tainted.add(name)
-                elif name in tainted:
+                    if sf:
+                        safe_for[name] = sf
+                    else:
+                        safe_for.pop(name, None)
+                else:
                     tainted.discard(name)
+                    safe_for.pop(name, None)
         return hit_sink, ret_tainted
 
     def compute_summaries(self) -> None:

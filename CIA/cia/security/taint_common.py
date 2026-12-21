@@ -134,14 +134,18 @@ def match_paren(code: str, open_idx: int) -> int:
     return len(code)
 
 
-def blank_sanitizers(expr: str, sanitizers: tuple[str, ...]) -> str:
+def blank_sanitizers(expr: str, sanitizers: tuple[str, ...], allow_receiver: bool = False) -> str:
     """Blank ``sanitizer(...)`` spans so their (safe) result is not treated as tainted.
 
-    ``sanitizers`` are call names (possibly dotted, e.g. ``Integer.parseInt``) whose output cannot carry an
-    injection payload.
+    ``sanitizers`` are call names whose output cannot carry an injection payload. By default the name must be
+    a whole dotted path (``Integer.parseInt`` — it is not matched as a suffix of a longer one). With
+    ``allow_receiver=True`` the name may be a *method* called on any receiver (``ESAPI.encoder().encodeForHTML``
+    is blanked by listing just ``encodeForHTML``), used for category-specific sanitizers whose receiver varies.
+    Only the ``method(args)`` span is blanked; the receiver before the dot is left (it carries no payload).
     """
+    lookbehind = r"(?<![\w$])" if allow_receiver else r"(?<![\w$.])"
     for san in sanitizers:
-        pat = re.compile(r"(?<![\w$.])" + re.escape(san) + r"\s*\(")
+        pat = re.compile(lookbehind + re.escape(san) + r"\s*\(")
         while True:
             m = pat.search(expr)
             if not m:

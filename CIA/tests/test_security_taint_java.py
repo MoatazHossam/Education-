@@ -134,6 +134,66 @@ def test_java_param_name_is_last_identifier():
     assert "command_injection" in _cats(code)
 
 
+# ------------------------------------------------------------------ category-specific sanitizers
+def test_xss_safe_when_html_escaped_via_variable():
+    # OWASP Benchmark shape: encode the value, store it, then write it (HtmlUtils / ESAPI / commons-lang)
+    for enc in (
+        "org.springframework.web.util.HtmlUtils.htmlEscape(param)",
+        "org.owasp.esapi.ESAPI.encoder().encodeForHTML(param)",
+        "org.apache.commons.lang.StringEscapeUtils.escapeHtml(param)",
+        "org.apache.commons.lang3.StringEscapeUtils.escapeHtml4(param)",
+    ):
+        code = (
+            "public class T {\n"
+            "  public void doPost(HttpServletRequest request, HttpServletResponse response) throws Exception {\n"
+            "    String param = request.getParameter(\"q\");\n"
+            f"    String bar = {enc};\n"
+            "    response.getWriter().print(bar);\n"
+            "  }\n}"
+        )
+        assert "xss" not in _cats(code), enc
+
+
+def test_xss_safe_when_html_escaped_inline():
+    code = (
+        "public class T {\n"
+        "  public void doGet(HttpServletRequest request, HttpServletResponse response) throws Exception {\n"
+        "    String param = request.getParameter(\"q\");\n"
+        "    response.getWriter().print(org.owasp.esapi.ESAPI.encoder().encodeForHTML(param));\n"
+        "  }\n}"
+    )
+    assert "xss" not in _cats(code)
+
+
+def test_html_encoder_does_not_sanitize_sqli():
+    # category-specific: an HTML encoder stops XSS, NOT SQL injection — the SQLi finding must remain
+    code = (
+        "public class T {\n"
+        "  public void doPost(HttpServletRequest request) throws Exception {\n"
+        "    String param = request.getParameter(\"q\");\n"
+        "    String bar = org.owasp.esapi.ESAPI.encoder().encodeForHTML(param);\n"
+        "    stmt.executeQuery(\"SELECT * FROM users WHERE name = '\" + bar + \"'\");\n"
+        "  }\n}"
+    )
+    assert "sql_injection" in _cats(code)
+
+
+def test_html_encoder_on_error_message_does_not_hide_command_injection():
+    # the sink input is raw; encodeForHTML is only applied to an unrelated error string
+    code = (
+        "public class T {\n"
+        "  public void doGet(HttpServletRequest request, HttpServletResponse response) throws Exception {\n"
+        "    String param = request.getParameter(\"cmd\");\n"
+        "    try {\n"
+        "      Runtime.getRuntime().exec(\"ping \" + param);\n"
+        "    } catch (Exception e) {\n"
+        "      response.getWriter().println(org.owasp.esapi.ESAPI.encoder().encodeForHTML(e.getMessage()));\n"
+        "    }\n"
+        "  }\n}"
+    )
+    assert "command_injection" in _cats(code)
+
+
 def test_empty_and_parse_safe():
     assert analyze_java_taint("") == []
     assert analyze_java_taint("public class { broken {{{ ;;;") == []

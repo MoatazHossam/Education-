@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- **GTM working doc: pricing & packaging (roadmap Horizon 3)** — [docs/PRICING.md](docs/PRICING.md) drafts the
+  tier story (free local CLI / paid dashboard + reports / D365 add-on / consultancy) and the
+  "send one project, get a sample report" funnel, grounded in CIA's real capabilities and the measured OWASP
+  number. It is an internal planning doc: all prices are owner-set placeholders, local-first is kept as the
+  non-negotiable differentiator, and the honesty guardrails (never sold as a pen-test or proof of security) carry
+  into the sales story. No product behaviour changes. README doc table + ROADMAP updated.
 - **Capability banner: honest graceful degradation for optional scanners (roadmap Horizon 3)** — a new
   `cia capabilities` command, and a one-line banner at the end of every `cia analyze` run, name each optional
   third-party scanner (`osv-scanner`, `trivy`, `semgrep`, `gitleaks`, `checkov`, `syft`), whether it is installed,

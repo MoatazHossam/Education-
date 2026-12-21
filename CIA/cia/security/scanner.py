@@ -203,6 +203,12 @@ def scan_text_with_notes(text: str, lines: list[str] | None, task: FileTask, set
 
         for rec in analyze_js_taint(text):
             add(rec, rec.evidence)
+    elif language == "Java":
+        # same-file (intra + cross-function) taint for Java
+        from cia.security.taint_java import analyze_java_taint
+
+        for rec in analyze_java_taint(text):
+            add(rec, rec.evidence)
     if language == "Dockerfile" and not has_user_instruction and stopped_at is None and lines:
         r = R.DOCKER_NO_USER
         add(

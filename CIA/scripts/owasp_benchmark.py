@@ -147,9 +147,10 @@ def main() -> int:
         f"**OWASP Benchmark score (Youden's J = TPR − FPR): {(tpr - fpr) * 100:.1f}%** "
         f"(TPR {tpr * 100:.1f}%, FPR {fpr * 100:.1f}%).",
         "",
-        "> Honest reading: this is CIA's *static pattern* detection on Java (CIA has no Java data-flow yet), "
-        "measured on an external set. Categories CIA does not target (LDAP/XPath injection, trust boundary, "
-        "secure cookie) score recall 0 by design. Numbers describe this dataset and this CIA version only.",
+        "> Honest reading: CIA's Java detection is static pattern rules + same-file data-flow (no cross-file "
+        "Java data-flow yet), measured on an external set. Categories CIA does not target (LDAP/XPath "
+        "injection, trust boundary, secure cookie), and weak-random/weak-hash (no Java detector), score recall "
+        "0. Numbers describe this dataset and this CIA version only.",
     ]
     report = "\n".join(lines)
     print(report)

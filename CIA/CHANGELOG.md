@@ -3,6 +3,20 @@
 ## Unreleased
 
 ### Added
+- **Java cross-function (same-file) taint analysis (roadmap Horizon 1.1)** — brings CIA's data-flow tracking to
+  Java, the language where the external OWASP Benchmark exposed near-zero pattern-only detection.
+  `cia.security.taint_java` follows request input — servlet `request.getParameter`/`getHeader`/… and Spring
+  controller parameters annotated `@RequestParam`/`@PathVariable`/`@RequestHeader`/`@RequestBody`/… — across
+  methods in a file into JDBC (`executeQuery`/`prepareStatement`/`createQuery`/…), command
+  (`Runtime.exec`/`ProcessBuilder`), file/path (`new File`/`Paths.get`/`Files.*`), SSRF (`new URL`/`RestTemplate`),
+  `ScriptEngine.eval` and reflected-XSS (`response.getWriter().print*`) sinks. Mirrors the Python/JS engines on
+  the regex + brace scanner (no Java parser); `Integer.parseInt`/… are sanitizers; same-file only.
+  **Measured impact on the external OWASP Benchmark: overall recall 2.3% → 14.8%** (sqli/cmdi/pathtraver/xss each
+  0% → ~20–26%) at steady ~56% precision — the roadmap's data-flow thesis, confirmed on an independent set
+  ([docs/OWASP_BENCHMARK.md](docs/OWASP_BENCHMARK.md) updated with the before/after). Shared leaf helpers factored
+  into `cia.security.taint_common` (JS engine refactored onto it, behaviour unchanged). 11 new Java unit tests;
+  benchmark corpus adds cross-function Java cases (**222 cases / 82 files**, still 100%/100%). 732 tests pass; no
+  new CWEs; coverage matrix unchanged.
 - **External benchmark: CIA scored against the OWASP Benchmark (roadmap Horizon 2.1)** — a new
   `scripts/owasp_benchmark.py` runs CIA's real scanner over the public **OWASP Benchmark v1.2** (2 740 labelled
   Java cases authored by OWASP, not CIA) and scores it against that project's ground truth. We publish the

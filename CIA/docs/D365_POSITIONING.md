@@ -1,0 +1,71 @@
+# D365 F&O positioning (GTM working doc)
+
+Internal go-to-market doc. It explains **why CIA's Dynamics 365 Finance & Operations module is the wedge** —
+the capability with no real equivalent — and how to lead with it. Pairs with [PRICING.md](PRICING.md); the
+technical reference is [D365_FO.md](D365_FO.md). Honesty guardrails apply here as everywhere: CIA is a static
+analysis layer, never a compiler, a runtime check, or a "full audit", and every claim below is a capability CIA
+actually has today.
+
+## The one-line pitch
+
+> **CIA reads a whole D365 F&O codebase — X++ *and* the AOT metadata — and hands you an evidence-based
+> assessment (code quality, extension/upgrade risk, performance, a role→duty→privilege security graph, an ERP
+> business-process map) without sending a byte of source to the cloud.**
+
+## Why it's a moat (not just a feature)
+
+- **No real competitor.** General SAST tools don't understand X++ or the AOT; D365 ALM tooling
+  (Lifecycle Services, the Best Practice compiler) checks compile-time rules but doesn't produce a
+  portfolio-level, evidence-based *assessment* a consultancy can hand to a client. CIA sits in that gap.
+- **It understands both halves of D365.** A real X++ tokenizer + structural parser (classes, methods,
+  delegates, event handlers, Chain of Command incl. wrappers missing `next`, select/while-select, tts, batch
+  classes) **and** a metadata engine over the AOT (tables, forms, data entities, queries, EDTs, enums, SSRS,
+  workflows, services, security) with a cross-reference graph. Most tools do one or neither.
+- **Local-first is non-negotiable here.** D365 implementations live inside banks, government and large
+  enterprises under NDA. CIA runs on their machine and uploads nothing — often the *only* way a scan is allowed
+  at all. (See [PRICING.md](PRICING.md): this is why the buyer can say yes.)
+- **It speaks the buyer's language.** The ERP business-logic map covers GL, AP/AR, Procurement, Inventory,
+  Warehouse, Fixed Assets, Projects, HR/Payroll, Tax — plus the public-sector processes (budget control &
+  encumbrances, fund accounting, grants, fiscal periods, tendering) that government accounts care about.
+
+## What lands in a first conversation
+
+Concrete, evidence-backed outputs that a D365 practice lead immediately recognises:
+
+- **Extension & upgrade risk** — CoC wrappers that never call `next`, overlayering (only with metadata
+  evidence), coupling hot spots: the things that make the next Microsoft update painful.
+- **Performance risk** — `select` without filters/field lists, selects in loops (N+1 candidates), `tts` inside
+  loops (long transactions), missing indexes on relation fields — each labelled *static risk* or *runtime
+  verification required*, **never** asserted as a runtime fact.
+- **Security architecture** — the role → duty → privilege → entry-point graph, excessive grants, unprotected
+  entry points, and segregation-of-duties **candidates** (honestly: a full SoD finding needs the client's
+  business rules and user-role assignments).
+- **Best Practice suppressions** — every `<Model>_BPSuppressions.xml` entry the previous team chose to hide,
+  listed with its rule and justification (and a count of those with no justification). This slide alone often
+  sells the engagement.
+- **Technical-debt register + integration catalog** — OData entities, custom services, DMF, business events,
+  external connections, with direction and auth where discoverable.
+
+## How to sell it (motion)
+
+1. **Lead with D365**, not with "a code auditor". Enter the account on the module no one else has.
+2. **Sample report as the demo** — "send us one model/package, get a CIA D365 assessment back"
+   (see the PRICING.md funnel). The `CIA_D365_Assessment_<RUN>.docx` *is* the pitch.
+3. **Land** with the D365 add-on on top of Pro; **expand** to the rest of the portfolio (the generic engine
+   audits every other repo in the same run).
+4. **Customisable without code from us** — the client can add their own naming/metadata/forbidden-API rules in a
+   YAML file (`d365.custom_rules_file`); findings are tagged `org_rule` and never mixed with CIA's own or with
+   Microsoft's. A cheap, sticky way to fit a client's standards.
+
+## Honest limits to state up front (they build trust, they don't lose deals)
+
+- CIA is **not** the Microsoft compiler. Compile / Best Practice runs happen **only** with explicit
+  authorisation (`d365.allow_compiler_runs`) and the tooling present; otherwise static analysis continues and
+  the limitation is reported. CIA never simulates a successful compilation.
+- Metadata/performance items are static risk indicators or "runtime verification required" — never claimed as
+  runtime facts.
+- SoD results are **candidates**, not a compliance sign-off.
+- Business-process mapping needs implementation evidence (extensions, CoC, handlers, data access to known
+  standard tables); a name in a comment or string is not evidence.
+
+Stating these is the differentiator — the honesty that makes the rest of the report credible.

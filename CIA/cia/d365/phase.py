@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
@@ -104,13 +105,104 @@ def _parent(rel: str) -> str:
     return rel.rsplit("/", 1)[0] if "/" in rel else ""
 
 
+# Files that mark a D365 FO *deployable package* (a compiled build/deployment artifact
+# produced by the AX build, e.g. AXDeployablePackage_*.zip) rather than model source.
+_DP_MARKER_FILES = ("axupdateinstaller.exe", "axmergedeployablepackage.exe", "defaulttopologydata.xml",
+                    "defaultservicemodeldata.xml", "hotfixinstallationinfo.xml", "releasedpackages.xml")
+
+
+def _dp_model_name(filename: str) -> str:
+    """`dynamicsax-paradisepolicy.7.0.7521.60.zip` -> `dynamicsax-paradisepolicy`."""
+    stem = re.sub(r"\.(zip|nupkg)$", "", filename, flags=re.IGNORECASE)
+    return re.sub(r"\.\d.*$", "", stem)
+
+
+def _deployable_package_signal(ctx) -> dict[str, Any] | None:
+    """Detect that the run's input is a D365 FO *deployable package* — a compiled
+    build/deployment artifact (deployment runbooks + SQL/XML config + *compiled* model
+    binaries), not the X++ model source CIA analyses. Returns the markers hit and the
+    custom model package names present, or None when the signature is absent. Real model
+    source trees (Descriptor/AxClass/AxTable…) carry none of these markers, so a genuine
+    source export does not trip it."""
+    with ctx.session() as s:
+        rows = s.execute(
+            select(FileRecord.rel_path, FileRecord.filename).where(
+                FileRecord.run_id == ctx.run_id,
+                or_(
+                    FileRecord.filename.ilike("AXUpdateInstaller.exe"),
+                    FileRecord.filename.ilike("AXMergeDeployablePackage.exe"),
+                    FileRecord.filename.ilike("DefaultTopologyData.xml"),
+                    FileRecord.filename.ilike("DefaultServiceModelData.xml"),
+                    FileRecord.filename.ilike("HotfixInstallationInfo.xml"),
+                    FileRecord.filename.ilike("ReleasedPackages.xml"),
+                    FileRecord.rel_path.ilike("%AOSService/Scripts/%"),
+                    FileRecord.rel_path.ilike("%AOSService/Packages/%"),
+                    FileRecord.filename.ilike("dynamicsax-%"),
+                    FileRecord.filename.ilike("%.netmodule"),
+                    FileRecord.rel_path.ilike("%/GeneratedXppSource/%"),
+                ),
+            )
+        ).all()
+    installer = topology = scripts = packages = compiled = False
+    models: set[str] = set()
+    for rel, name in rows:
+        low = (name or "").lower()
+        rl = ("/" + (rel or "")).lower()
+        if low in _DP_MARKER_FILES:
+            if low.endswith(".exe"):
+                installer = True
+            else:
+                topology = True
+        if "/aosservice/scripts/" in rl:
+            scripts = True
+        if "/aosservice/packages/" in rl:
+            packages = True
+        if low.startswith("dynamicsax-") and low.endswith((".zip", ".nupkg")):
+            models.add(_dp_model_name(name))
+        if low.endswith(".netmodule") or "/generatedxppsource/" in rl:
+            compiled = True
+    markers = [k for k, v in (("installer", installer), ("topology", topology), ("aosservice_scripts", scripts),
+                              ("aosservice_packages", packages), ("model_packages", bool(models)),
+                              ("compiled_binaries", compiled)) if v]
+    # A single unambiguous marker (the installer or topology data), or any two independent ones.
+    if installer or topology or len(markers) >= 2:
+        return {"markers": markers, "models": sorted(models)}
+    return None
+
+
+def _deployable_package_event(signal: dict[str, Any]) -> dict[str, Any]:
+    names = ", ".join(signal["models"][:8]) or "none identified by name"
+    if len(signal["models"]) > 8:
+        names += f", … (+{len(signal['models']) - 8} more)"
+    return {
+        "level": "warning", "code": "d365_deployable_package", "path": None,
+        "message": (
+            "Input looks like a D365 FO deployable package — a compiled build/deployment artifact, not model source. "
+            "It holds deployment runbooks (PowerShell), SQL and XML config plus COMPILED model binaries "
+            "(.netmodule/.dll and only auto-generated .xpp); the hand-written X++ source CIA analyses is not inside it. "
+            f"Custom model packages present (compiled): {names}. "
+            "For X++/D365 analysis, give CIA the model SOURCE instead: a zip of the PackagesLocalDirectory\\<Model> "
+            "metadata tree (AxClass/AxTable/AxForm *.xml), or a Visual Studio / source-control export of the model."
+        ),
+    }
+
+
 def run_d365(ctx) -> None:
     if not ctx.settings.d365.enabled:
         ctx.progress(message="D365 F&O module disabled (d365.enabled: false)", force=True)
         return
     files = _files(ctx)
+    dp_signal = _deployable_package_signal(ctx)
+    dp_event = _deployable_package_event(dp_signal) if dp_signal else None
+    if dp_event:
+        ctx.progress(message="detected a D365 deployable package (compiled build artifact) — point CIA at model source for X++ analysis", force=True)
     if not files:
-        ctx.progress(done=0, total=0, message="no Dynamics 365 F&O content in this run", force=True)
+        if dp_event:
+            with ctx.session() as s:
+                ctx.events_bulk(s, [dp_event])
+            ctx.progress(done=0, total=0, message="no X++ model source in this run — a D365 deployable package was detected (see warning)", force=True)
+        else:
+            ctx.progress(done=0, total=0, message="no Dynamics 365 F&O content in this run", force=True)
         return
     _clear(ctx)
     st = ctx.settings.d365
@@ -118,7 +210,7 @@ def run_d365(ctx) -> None:
     std_publishers = set(st.standard_publishers)
     total = len(files)
     ctx.progress(done=0, total=total, message=f"{total} D365 F&O artifacts", force=True)
-    events: list[dict[str, Any]] = []
+    events: list[dict[str, Any]] = [dp_event] if dp_event else []
     custom = load_custom_rules(ctx.settings.resolve(st.custom_rules_file) if st.custom_rules_file.strip() else None)
     for err in custom.errors:
         events.append({"level": "warning", "code": "d365_custom_rules", "message": f"custom_rules_file: {err}", "path": custom.path})

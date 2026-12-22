@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- **D365: detect a deployable package and warn (point CIA at model source)** — when the input is a D365 FO
+  *deployable package* (a compiled build/deployment artifact, e.g. `AXDeployablePackage_*.zip`) rather than model
+  source, the `d365` phase now emits a clear `d365_deployable_package` warning instead of silently finding no X++.
+  Such a package holds deployment runbooks (PowerShell), SQL and XML config plus *compiled* model binaries
+  (`.netmodule`/`.dll`, only auto-generated `.xpp`) — not the hand-written X++ source CIA analyses. The warning
+  names the compiled custom model packages it found and tells the user to supply the model **source** instead
+  (a zip of the `PackagesLocalDirectory\<Model>` metadata tree, or a VS / source-control export). Detection keys
+  on deployable-package markers (`AXUpdateInstaller.exe`, topology data, `AOSService/Scripts` + `AOSService/Packages`,
+  `dynamicsax-*` model packages, compiled binaries); genuine model-source trees carry none of these, so a real
+  source export does not trip it. Covered by `tests/test_d365_deployable_package.py`.
 - **GTM working doc: D365 F&O positioning (roadmap Horizon 3)** — [docs/D365_POSITIONING.md](docs/D365_POSITIONING.md)
   frames the D365 module as the wedge/moat (no real competitor, understands X++ *and* the AOT metadata,
   local-first so NDA/bank/government buyers can say yes), with the concrete first-conversation outputs

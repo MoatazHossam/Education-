@@ -25,11 +25,12 @@ body { background: #f5f7fa; color: #1d2433; }
 .kpi-value { font-size: 1.6rem; font-weight: 700; line-height: 1.2; color: var(--cia-ink); word-break: break-word; }
 .kpi-value.kpi-text { font-size: 1.1rem; }
 .status-badge { font-weight: 600; text-transform: capitalize; }
-.status-running, .status-queued { background: #1f6feb; color: #fff; }
-.status-completed { background: #1e7e34; color: #fff; }
+/* Status-badge backgrounds are darkened so white text clears WCAG AA 4.5:1 for small/bold text. */
+.status-running, .status-queued { background: #1559c9; color: #fff; }
+.status-completed { background: #166534; color: #fff; }
 .status-failed { background: #b02a37; color: #fff; }
 .status-cancelled, .status-interrupted { background: #8a5a00; color: #fff; }
-.status-pending { background: #6c757d; color: #fff; }
+.status-pending { background: #5c636a; color: #fff; }
 .status-skipped { background: #adb5bd; color: #1d2433; }
 .sev { display: inline-block; min-width: 4.8rem; text-align: center; padding: .15rem .45rem; border-radius: .35rem; font-size: .75rem; font-weight: 700; color: #fff; }
 .sev-critical { background: var(--cia-sev-critical); }

@@ -10,13 +10,72 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Keep this file up
 
 ## 🎯 If we do only one thing
 
-**Interprocedural / cross-file dataflow for JS/TS**, plus **one independent external benchmark number**.
+**Then:** interprocedural / cross-file dataflow for JS/TS + one independent external benchmark number — **both
+landed** (cross-file taint for Java and JS/TS; OWASP Benchmark recall 2.3% → 40.8%, score 0.3% → 27.0%).
 
-- The first turns CIA from pattern-matching into real *reachability* analysis — fewer false positives, and it
-  catches real issues that patterns miss.
-- The second converts "100% precision/recall on *our* corpus" into a figure that stands up in front of a
-  customer. Today's benchmark proves the rules fire on their intended patterns; it is **not** a claim about
-  real-world accuracy, and we should never let it be read that way.
+**Now:** replace the **regex + brace scanner with real (tree-sitter) parsers**, and add **framework entry-point
+models**. The honest external recall (40.8%) is the gating weakness, and both trace back to the lack of a real
+parser — this is the single highest-ROI step (see *Assessment* and *Horizon 1b* below). The internal
+"100% / 100%" stays a **regression guard**, never a real-world accuracy claim, and we never let it be read as one.
+
+---
+
+## 📊 Assessment — honest state (Dec 2026)
+
+A candid read of where CIA stands after the depth + GTM work above landed. Written in CIA's own spirit:
+the measured number beats the flattering one.
+
+**Real strengths (hard to copy):**
+- **Privacy by design** — local-only, nothing uploaded, nothing executed. This opens the NDA / banking /
+  government segment that cloud scanners are locked out of. It is the strongest, least-contested moat.
+- **D365 F&O module** — reading X++ *and* AOT metadata, the business-process map, and role→duty→privilege
+  security analysis has **no direct competitor**. This is the spearhead, not a side feature.
+- **Measured honesty** — scoring against the external OWASP Benchmark and publishing a modest number (rather
+  than claiming) is rare in this space and is itself a trust asset.
+- **CI-readiness** — SARIF / code-scanning, baseline/diff, confidence tiers and suggested fixes make it a
+  pipeline gate, not just a report generator.
+
+**The numbers, honestly (last measured):**
+- *Internal:* 227 cases at 100% / 100% — but these are **our own** cases, so the figure's only real value is as a
+  **regression guard**, never a generalisation claim.
+- *External (OWASP Benchmark):* recall **40.8%** / precision **75.9%** / score **27.0%**. Precision is decent;
+  **recall is the gating weakness** — as a sole SAST gate it still misses more than half the cases.
+- Test suite 771 green; CWE coverage 16/25; OWASP Top 10 9/10.
+
+**Architectural limits (root cause of the recall ceiling):**
+- **No real parser** — taint runs on a regex + brace scanner. This caps precision/recall and is the single
+  biggest reason recall is modest: it strains on complex code, frameworks, reflection, DI and async flows.
+- **No framework models** — it doesn't know a Spring `@RequestMapping`, an Express route or a Django view is an
+  entry point, so it misses genuine sources.
+- **Uneven language depth** — Java strongest; JS/TS and Python partial; PHP pattern-only; no C#/Go/Ruby taint.
+- **Marketing is slightly ahead of the engine** — the honest `recall` figure, not the collateral, is the real
+  GTM constraint. The biggest lever on product value right now is **engineering, not marketing.**
+
+---
+
+## Horizon 1b — Engine foundations (break the recall ceiling) · highest ROI now
+
+The assessment points to one conclusion: the next big value step is **detection depth via real parsing**, not
+more rules or languages. Ordered by impact.
+
+| # | Item | Why | Effort |
+|---|------|-----|--------|
+| 1b.1 | Replace the regex + brace scanner with **tree-sitter parsers** per language | Unblocks precision *and* recall; the fix most of the limits above trace back to | Large |
+| 1b.2 | **Framework source/sink models** (Spring MVC / JAX-RS, Express / Koa, Django / Flask / FastAPI) | Captures real entry points → raises recall where it's weakest | Medium–Large |
+| 1b.3 | Honest target: **recall ≥ 60%** on OWASP while holding **precision ≥ 75%**, each jump documented like the ones above | Turns "modest" into "credible SAST gate" | — |
+| 1b.4 | Path-sensitivity + a wider sanitiser/validator library | Cuts the remaining same-file false positives | Medium |
+
+**Mid-term (coverage & trust):** **C# taint** — not generic language sprawl, but moat-aligned (D365 / .NET
+shops); **call-graph + reachability for SCA** to prioritise genuinely exploitable dependencies; a **VS Code
+extension** surfacing findings inline.
+
+**Longer-term (deepen the moat):** push D365 further — X++ taint through to SQL / forms, OData / data-entity
+exposure analysis, more Best-Practice rules; **portfolio risk scoring + trend over time** (from snapshot report
+to a risk board that tracks).
+
+**⚠️ Strategic tension to decide consciously:** any move toward **LLM-assisted triage / fix drafting** collides
+with the "code never leaves the machine" promise. If pursued, it must be **optional and local-model only** —
+otherwise it breaks the single strongest differentiator. Do not drift into it by accident.
 
 ---
 
@@ -126,6 +185,10 @@ and the docs.
   vertical for entering accounts. Positioning drafted in [D365_POSITIONING.md](D365_POSITIONING.md) (the pitch,
   why it's a moat, the sell motion, and the honest limits). Still open: building the actual sales collateral /
   deck and running the motion — a business step, not code.
+- ◐ **Demo & sales collateral**: an Arabic one-pager (EN + AR, v4), a ~10-minute explainer video (slides + real
+  dashboard screens with captions and a calm music bed), a fully-diacritised Egyptian-Arabic voice-over script,
+  and a synced SRT now exist as working assets. Still open: recording the Egyptian voice-over (needs an external
+  TTS — not available in the local/offline environment) and turning the assets into a repeatable trial funnel.
 - ◐ **Reduce external-tool dependency anxiety**: degrade gracefully with a clear capability banner — **done**:
   `cia capabilities` and the end-of-`cia analyze` banner name every optional scanner, whether it is installed,
   and the exact coverage CIA falls back to without it (see [CAPABILITIES.md](CAPABILITIES.md)); the core scan

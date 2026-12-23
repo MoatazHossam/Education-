@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- **D365: ready dev-machine config example** — [config/cia.d365-dev.example.yaml](config/cia.d365-dev.example.yaml)
+  turns on the two D365 capabilities that need the Microsoft dev tooling / standard metadata present locally:
+  the Microsoft compiler / Best Practice diagnostics (`xppc`, `allow_compiler_runs: true`) and element-level
+  overlayering (`packages_dir` pointing at a PackagesLocalDirectory with the standard models). A partial config —
+  every other setting keeps its default — with the safety notes intact (CIA still never downloads the compiler or
+  runs sync/deploy). Referenced from [D365_FO.md](docs/D365_FO.md) §5.
 - **D365: data-driven Segregation of Duties (SoD)** — two optional declarative inputs turn the name-based SoD
   *candidate* (`SEC-D365-003`) into rule-based conflicts. `d365.sod_rules_file` is a business SoD matrix (pairs of
   conflicting duty/privilege name-pattern groups); `d365.user_role_assignments_file` is a `user,role` CSV export

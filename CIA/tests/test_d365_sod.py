@@ -205,3 +205,35 @@ def test_check_sod_command(cia_home, tmp_path):
 
     none = runner.invoke(app, ["check-sod"])
     assert none.exit_code == 1  # nothing given and nothing configured
+
+
+# ----------------------------------------------------------------- D365 report (DOCX) section
+def _docx_text(docx_path) -> str:
+    from docx import Document
+
+    return "\n".join(p.text for p in Document(str(docx_path)).paragraphs)
+
+
+def test_report_has_sod_section_when_configured(cia_home, run_pipeline_for, tmp_path):
+    cia_home.d365.sod_rules_file = str(_write(tmp_path, "sod.yaml", PIPELINE_RULES))
+    cia_home.d365.user_role_assignments_file = str(_write(tmp_path, "assign.csv", "user,role\nmona,CIAXRatingManager\n"))
+    run_id = run_pipeline_for(_repo_zip(tmp_path), phases=PHASES)
+    from cia.d365.report import generate_d365_reports
+
+    with session_scope(cia_home.database_path) as s:
+        docx_p, _x, _j = generate_d365_reports(s, run_id, tmp_path / "rep", cia_home)
+    text = _docx_text(docx_p)
+    assert "Segregation of Duties (data-driven)" in text
+    assert "Role-level conflicts (SEC-D365-006): 1" in text
+    assert "User-level conflicts (SEC-D365-007): 1" in text
+
+
+def test_report_sod_section_notes_absence_when_not_configured(cia_home, run_pipeline_for, tmp_path):
+    run_id = run_pipeline_for(_repo_zip(tmp_path), phases=PHASES)
+    from cia.d365.report import generate_d365_reports
+
+    with session_scope(cia_home.database_path) as s:
+        docx_p, _x, _j = generate_d365_reports(s, run_id, tmp_path / "rep", cia_home)
+    text = _docx_text(docx_p)
+    assert "Segregation of Duties (data-driven)" in text
+    assert "No business SoD matrix was supplied" in text

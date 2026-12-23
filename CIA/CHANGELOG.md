@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- **D365 report: dedicated Segregation-of-Duties section** — the Security Architecture Report (DOCX section 7) now
+  has a "Segregation of Duties (data-driven)" subsection: a one-line status (rules evaluated, assigned users,
+  role-level / user-level conflict counts, and any users whose roles are not in the archive) plus a focused table of
+  the `SEC-D365-006` / `SEC-D365-007` conflicts, with the honest caveat. When no SoD matrix is supplied it says so and
+  how to enable it. The generic security table no longer repeats the SoD findings, and the section intro no longer
+  flatly claims SoD "was NOT performed" (it points at the subsection). Covered by `tests/test_d365_sod.py`.
 - **D365: `cia check-sod` command** — validate the SoD files without running an analysis, mirroring `cia check-rules`
   / `cia check-processes`. It checks the `sod_rules_file` (each rule OK / NOTE for a non-fatal warning / ERROR, with
   SHA-256) and, with `--assignments <csv>` (or the configured `user_role_assignments_file`), the assignments export

@@ -118,6 +118,12 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                      "A single role grants both sides of a configured SoD rule. Split the access across roles or add a documented compensating control."),
     "SEC-D365-007": ("security", "high", "static_risk_indicator", "Segregation-of-duties conflict for user (business rule)",
                      "A user's assigned roles together grant both sides of a configured SoD rule. Remove one side from the user or document a compensating control."),
+    "SEC-D365-008": ("security", "medium", "static_risk_indicator", "Public data entity not secured by a privilege (OData exposure)",
+                     "A public (OData-exposed) data entity is not referenced by any privilege in the archive. Reference it from a "
+                     "privilege's DataEntityPermissions so OData/DMF access is controlled, or confirm it should be public."),
+    "SEC-D365-009": ("security", "low", "observation", "Public writable data entity (OData create/update/delete surface)",
+                     "A public data entity is not IsReadOnly, so OData clients (and DMF when enabled) can create/update/delete the "
+                     "underlying data. Set IsReadOnly if external writes are not intended, and ensure a privilege secures it."),
     "RPT-001": ("reporting", "low", "observation", "Report without an output menu item (unused report candidate)",
                 "Confirm whether the report is still needed; remove obsolete reports."),
     "RPT-002": ("reporting", "medium", "static_risk_indicator", "Report data provider fills its temporary table row by row",
@@ -543,6 +549,52 @@ def evaluate_security(elems: list[Elem], sink: DiagSink, graph: dict[str, Any]) 
             for dname, d in duties.items():
                 if dname.lower() not in used_duties and d["elems"] and not d["elems"][0].info.is_extension:
                     sink.add(d["elems"][0], "SEC-D365-004", f"duty {dname} is not used by any role in the archive", line=d["elems"][0].info.name_line)
+
+
+def evaluate_odata_exposure(elems: list[Elem], sink: DiagSink, graph: dict[str, Any]) -> dict[str, Any]:
+    """OData / data-entity exposure analysis. A public data entity is exposed over OData (and over DMF when
+    DataManagementEnabled); CIA flags a public **custom** entity that no privilege secures (SEC-D365-008) and a
+    public **writable** entity (SEC-D365-009). Only the security metadata present in the archive is considered."""
+    summary = {"public_entities": 0, "unsecured": 0, "writable": 0, "dmf": 0}
+    # Entities referenced (secured) by any privilege, via its DataEntityPermissions.
+    secured: set[str] = set()
+    for e in elems:
+        if e.etype == "AxSecurityPrivilege":
+            for ttype, target, kind, _meta in e.info.refs:
+                if kind == "privilege_data_entity" and target:
+                    secured.add(target.lower())
+    security_present = bool(graph.get("privileges") or graph.get("roles") or graph.get("duties"))
+    for e in elems:
+        if e.etype not in ("AxDataEntityView", "AxCompositeDataEntityView") or not e.custom:
+            continue
+        props = e.info.properties
+        if (props.get("IsPublic") or "").lower() != "yes":
+            continue
+        summary["public_entities"] += 1
+        read_only = (props.get("IsReadOnly") or "").lower() == "yes"
+        dmf = (props.get("DataManagementEnabled") or "").lower() == "yes"
+        if dmf:
+            summary["dmf"] += 1
+        public_name = props.get("PublicCollectionName") or props.get("PublicEntityName") or e.name
+        if security_present and e.name.lower() not in secured:
+            summary["unsecured"] += 1
+            sink.add(e, "SEC-D365-008",
+                     f"public data entity {e.name} (OData: {public_name}) is not referenced by any privilege in the archive"
+                     + (" and is DMF-enabled" if dmf else ""),
+                     line=e.info.name_line, artifact_name=e.name,
+                     meta={"public_name": public_name, "read_only": read_only, "dmf": dmf,
+                           "note": "Exposed over OData; only privileges present in the archive were considered — a standard "
+                                   "privilege outside the archive may still secure it."})
+        if not read_only:
+            summary["writable"] += 1
+            sink.add(e, "SEC-D365-009",
+                     f"public data entity {e.name} (OData: {public_name}) is writable (not IsReadOnly)"
+                     + (" and DMF-enabled (bulk import surface)" if dmf else ""),
+                     line=e.info.name_line, artifact_name=e.name,
+                     meta={"public_name": public_name, "dmf": dmf,
+                           "note": "Public, writable data entities are an OData create/update/delete surface. Confirm external "
+                                   "write access is intended and secured by an appropriate privilege."})
+    return summary
 
 
 # ------------------------------------------------------------------------ reporting audit

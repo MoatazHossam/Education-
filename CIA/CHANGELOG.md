@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Added
+- **D365: OData / data-entity exposure analysis** — a public data entity is exposed over OData (and over DMF when
+  `DataManagementEnabled`). CIA now flags a public **custom** entity that **no privilege secures** (`SEC-D365-008`,
+  medium — it checks the privileges' `DataEntityPermissions` references, so an entity a privilege already covers is
+  not flagged) and a public **writable** entity (`SEC-D365-009`, low — not `IsReadOnly`, an OData create/update/delete
+  surface). Honest: only the security metadata present in the archive is considered, and standard Microsoft entities
+  are skipped (custom models only). Counts are in `d365_summary.json.odata_exposure`. New
+  `evaluate_odata_exposure` in `cia/d365/rules.py`, wired into the `d365` phase; covered by
+  `tests/test_d365_odata_exposure.py` (unit + an end-to-end pipeline test where the secured entity is correctly not
+  flagged). Docs in [D365_FO.md](docs/D365_FO.md) §4.
 - **D365 report: dedicated Segregation-of-Duties section** — the Security Architecture Report (DOCX section 7) now
   has a "Segregation of Duties (data-driven)" subsection: a one-line status (rules evaluated, assigned users,
   role-level / user-level conflict counts, and any users whose roles are not in the archive) plus a focused table of

@@ -64,8 +64,10 @@ Avoid turning any line into "full security audit" / "finds all vulnerabilities" 
   *القيمة:* onboarding سريع للكود الموروث + مخرجات تسلّمها للعميل.
 - **ذكاء عبر المشاريع** — اكتشاف التكرار وفرص إعادة الاستخدام عبر البورتفوليو.  
   *القيمة:* pitch توفير تكلفة للعميل (توحيد، أقل صيانة).
-- **موديول Microsoft Dynamics 365 F&O** — تحليل متعمّق للموديلات، خريطة العمليات (incl. القطاع الحكومي)، وdiagnostics.  
-  *القيمة:* تخصّص نادر = تمايز قوي لاستشاريي ERP.
+- **موديول Microsoft Dynamics 365 F&O** — تحليل متعمّق للموديلات، خريطة العمليات (incl. القطاع الحكومي)، diagnostics، **وتتبّع تدفّق أمني لـ X++** (حقن SQL الديناميكي، وحقن الكود عبر `runBuf`/`evalBuf` من مدخلات الفورم/الـ dialog)، وقواعد Best-Practice إضافية.  
+  *القيمة:* تخصّص نادر = تمايز قوي لاستشاريي ERP — **بصدق:** تحليل static داخل الميثود، مش الـ compiler بتاع مايكروسوفت.
+- **مؤشّر مخاطر للمحفظة + تتبّعه عبر الزمن** — رقم واحد (0–100) بنطاق (low/medium/high/critical) لكل تشغيل، ولوحة بتوضّح المؤشّر طالع ولا نازل عبر كل تشغيلات نفس المحفظة.  
+  *القيمة:* رقم تنفيذي واحد تتابع بيه تحسّن الأمن (أو تدهوره) عبر الزمن — مقياس حتمي قابل للتفسير، **مش تنبؤ ولا ضمان**.
 - **فحص حزم Android (APK)** — manifest، صلاحيات، مكوّنات مكشوفة، توقيع، أسرار — من غير decompile.
 - **تقارير احترافية بأدلّة** — PDF / DOCX / XLSX / HTML / JSON، كل نتيجة بـ `path:line`، و**تقارير بالعربي (RTL)**.  
   *القيمة:* تسلّمها للعميل مباشرة، وبالعربي للسوق العربي/الحكومي.
@@ -150,7 +152,8 @@ Avoid turning any line into "full security audit" / "finds all vulnerabilities" 
 - 🛡️ Security layer — live SCA (OSV/Trivy), leaked secrets, IaC misconfig (Checkov), Semgrep, Python taint.
 - 🗺️ Architecture + ERD + DFD diagrams (draw.io → Visio) for fast onboarding.
 - ♻️ Cross-project reuse & duplication intelligence.
-- 🧩 Dynamics 365 F&O specialized module.
+- 🧩 Dynamics 365 F&O specialized module — incl. X++ dynamic-SQL / code-injection taint and best-practice rules.
+- 🧮 Portfolio security risk index (0–100) with a trend board across runs — a deterministic, explainable heuristic (never a prediction).
 - 🌐 Arabic (RTL) reports — PDF/DOCX/XLSX/HTML/JSON.
 
 ### LinkedIn post (EN, ready)

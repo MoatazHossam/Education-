@@ -18,6 +18,7 @@ from cia.database.models import AnalysisRun, Dependency, Project, ProjectLanguag
 from cia.database.models_d365 import D365Diagnostic, D365Element, D365Model
 from cia.database.session import init_db, session_scope
 from cia.reporting.common import fmt_dt, safe_filename
+from cia.security.phase import portfolio_risk
 
 COV_KEYS = [
     "files_discovered", "files_inventoried", "inventory_coverage_pct", "eligible_files", "fully_analyzed", "partially_analyzed",
@@ -130,6 +131,14 @@ def _langs(session: Session, run_id: str) -> dict[str, dict[str, int]]:
     }
 
 
+def _risk(session: Session, run_id: str) -> dict[str, Any]:
+    rows = session.execute(select(SecurityFinding.severity, SecurityFinding.confidence, SecurityFinding.verification_status,
+                                  SecurityFinding.finding_class, SecurityFinding.rule_id).where(SecurityFinding.run_id == run_id)).all()
+    par = session.execute(select(func.count(func.distinct(SecurityFinding.project_id)))
+                          .where(SecurityFinding.run_id == run_id, SecurityFinding.severity.in_(("critical", "high")))).scalar_one()
+    return portfolio_risk(list(rows), int(par or 0))
+
+
 def compare_runs(session: Session, run_a: str, run_b: str, list_cap: int = 2000) -> dict[str, Any]:
     ida, idb = _identity(session, run_a), _identity(session, run_b)
     cov_a, cov_b = compute_coverage(session, run_a), compute_coverage(session, run_b)
@@ -180,11 +189,16 @@ def compare_runs(session: Session, run_a: str, run_b: str, list_cap: int = 2000)
          "code_lines_delta": lb.get(lang, {}).get("code_lines", 0) - la.get(lang, {}).get("code_lines", 0)}
         for lang in sorted(set(la) | set(lb))
     ]
+    ra, rb = _risk(session, run_a), _risk(session, run_b)
+    risk_delta = round(rb["portfolio_risk_index"] - ra["portfolio_risk_index"], 1)
+    risk = {"a": ra, "b": rb, "index_delta": risk_delta,
+            "direction": "worsened" if risk_delta > 0 else "improved" if risk_delta < 0 else "unchanged"}
     return {
         "schema": "cia-compare/1",
         "run_a": ida,
         "run_b": idb,
         "same_archive": bool(ida["archive_sha256"] and ida["archive_sha256"] == idb["archive_sha256"]),
+        "risk": risk,
         "coverage": coverage,
         "projects": {
             "count_a": len(pa), "count_b": len(pb),
@@ -211,6 +225,10 @@ table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{border-bottom:1
 .pos{color:#1e7b34}.neg{color:#b42318}</style></head><body>
 <header><h1 style="margin:0;font-size:19px">CIA run comparison</h1>
 <div style="font-size:12px">A: {{ c.run_a.analysis_id }} ({{ c.run_a.archive_filename }}) &rarr; B: {{ c.run_b.analysis_id }} ({{ c.run_b.archive_filename }})</div></header><main>
+<div class="panel"><h2>Portfolio security risk (heuristic, 0-100)</h2>
+<p>A: {{ c.risk.a.portfolio_risk_index }} ({{ c.risk.a.band }}) &rarr; B: {{ c.risk.b.portfolio_risk_index }} ({{ c.risk.b.band }}) &middot;
+delta {{ '%+g'|format(c.risk.index_delta) }} &middot; <b>{{ c.risk.direction }}</b></p>
+<p style="font-size:12px;color:#555">{{ c.risk.b.total_findings }} security finding(s), {{ c.risk.b.projects_at_risk }} project(s) with high+ findings. Not evidence of security; absence of findings does not mean secure.</p></div>
 <div class="panel"><h2>Coverage</h2><table><tr><th>Metric</th><th>A</th><th>B</th><th>Delta</th></tr>
 {% for k, v in c.coverage.items() %}<tr><td>{{ k }}</td><td>{{ v.a }}</td><td>{{ v.b }}</td><td>{{ v.delta if v.delta is not none else '' }}</td></tr>{% endfor %}</table></div>
 <div class="panel"><h2>Projects</h2><p>A: {{ c.projects.count_a }} &middot; B: {{ c.projects.count_b }} &middot; added {{ c.projects.added|length }} &middot; removed {{ c.projects.removed|length }} &middot; changed {{ c.projects.changed|length }} &middot; unchanged {{ c.projects.unchanged }}</p>

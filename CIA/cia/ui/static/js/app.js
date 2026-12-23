@@ -572,6 +572,7 @@
       append(k, kpi("Files", fmtNum(d.files_total)));
       append(k, kpi("Languages", fmtNum(d.languages.length)));
       append(k, kpi("Security findings", fmtNum(d.security.total), (d.security.by_severity.critical || 0) + " critical"));
+      if (d.risk) append(k, kpi("Portfolio risk", (d.risk.portfolio_risk_index || 0) + " (" + d.risk.band + ")", "heuristic 0–100 · " + fmtNum(d.risk.projects_at_risk) + " project(s) high+"));
       append(k, kpi("Quality findings", fmtNum(d.quality.total)));
       append(k, kpi("Content coverage", cov && cov.content_analysis_coverage_pct !== null ? cov.content_analysis_coverage_pct + "%" : "–", "fully analysed / eligible"));
       window.CIACharts.bar($("chart-lang"), d.languages.map(function (l) { return { label: l.language, value: l.code_lines || l.lines }; }), { max: 12, title: "Languages by code lines" });

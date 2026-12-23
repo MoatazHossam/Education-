@@ -95,8 +95,17 @@ Every report shows the analysis ID, archive file name and SHA-256, timestamp, to
 coverage statistics and known limitations - and the banner **INCOMPLETE - FULL COVERAGE NOT ACHIEVED** unless
 every coverage condition is met.
 
+**Portfolio risk score**: the Portfolio dashboard shows a single heuristic **portfolio security risk index** (0-100)
+with a band (low / medium / high / critical) and the number of projects carrying high-or-worse findings. It applies the
+same formula as the per-project security risk index across every security finding in the run
+(`raw = sum(severity_weight x confidence_factor)`, `index = 100 x (1 - exp(-raw / 25))`); any critical finding forces
+the `critical` band. It is a deterministic, explainable heuristic, not a prediction, and **absence of findings is not
+evidence of security**. Also returned by `GET /api/runs/<RUN>/portfolio` under `risk`.
+
 **Compare runs**: Reports page -> Compare, or `cia compare <RUN-A> <RUN-B>` (projects added/removed, coverage
-and language deltas, findings new/resolved, dependency changes). When either run contains D365 F&O metadata, the
+and language deltas, findings new/resolved, dependency changes). The comparison also reports the **portfolio risk
+trend** - the portfolio risk index for each run, the delta, and a direction (improved / worsened / unchanged) - so you
+can see over time whether a codebase is getting riskier. When either run contains D365 F&O metadata, the
 comparison also covers:
 - the number of D365 elements and models;
 - D365 findings: new, resolved and unchanged, matched by rule, element, path, line and message;

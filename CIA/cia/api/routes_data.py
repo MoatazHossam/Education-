@@ -15,6 +15,7 @@ from sqlalchemy import func, or_, select
 from cia.api.deps import db, get_settings, iso, loads, project_by_uid, require_run
 from cia.archive.safety import ensure_within
 from cia.core.constants import ExtractionStatus, Severity
+from cia.security.phase import portfolio_risk
 from cia.core.masking import redact_line
 from cia.database.models import (
     Component,
@@ -434,6 +435,10 @@ def portfolio(request: Request, run_id: str) -> dict[str, Any]:
         sec_sev = dict(s.execute(select(SecurityFinding.severity, func.count(SecurityFinding.id)).where(SecurityFinding.run_id == run_id).group_by(SecurityFinding.severity)).all())
         sec_class = dict(s.execute(select(SecurityFinding.finding_class, func.count(SecurityFinding.id)).where(SecurityFinding.run_id == run_id).group_by(SecurityFinding.finding_class)).all())
         sec_ver = dict(s.execute(select(SecurityFinding.verification_status, func.count(SecurityFinding.id)).where(SecurityFinding.run_id == run_id).group_by(SecurityFinding.verification_status)).all())
+        sec_tuples = s.execute(select(SecurityFinding.severity, SecurityFinding.confidence, SecurityFinding.verification_status,
+                                      SecurityFinding.finding_class, SecurityFinding.rule_id).where(SecurityFinding.run_id == run_id)).all()
+        proj_at_risk = s.execute(select(func.count(func.distinct(SecurityFinding.project_id)))
+                                 .where(SecurityFinding.run_id == run_id, SecurityFinding.severity.in_(("critical", "high")))).scalar_one()
         q_cat = dict(s.execute(select(QualityFinding.category, func.count(QualityFinding.id)).where(QualityFinding.run_id == run_id).group_by(QualityFinding.category)).all())
         q_sev = dict(s.execute(select(QualityFinding.severity, func.count(QualityFinding.id)).where(QualityFinding.run_id == run_id).group_by(QualityFinding.severity)).all())
         dup = dict(s.execute(select(DuplicateCandidate.kind, func.count(DuplicateCandidate.id)).where(DuplicateCandidate.run_id == run_id).group_by(DuplicateCandidate.kind)).all())
@@ -473,6 +478,7 @@ def portfolio(request: Request, run_id: str) -> dict[str, Any]:
                 "total": sum(sec_sev.values()),
                 "note": "Absence of findings does not mean a project is secure.",
             },
+            "risk": portfolio_risk(list(sec_tuples), int(proj_at_risk or 0)),
             "quality": {"by_category": q_cat, "by_severity": {sev: q_sev.get(sev, 0) for sev in Severity.ORDER}, "total": sum(q_sev.values())},
             "duplicates": dup,
             "similar_projects": [

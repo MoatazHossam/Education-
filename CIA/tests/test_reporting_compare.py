@@ -41,6 +41,10 @@ def test_compare_runs_finds_added_and_resolved(cia_home, tmp_path):
     assert c["coverage"]["files_discovered"]["delta"] == 1
     assert c["same_archive"] is False
     assert c["d365"] is None and "d365" not in c["findings"]  # no D365 metadata: earlier output unchanged
+    # portfolio risk trend: B swapped a low finding for a high one, so its risk index is higher (worsened)
+    assert set(c["risk"]) == {"a", "b", "index_delta", "direction"}
+    assert c["risk"]["index_delta"] == round(c["risk"]["b"]["portfolio_risk_index"] - c["risk"]["a"]["portfolio_risk_index"], 1)
+    assert c["risk"]["b"]["portfolio_risk_index"] > c["risk"]["a"]["portfolio_risk_index"] and c["risk"]["direction"] == "worsened"
 
     paths = compare_runs_to_files(cia_home, run_a, run_b)
     assert {p.suffix for p in paths} == {".json", ".html"}

@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- **D365: `cia check-sod` command** — validate the SoD files without running an analysis, mirroring `cia check-rules`
+  / `cia check-processes`. It checks the `sod_rules_file` (each rule OK / NOTE for a non-fatal warning / ERROR, with
+  SHA-256) and, with `--assignments <csv>` (or the configured `user_role_assignments_file`), the assignments export
+  (user/pair counts), exiting non-zero when a file cannot be used; `--show` prints each rule's two sides. The SoD
+  config keys are now documented in [CONFIGURATION.md](docs/CONFIGURATION.md) and [D365_FO.md](docs/D365_FO.md) §10.
+  Covered by `tests/test_d365_sod.py`.
 - **D365: ready dev-machine config example** — [config/cia.d365-dev.example.yaml](config/cia.d365-dev.example.yaml)
   turns on the two D365 capabilities that need the Microsoft dev tooling / standard metadata present locally:
   the Microsoft compiler / Best Practice diagnostics (`xppc`, `allow_compiler_runs: true`) and element-level

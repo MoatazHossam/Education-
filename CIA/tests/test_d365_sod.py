@@ -181,3 +181,27 @@ def test_pipeline_without_sod_files_emits_no_rule_based_sod(cia_home, run_pipeli
     with session_scope(cia_home.database_path) as s:
         codes = {d.rule_id for d in s.execute(select(D365Diagnostic).where(D365Diagnostic.run_id == run_id)).scalars()}
     assert "SEC-D365-006" not in codes and "SEC-D365-007" not in codes
+
+
+# ----------------------------------------------------------------- CLI: cia check-sod
+def test_check_sod_command(cia_home, tmp_path):
+    from typer.testing import CliRunner
+
+    from cia.cli import app
+
+    runner = CliRunner()
+    ok = runner.invoke(app, ["check-sod", str(EXAMPLE_RULES), "--assignments", str(EXAMPLE_ASSIGN)])
+    assert ok.exit_code == 0 and "4 SoD rule(s) ready: all rules are valid" in ok.output and "Assignments: usable" in ok.output
+
+    shown = runner.invoke(app, ["check-sod", str(EXAMPLE_RULES), "--show"])
+    assert shown.exit_code == 0 and "a: *VendVendorMaintain*" in shown.output
+
+    bad_rules = _write(tmp_path, "bad.yaml", "version: 1\nrules:\n  - {id: X, a: []}\n")
+    bad = runner.invoke(app, ["check-sod", str(bad_rules)])
+    assert bad.exit_code == 1 and "ERROR" in bad.output and "NO rule-based SoD will run" in bad.output
+
+    bad_assign = runner.invoke(app, ["check-sod", str(EXAMPLE_RULES), "--assignments", str(_write(tmp_path, "a.csv", "nocols\n"))])
+    assert bad_assign.exit_code == 1 and "will be skipped" in bad_assign.output
+
+    none = runner.invoke(app, ["check-sod"])
+    assert none.exit_code == 1  # nothing given and nothing configured

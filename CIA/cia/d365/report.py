@@ -561,13 +561,39 @@ def _docx(c: dict[str, Any], path: Path, settings) -> Path:
     table(DIAG_COLUMNS, _section_diags(c, categories=("performance", "database_design")) + _section_diags(c, prefixes=("XPP-TTS",)))
     # 7
     doc.add_heading(DOCX_SECTIONS[6], 1)
-    doc.add_paragraph("Role -> duty -> privilege -> entry point graph (observed in security metadata). A complete segregation-of-duties "
-                      "assessment was NOT performed: it requires business SoD rules and user-role assignment data.")
+    doc.add_paragraph("Role -> duty -> privilege -> entry point graph (observed in security metadata). This graph is observed "
+                      "structure, not a Segregation-of-Duties verdict; rule-based SoD (when a SoD matrix is supplied) is reported "
+                      "in the 'Segregation of Duties (data-driven)' subsection below.")
     mermaid(mermaid_security(c))
     table(["Source type", "Source", "Relation", "Target type", "Target", "Grant", "Evidence"], _security_rows(c))
     doc.add_heading("Access analysis (effective entry points per role, within the archive)", 2)
     table(["Role", "Entry point / object", "Granted access"], _access_analysis(c))
-    table(DIAG_COLUMNS, _section_diags(c, prefixes=("SEC-D365",)))
+    table(DIAG_COLUMNS, [_diag_row(d) for d in c["diags"]
+                         if d.rule_id.startswith("SEC-D365") and d.rule_id not in ("SEC-D365-006", "SEC-D365-007")])
+    doc.add_heading("Segregation of Duties (data-driven)", 2)
+    sod = c["summary"].get("sod") or {}
+    if not sod.get("rules"):
+        doc.add_paragraph(
+            "No business SoD matrix was supplied (d365.sod_rules_file), so only the name-based candidate check "
+            "(SEC-D365-003, listed above) was evaluated. Supply a SoD matrix (config/d365_sod_rules.example.yaml) and, "
+            "for user-level conflicts, a user-role assignment export (d365.user_role_assignments_file) to enable "
+            "rule-based conflicts (SEC-D365-006 role / SEC-D365-007 user). Validate the files first with `cia check-sod`.")
+    else:
+        assigned = sod.get("assignment_users") or 0
+        scope = (f" against {assigned} assigned user(s)" if assigned
+                 else " (no user-role assignments supplied — only role-level conflicts were checked)")
+        unknown = (f" {sod['users_with_unknown_roles']} user(s) hold role(s) not present in the archive and could not be expanded."
+                   if sod.get("users_with_unknown_roles") else "")
+        doc.add_paragraph(
+            f"Evaluated {sod['rules']} business SoD rule(s){scope}. "
+            f"Role-level conflicts (SEC-D365-006): {sod.get('role_conflicts', 0)}. "
+            f"User-level conflicts (SEC-D365-007): {sod.get('user_conflicts', 0)}.{unknown} "
+            "Rule-based results are only as complete as the SoD matrix and the security metadata present in the archive.")
+        sod_diags = [d for d in c["diags"] if d.rule_id in ("SEC-D365-006", "SEC-D365-007")]
+        if sod_diags:
+            table(DIAG_COLUMNS, [_diag_row(d) for d in sod_diags])
+        else:
+            doc.add_paragraph("No role- or user-level SoD conflicts were found for the supplied matrix.")
     # 8
     doc.add_heading(DOCX_SECTIONS[7], 1)
     table(["Report", "Datasets", "Data provider classes", "Parameters", "Designs", "Has output menu item", "Path"], _report_rows(c))

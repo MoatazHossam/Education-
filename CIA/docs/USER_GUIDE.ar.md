@@ -66,6 +66,14 @@
 | Reports | توليد التقارير وعرضها وتنزيلها؛ ومقارنة تشغيلين |
 | D365 F&O | تظهر حين يحتوي التشغيل على ميتاداتا Dynamics 365 F&O: الموديلات/الحزم، العناصر، التوسعات، رسم بياني للأمان، التكاملات، التشخيصات |
 
+**خيارات D365 F&O** (تُضبَط في `config\cia.yaml`، انظر [D365_FO.md](D365_FO.md)): قواعد المؤسسة
+(`d365.custom_rules_file`)، وكتالوج عمليات الأعمال (`d365.process_catalog_file`)، وتقييم الفصل بين الواجبات (SoD)
+المبني على البيانات — مصفوفة SoD تجارية (`d365.sod_rules_file`) مع ملف إسناد أدوار اختياري
+(`d365.user_role_assignments_file`) يحوّلان المرشّح الاسمي إلى تعارضات حقيقية على مستوى الدور والمستخدم. تحقّق من
+الملفات قبل أي تشغيل طويل بـ `cia check-rules` و`cia check-processes` و`cia check-sod`. وعلى جهاز D365 dev، النموذج
+[config/cia.d365-dev.example.yaml](../config/cia.d365-dev.example.yaml) يفعّل أيضًا تشخيصات الـ compiler / Best
+Practice واكتشاف الـ overlayering على مستوى العنصر.
+
 ## 6. التقارير
 تُولَّد تلقائيًّا في نهاية التشغيل داخل `reports\<RUN-ID>\` (أو من صفحة Reports ← Generate، أو `cia report <RUN-ID>`):
 

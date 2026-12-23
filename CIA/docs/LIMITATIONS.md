@@ -60,8 +60,11 @@ tools or partially analysed files). This page lists the standing ones.
   semantic analysis and does not replace the Microsoft X++ compiler or Best Practice checks.
 - Overlayering is reported only with metadata evidence; otherwise "insufficient evidence".
 - Performance items are static risk indicators or runtime-verification requirements, never runtime facts.
-- Segregation-of-duties results are candidates; a complete SoD assessment needs business rules and user-role
-  assignments, which are not part of a source archive.
+- Segregation of Duties is name-based *candidates* (SEC-D365-003) by default. With a supplied business SoD matrix
+  (`d365.sod_rules_file`) CIA reports rule-based **role-level** conflicts (SEC-D365-006), and with a user-role
+  assignment export (`d365.user_role_assignments_file`) **user-level** conflicts (SEC-D365-007). These are only as
+  complete as the matrix and the metadata present — roles a user holds that are not in the archive are counted, not
+  expanded — so a full SoD attestation still needs the organisation's complete SoD rules and assignment data.
 - Microsoft compiler/BP diagnostics appear only when the tooling is installed, configured and explicitly authorised.
 - Best Practice suppression lists (`AxIgnoreDiagnosticList`) are listed as found. The field names CIA maps
   (`DiagnosticType`, `Severity`, `Path`, `Moniker`, `Justification`) match the template that Microsoft ships in its own

@@ -67,6 +67,14 @@ CLI: `cia status <RUN-ID>` and `cia runs`.
 | Reports | generate, view, download reports; compare two runs |
 | D365 F&O | shown when the run contains Dynamics 365 F&O metadata: models/packages, elements, extensions, security graph, integrations, diagnostics |
 
+**D365 F&O options** (configured in `config\cia.yaml`, see [D365_FO.md](D365_FO.md)): organisational rules
+(`d365.custom_rules_file`), a business-process catalog (`d365.process_catalog_file`), and data-driven Segregation of
+Duties — a business SoD matrix (`d365.sod_rules_file`) plus an optional user-role export
+(`d365.user_role_assignments_file`) that turn the name-based SoD candidate into rule-based role/user conflicts.
+Validate the files before a long run with `cia check-rules`, `cia check-processes` and `cia check-sod`. On a D365
+development machine, [config/cia.d365-dev.example.yaml](../config/cia.d365-dev.example.yaml) also enables the
+Microsoft compiler / Best Practice diagnostics and element-level overlayering.
+
 ## 6. Reports
 Generated automatically at the end of a run into `reports\<RUN-ID>\` (also: Reports page -> Generate, or
 `cia report <RUN-ID>`):

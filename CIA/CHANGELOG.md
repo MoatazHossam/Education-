@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- **Portfolio security risk score + trend over time** — a single, explainable **portfolio risk index** (0-100) with a
+  band (low / medium / high / critical), computed by applying the existing per-project security risk heuristic
+  (`raw = sum(severity_weight x confidence_factor)`, `index = 100 x (1 - exp(-raw / 25))`) across every security
+  finding in the run; any critical finding forces the `critical` band. Returned by `GET /api/runs/<RUN>/portfolio`
+  under `risk` (with `projects_at_risk`) and shown as a KPI on the Portfolio dashboard. `cia compare` and the
+  comparison report now include a **risk trend**: the index for each run, the delta, and a direction
+  (improved / worsened / unchanged), so you can see whether a codebase is getting riskier over time.
+  `portfolio_risk` / `risk_band` in `cia/security/phase.py`; covered by `tests/test_portfolio_risk.py` plus extended
+  API and compare tests. Honest: a deterministic heuristic, not a prediction, and absence of findings is not evidence
+  of security. Docs in [USER_GUIDE.md](docs/USER_GUIDE.md).
 - **D365: X++ dynamic-SQL (SQL injection) taint** — a new `XPP-SEC-SQLI` finding (high) for X++ that builds a SQL
   string dynamically (string concatenation or `strFmt`) and passes it to `Statement.executeQuery` / `executeUpdate`.
   The intra-method, text-based analysis runs over the extracted X++ source (CDATA) of custom models: it resolves a

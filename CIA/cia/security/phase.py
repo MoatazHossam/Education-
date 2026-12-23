@@ -560,6 +560,37 @@ def risk_summary(findings: list[tuple[str, str, str, str, str]]) -> dict[str, An
     }
 
 
+def risk_band(index: float, has_critical: bool) -> str:
+    """A coarse, explainable band for the 0-100 risk index. Any critical finding forces 'critical'."""
+    if has_critical:
+        return "critical"
+    if index >= 50:
+        return "high"
+    if index >= 20:
+        return "medium"
+    return "low"
+
+
+def portfolio_risk(findings: list[tuple[str, str, str, str, str]], projects_at_risk: int = 0) -> dict[str, Any]:
+    """Portfolio-level security risk score: the same heuristic as ``risk_summary`` applied across every security
+    finding in the run (not per project). Deterministic and formula-based — not a prediction and not evidence of
+    security. ``findings`` are (severity, confidence, verification_status, finding_class, rule_id) tuples."""
+    rs = risk_summary(findings)
+    idx = rs["security_risk_index"]
+    has_critical = rs["by_severity"].get("critical", 0) > 0
+    return {
+        "portfolio_risk_index": idx,
+        "band": risk_band(idx, has_critical),
+        "basis": "heuristic",
+        "formula": rs["risk_index_formula"],
+        "total_findings": rs["total_findings"],
+        "by_severity": rs["by_severity"],
+        "projects_at_risk": projects_at_risk,
+        "raw_score": rs["risk_index_inputs"]["raw_score"],
+        "statement": NOT_EVIDENCE_OF_SECURITY,
+    }
+
+
 def _project_risk(ctx: PipelineContext) -> None:
     with ctx.session() as s:
         rows = s.execute(

@@ -71,10 +71,11 @@ extension** surfacing findings inline.
 
 **Longer-term (deepen the moat):** **landed** — data-driven Segregation of Duties (a business SoD matrix +
 user-role assignments → rule-based role/user conflicts `SEC-D365-006/007`, a `cia check-sod` validator, and a
-dedicated section in the D365 report), and deployable-package detection (warn and point the user at model source
-when they feed a compiled build artifact). **Still ahead:** X++ taint through to SQL / forms, OData / data-entity
-exposure analysis, more Best-Practice rules; **portfolio risk scoring + trend over time** (from snapshot report
-to a risk board that tracks).
+dedicated section in the D365 report), deployable-package detection (warn and point the user at model source
+when they feed a compiled build artifact), OData / data-entity exposure analysis (`SEC-D365-008/009`), X++ taint
+through to SQL sinks (`XPP-SEC-SQLI` — dynamic SQL into `executeQuery` / `executeUpdate`), and **portfolio risk
+scoring + trend over time** (a single heuristic portfolio risk index + band on the dashboard, and a risk trend in
+`cia compare`). **Still ahead:** X++ taint through to forms, more Best-Practice rules, a longer multi-run risk board.
 
 **⚠️ Strategic tension to decide consciously:** any move toward **LLM-assisted triage / fix drafting** collides
 with the "code never leaves the machine" promise. If pursued, it must be **optional and local-model only** —

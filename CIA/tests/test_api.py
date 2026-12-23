@@ -482,6 +482,9 @@ def test_portfolio(client, populated):
     assert d["security"]["by_severity"]["high"] == 1
     assert any(lang["language"] == "JavaScript" for lang in d["languages"])
     assert "Absence of findings" in d["security"]["note"]
+    # portfolio security risk score (heuristic)
+    assert d["risk"]["portfolio_risk_index"] > 0 and d["risk"]["band"] in ("low", "medium", "high", "critical")
+    assert d["risk"]["projects_at_risk"] >= 1 and "Absence of findings" in d["risk"]["statement"]
 
 
 def test_evidence_masks_secrets_and_blocks_traversal(client, populated):

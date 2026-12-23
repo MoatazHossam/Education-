@@ -73,9 +73,10 @@ extension** surfacing findings inline.
 user-role assignments → rule-based role/user conflicts `SEC-D365-006/007`, a `cia check-sod` validator, and a
 dedicated section in the D365 report), deployable-package detection (warn and point the user at model source
 when they feed a compiled build artifact), OData / data-entity exposure analysis (`SEC-D365-008/009`), X++ taint
-through to SQL sinks (`XPP-SEC-SQLI` — dynamic SQL into `executeQuery` / `executeUpdate`), and **portfolio risk
+through to SQL sinks (`XPP-SEC-SQLI` — dynamic SQL into `executeQuery` / `executeUpdate`) and to dynamic-code sinks
+(`XPP-SEC-EXEC` — form / dialog / args input built into X++ and run by `runBuf` / `evalBuf`), and **portfolio risk
 scoring + trend over time** (a single heuristic portfolio risk index + band on the dashboard, and a risk trend in
-`cia compare`). **Still ahead:** X++ taint through to forms, more Best-Practice rules, a longer multi-run risk board.
+`cia compare`). **Still ahead:** more Best-Practice rules, a longer multi-run risk board.
 
 **⚠️ Strategic tension to decide consciously:** any move toward **LLM-assisted triage / fix drafting** collides
 with the "code never leaves the machine" promise. If pursued, it must be **optional and local-model only** —

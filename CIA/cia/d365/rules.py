@@ -36,6 +36,9 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
     "XPP-SEC-SQLI": ("security", "high", "static_risk_indicator", "Dynamic SQL passed to executeQuery/executeUpdate (SQL injection risk)",
                      "Do not concatenate or strFmt values into the SQL string. Build it with bound parameters "
                      "(SqlStatementExecutePermission + a parameterised Statement), or use the typed X++ query API."),
+    "XPP-SEC-EXEC": ("security", "high", "static_risk_indicator", "Dynamically built X++ passed to runBuf/evalBuf (code injection risk)",
+                     "Never build the X++ source for runBuf/evalBuf from form, dialog, args or request values. Replace the "
+                     "dynamic code with a fixed set of typed branches, or validate the input against a strict allow-list first."),
     "XPP-BP-006": ("error_handling", "medium", "static_risk_indicator", "Empty catch block swallows exceptions",
                    "Log, handle or rethrow; never swallow exceptions silently."),
     "XPP-BP-007": ("error_handling", "medium", "static_risk_indicator", "UpdateConflict caught without retry",
@@ -600,12 +603,15 @@ def evaluate_odata_exposure(elems: list[Elem], sink: DiagSink, graph: dict[str, 
     return summary
 
 
-# ------------------------------------------------------------------- X++ dynamic-SQL (SQL injection) taint
+# ------------------------------------------------------------------- X++ dynamic-code taint (SQL injection + code injection)
 
 _SQL_SINK_RE = re.compile(r"\.\s*(executeQuery|executeUpdate)\s*\(", re.IGNORECASE)
-# High-precision X++ user-input getters; their presence in the dynamic SQL chain marks a data-flow (tainted) hit.
+# Dynamic X++ compiled and run at runtime: runBuf/evalBuf (also Global::runBuf) -> arbitrary code execution.
+_EXEC_SINK_RE = re.compile(r"\b(runBuf|evalBuf)\s*\(", re.IGNORECASE)
+# High-precision X++ user-input getters (form controls, dialogs, args, web requests); their presence in the
+# dynamic chain marks a data-flow (tainted) hit rather than a bare dynamic-code pattern.
 _XPP_SOURCES = ("valuestr(", "args.parm(", "args.parmobject(", ".parmstring(", "webrequest", "httprequest",
-                ".queryvalue(", ".urldecode(", "formstringcontrol")
+                ".queryvalue(", ".urldecode(", "formstringcontrol", "dialogfield")
 
 
 def _blank_xpp_comments(t: str) -> str:
@@ -631,23 +637,38 @@ def _xpp_arg(text: str, open_idx: int) -> str:
 
 
 def _xpp_dynamic(stripped_arg: str) -> bool:
-    """A SQL string argument is 'dynamic' when it strFmt()s with arguments or concatenates a non-literal (strings blanked)."""
+    """An argument is 'dynamic' when it strFmt()s with arguments or concatenates a non-literal (strings blanked)."""
     if re.search(r"\bstrFmt\s*\(", stripped_arg, re.I) and "," in stripped_arg:
         return True
     return bool(re.search(r"\+\s*[A-Za-z_]", stripped_arg) or re.search(r"[A-Za-z_]\w*\s*\+", stripped_arg))
 
 
-def find_dynamic_sql(text: str) -> list[dict[str, Any]]:
-    """Find X++ dynamic SQL reaching executeQuery/executeUpdate within one source block (intra-method, text-based).
-    Returns one dict per sink: {line, tainted, sink}. `tainted` is True when a known user-input getter feeds the
-    dynamic SQL (data-flow), otherwise it is a dynamic-SQL pattern (still a SQL-injection risk)."""
+def _first_arg(arg: str) -> str:
+    """The first comma-separated argument at top-level paren/bracket depth. runBuf(source, params...) and the SQL
+    sinks alike carry the built code/SQL string as their first argument; later parameters must not be scanned."""
+    depth = 0
+    for i, ch in enumerate(arg):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            return arg[:i]
+    return arg
+
+
+def _find_dynamic_calls(text: str, sink_re: re.Pattern[str]) -> list[dict[str, Any]]:
+    """Find X++ calls whose first (code/SQL) argument is built dynamically, within one source block (intra-method,
+    text-based). Returns one dict per sink: {line, tainted, sink}. `tainted` is True when a known user-input getter
+    (form control, dialog, args, web request) feeds the dynamic argument (data-flow); otherwise it is a dynamic-code
+    pattern (still a risk)."""
     out: list[dict[str, Any]] = []
     code = _blank_xpp_comments(text)
     sstr = _blank_xpp_strings(code)
-    for m in _SQL_SINK_RE.finditer(code):
+    for m in sink_re.finditer(code):
         method = m.group(1)
-        arg_raw = _xpp_arg(code, m.end() - 1)
-        arg_str = _xpp_arg(sstr, m.end() - 1)
+        arg_raw = _first_arg(_xpp_arg(code, m.end() - 1))
+        arg_str = _first_arg(_xpp_arg(sstr, m.end() - 1))
         dynamic = tainted = False
         if _xpp_dynamic(arg_str):
             dynamic, tainted = True, any(s in arg_raw.lower() for s in _XPP_SOURCES)
@@ -665,6 +686,17 @@ def find_dynamic_sql(text: str) -> list[dict[str, Any]]:
         if dynamic:
             out.append({"line": code.count("\n", 0, m.start()) + 1, "tainted": tainted, "sink": method})
     return out
+
+
+def find_dynamic_sql(text: str) -> list[dict[str, Any]]:
+    """Dynamic SQL reaching executeQuery/executeUpdate (SQL injection). See `_find_dynamic_calls`."""
+    return _find_dynamic_calls(text, _SQL_SINK_RE)
+
+
+def find_dynamic_exec(text: str) -> list[dict[str, Any]]:
+    """Dynamically built X++ reaching runBuf/evalBuf (runtime code compilation = code injection). See
+    `_find_dynamic_calls`. This is the form/dialog/args -> dynamic-X++ taint path."""
+    return _find_dynamic_calls(text, _EXEC_SINK_RE)
 
 
 # ------------------------------------------------------------------------ reporting audit

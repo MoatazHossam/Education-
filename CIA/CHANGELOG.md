@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Added
+- **D365: X++ dynamic-code (code injection) taint — form/dialog/args → `runBuf`/`evalBuf`** — a new `XPP-SEC-EXEC`
+  finding (high) for X++ that builds a code string dynamically (concatenation or `strFmt`) and passes it to
+  `runBuf` / `evalBuf` (incl. `Global::runBuf`), which compile and execute X++ at runtime. Only the first (code)
+  argument is analysed — `runBuf(code, params…)` parameters are ignored — and the finding is **data-flow** when a
+  form control, dialog, `args` or request value feeds the code (the "X++ taint to forms" path), otherwise a
+  dynamic-code **pattern**. Shares the SQL-injection engine: `find_dynamic_sql` / `find_dynamic_exec` now both call a
+  common `_find_dynamic_calls` core (`cia/d365/rules.py`), wired into the `d365` phase next to the SQLi scan. Honest:
+  intra-method and text-based, standard models skipped. Covered by `tests/test_d365_xpp_exec.py` (unit + an
+  end-to-end pipeline test). Docs in [D365_FO.md](docs/D365_FO.md) §4.
 - **Portfolio security risk score + trend over time** — a single, explainable **portfolio risk index** (0-100) with a
   band (low / medium / high / critical), computed by applying the existing per-project security risk heuristic
   (`raw = sum(severity_weight x confidence_factor)`, `index = 100 x (1 - exp(-raw / 25))`) across every security

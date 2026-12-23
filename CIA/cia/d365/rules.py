@@ -33,6 +33,9 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                    "Store endpoints in parameters or configuration tables; keep environments configurable."),
     "XPP-SEC-001": ("security", "high", "static_risk_indicator", "Hardcoded credential in X++ (value masked)",
                     "Remove the value from source, rotate it, and read secrets from Azure Key Vault-backed parameters."),
+    "XPP-SEC-SQLI": ("security", "high", "static_risk_indicator", "Dynamic SQL passed to executeQuery/executeUpdate (SQL injection risk)",
+                     "Do not concatenate or strFmt values into the SQL string. Build it with bound parameters "
+                     "(SqlStatementExecutePermission + a parameterised Statement), or use the typed X++ query API."),
     "XPP-BP-006": ("error_handling", "medium", "static_risk_indicator", "Empty catch block swallows exceptions",
                    "Log, handle or rethrow; never swallow exceptions silently."),
     "XPP-BP-007": ("error_handling", "medium", "static_risk_indicator", "UpdateConflict caught without retry",
@@ -595,6 +598,73 @@ def evaluate_odata_exposure(elems: list[Elem], sink: DiagSink, graph: dict[str, 
                            "note": "Public, writable data entities are an OData create/update/delete surface. Confirm external "
                                    "write access is intended and secured by an appropriate privilege."})
     return summary
+
+
+# ------------------------------------------------------------------- X++ dynamic-SQL (SQL injection) taint
+
+_SQL_SINK_RE = re.compile(r"\.\s*(executeQuery|executeUpdate)\s*\(", re.IGNORECASE)
+# High-precision X++ user-input getters; their presence in the dynamic SQL chain marks a data-flow (tainted) hit.
+_XPP_SOURCES = ("valuestr(", "args.parm(", "args.parmobject(", ".parmstring(", "webrequest", "httprequest",
+                ".queryvalue(", ".urldecode(", "formstringcontrol")
+
+
+def _blank_xpp_comments(t: str) -> str:
+    t = re.sub(r"//[^\n]*", lambda m: " " * len(m.group()), t)
+    return re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group()), t, flags=re.S)
+
+
+def _blank_xpp_strings(t: str) -> str:
+    """Blank the contents of "..." / '...' (keep the quotes and length) so concatenation of non-literals is visible."""
+    return re.sub(r"\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'", lambda m: m.group()[0] + " " * (len(m.group()) - 2) + m.group()[-1], t)
+
+
+def _xpp_arg(text: str, open_idx: int) -> str:
+    depth = 0
+    for i in range(open_idx, len(text)):
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return text[open_idx + 1:i]
+    return text[open_idx + 1:]
+
+
+def _xpp_dynamic(stripped_arg: str) -> bool:
+    """A SQL string argument is 'dynamic' when it strFmt()s with arguments or concatenates a non-literal (strings blanked)."""
+    if re.search(r"\bstrFmt\s*\(", stripped_arg, re.I) and "," in stripped_arg:
+        return True
+    return bool(re.search(r"\+\s*[A-Za-z_]", stripped_arg) or re.search(r"[A-Za-z_]\w*\s*\+", stripped_arg))
+
+
+def find_dynamic_sql(text: str) -> list[dict[str, Any]]:
+    """Find X++ dynamic SQL reaching executeQuery/executeUpdate within one source block (intra-method, text-based).
+    Returns one dict per sink: {line, tainted, sink}. `tainted` is True when a known user-input getter feeds the
+    dynamic SQL (data-flow), otherwise it is a dynamic-SQL pattern (still a SQL-injection risk)."""
+    out: list[dict[str, Any]] = []
+    code = _blank_xpp_comments(text)
+    sstr = _blank_xpp_strings(code)
+    for m in _SQL_SINK_RE.finditer(code):
+        method = m.group(1)
+        arg_raw = _xpp_arg(code, m.end() - 1)
+        arg_str = _xpp_arg(sstr, m.end() - 1)
+        dynamic = tainted = False
+        if _xpp_dynamic(arg_str):
+            dynamic, tainted = True, any(s in arg_raw.lower() for s in _XPP_SOURCES)
+        else:
+            bare = re.fullmatch(r"\s*([A-Za-z_]\w*)\s*", arg_str)
+            if bare:
+                var = re.escape(bare.group(1))
+                rhss = re.findall(rf"\b{var}\s*\+?=\s*([^;]*);", sstr)
+                rhss_raw = re.findall(rf"\b{var}\s*\+?=\s*([^;]*);", code)
+                for i, rhs in enumerate(rhss):
+                    if _xpp_dynamic(rhs):
+                        dynamic = True
+                        tainted = any(s in (rhss_raw[i] if i < len(rhss_raw) else rhs).lower() for s in _XPP_SOURCES)
+                        break
+        if dynamic:
+            out.append({"line": code.count("\n", 0, m.start()) + 1, "tainted": tainted, "sink": method})
+    return out
 
 
 # ------------------------------------------------------------------------ reporting audit

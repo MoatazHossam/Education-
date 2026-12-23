@@ -694,6 +694,67 @@ def check_processes(
         raise typer.Exit(1)
 
 
+@app.command("check-sod")
+def check_sod(
+    rules_file: Optional[Path] = typer.Argument(None, help="SoD rules file to check (default: d365.sod_rules_file from the configuration)."),
+    assignments_file: Optional[Path] = typer.Option(None, "--assignments", help="User-role assignments CSV to check too (default: d365.user_role_assignments_file)."),
+    show: bool = typer.Option(False, "--show", help="Also print each rule's two sides (the match patterns)."),
+    config: Optional[Path] = ConfigOpt,
+) -> None:
+    """Check the data-driven SoD files (d365.sod_rules_file, d365.user_role_assignments_file) without running an analysis."""
+    from cia.d365.sod import load_sod_rules, load_user_role_assignments
+
+    s = _settings(config)
+    if rules_file is None and s.d365.sod_rules_file.strip():
+        rules_file = s.resolve(s.d365.sod_rules_file)
+    if assignments_file is None and s.d365.user_role_assignments_file.strip():
+        assignments_file = s.resolve(s.d365.user_role_assignments_file)
+    if rules_file is None and assignments_file is None:
+        _fail("No SoD files given and d365.sod_rules_file / d365.user_role_assignments_file are empty in the configuration.")
+
+    failed = False
+    if rules_file is not None:
+        rs = load_sod_rules(rules_file)
+        typer.echo(f"SoD rules file: {rs.path}")
+        if rs.sha256:
+            typer.echo(f"SHA-256:        {rs.sha256}")
+        for r in rs.rules:
+            typer.echo(f"  OK    {r.id:<24} {r.severity:<8} {r.title}")
+            if show:
+                typer.echo(f"        a: {', '.join(r.side_a)}")
+                typer.echo(f"        b: {', '.join(r.side_b)}")
+        for err in rs.errors:
+            if rs.status == "loaded":
+                typer.secho(f"  NOTE  {err}", fg=typer.colors.YELLOW)
+            else:
+                typer.secho(f"  ERROR {err}", fg=typer.colors.RED)
+        if rs.status == "loaded":
+            verdict = "all rules are valid" + (f" ({len(rs.errors)} note(s) above)" if rs.errors else "")
+        else:
+            verdict = "the file cannot be used; NO rule-based SoD will run"
+            failed = True
+        typer.echo(f"{len(rs.rules)} SoD rule(s) ready: {verdict}.")
+
+    if assignments_file is not None:
+        a = load_user_role_assignments(assignments_file)
+        if rules_file is not None:
+            typer.echo("")
+        typer.echo(f"Assignments file: {a.path}")
+        if a.sha256:
+            typer.echo(f"SHA-256:          {a.sha256}")
+        for err in a.errors:
+            typer.secho(f"  ERROR {err}", fg=typer.colors.RED)
+        if a.status == "loaded":
+            typer.echo(f"  OK    {len(a.by_user)} user(s), {a.pairs} user-role assignment(s)")
+            typer.echo("Assignments: usable.")
+        else:
+            typer.echo("Assignments: the file cannot be used; user-level SoD (SEC-D365-007) will be skipped.")
+            failed = True
+
+    if failed:
+        raise typer.Exit(1)
+
+
 @app.command()
 def delete(run_id: str, yes: bool = typer.Option(False, "--yes", help="Do not ask for confirmation."), config: Optional[Path] = ConfigOpt) -> None:
     """Delete a run (database rows and its workspace folder; the original archive is never touched)."""

@@ -594,6 +594,17 @@
         el("div", { text: "Direct dependencies without a pinned version: " + fmtNum(d.dependencies.direct_unpinned) }));
       window.CIACharts.bar($("chart-dep"), d.dependencies.most_shared.map(function (x) { return { label: x.name, value: x.projects }; }), { max: 12, title: "Most shared dependencies (projects using them)", unit: "projects", empty: "" });
     }).catch(function (e) { toast(e.message, true); });
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/risk-trend").then(function (t) {
+      var s = t.series || [];
+      window.CIACharts.bar($("chart-risk"), s.map(function (p) { return { label: (p.created_at || "").slice(0, 10), value: p.portfolio_risk_index }; }), { max: 20, title: "Portfolio risk index by run", empty: "No completed runs to trend yet." });
+      var note = "";
+      if (s.length) {
+        var last = s[s.length - 1];
+        note = "Latest: " + last.portfolio_risk_index + " (" + last.band + ") · " + s.length + " run(s) tracked";
+        if (s.length > 1) { var delta = last.portfolio_risk_index - s[s.length - 2].portfolio_risk_index; note += " · " + (delta > 0 ? "▲ worsened" : delta < 0 ? "▼ improved" : "unchanged") + " vs previous"; }
+      }
+      $("risk-note").textContent = note || t.note;
+    }).catch(function () {});
   }
 
   // ------------------------------------------------------------- reports page

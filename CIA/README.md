@@ -53,7 +53,7 @@ Samples generated from the synthetic sample archive are in [`samples/`](samples/
 | Document | Content |
 |---|---|
 | [INSTALLATION](docs/INSTALLATION.md) | requirements, install, start/stop, optional components |
-| [USER_GUIDE](docs/USER_GUIDE.md) | selecting a ZIP, monitoring, resume, reports, AI option |
+| [USER_GUIDE](docs/USER_GUIDE.md) ([العربية](docs/USER_GUIDE.ar.md)) | selecting a ZIP, monitoring, resume, reports, AI option |
 | [CONFIGURATION](docs/CONFIGURATION.md) | every setting, resource and safety limits |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | modules, pipeline, data model, design decisions |
 | [ANALYSIS_METHODOLOGY](docs/ANALYSIS_METHODOLOGY.md) | coverage definitions, analysers, scoring, evidence rules |

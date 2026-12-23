@@ -65,6 +65,7 @@ from cia.d365.rules import (
     evaluate_reports,
     evaluate_odata_exposure,
     evaluate_security,
+    find_dynamic_exec,
     find_dynamic_sql,
     security_graph,
 )
@@ -245,6 +246,7 @@ def run_d365(ctx) -> None:
     pub_lower = {p.lower() for p in std_publishers}
     code_hits: list[tuple[Elem, list[CodeHit]]] = []
     xpp_sqli_hits: list[tuple[Elem, int, str, bool]] = []  # (elem, line, sink, tainted)
+    xpp_exec_hits: list[tuple[Elem, int, str, bool]] = []  # (elem, line, sink, tainted) runBuf/evalBuf
 
     # ---------------------------------------------------------------- descriptors / layout
     models: list[dict[str, Any]] = []
@@ -390,14 +392,17 @@ def run_d365(ctx) -> None:
             hits = scan_code(code_rules, elem, segments)
             if hits:
                 code_hits.append((elem, hits))
-        # X++ dynamic-SQL (SQL injection) scan over the element's raw X++ source (custom models only).
+        # X++ dynamic-code taint over the element's raw X++ source (custom models only): SQL injection
+        # (executeQuery/executeUpdate) and code injection (runBuf/evalBuf).
         if not standard_model:
-            sql_segs = segments
-            if not sql_segs and info.element_type in CODE_ELEMENT_TYPES and "<![CDATA[" in text:
-                sql_segs = [(b.text, b.base_line) for b in extract_source_blocks(text)]
-            for seg_text, base in sql_segs:
+            xpp_segs = segments
+            if not xpp_segs and info.element_type in CODE_ELEMENT_TYPES and "<![CDATA[" in text:
+                xpp_segs = [(b.text, b.base_line) for b in extract_source_blocks(text)]
+            for seg_text, base in xpp_segs:
                 for hit in find_dynamic_sql(seg_text):
                     xpp_sqli_hits.append((elem, base + hit["line"] - 1, hit["sink"], hit["tainted"]))
+                for hit in find_dynamic_exec(seg_text):
+                    xpp_exec_hits.append((elem, base + hit["line"] - 1, hit["sink"], hit["tainted"]))
         elems.append(elem)
     ctx.progress(done=done, message="cross-referencing", force=True)
 
@@ -443,6 +448,13 @@ def run_d365(ctx) -> None:
                  meta={"tainted": tainted, "sink": sink_name, "analysis_basis": "dataflow" if tainted else "pattern",
                        "note": "Use bound parameters (SqlStatementExecutePermission + a parameterised Statement) instead of "
                                "concatenating or strFmt-ing values into the SQL string."})
+    for e, line, sink_name, tainted in xpp_exec_hits:
+        msg = (f"user input reaches X++ compiled and executed by {sink_name}()" if tainted
+               else f"a dynamically built X++ string is compiled and executed by {sink_name}()")
+        sink.add(e, "XPP-SEC-EXEC", msg, line=line,
+                 meta={"tainted": tainted, "sink": sink_name, "analysis_basis": "dataflow" if tainted else "pattern",
+                       "note": "Do not build the X++ source for runBuf/evalBuf from form, dialog, args or request values; "
+                               "use fixed typed branches or validate against a strict allow-list."})
     org_findings: dict[str, int] = defaultdict(int)
     for row in sink.rows:
         if row["source"] == "org_rule":

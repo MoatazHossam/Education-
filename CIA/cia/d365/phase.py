@@ -63,6 +63,7 @@ from cia.d365.rules import (
     evaluate_metadata,
     evaluate_overlayering,
     evaluate_reports,
+    evaluate_odata_exposure,
     evaluate_security,
     security_graph,
 )
@@ -414,6 +415,7 @@ def run_d365(ctx) -> None:
     graph = security_graph(elems)
     evaluate_security(elems, sink, graph)
     sod_summary = evaluate_sod(graph, sod_rules, sod_assignments, sink)
+    odata_summary = evaluate_odata_exposure(elems, sink, graph)
     report_rows = evaluate_reports(elems, sink, by_name)
     dep = dependency_analysis(models, sink, std_packages, elems, by_name)
     std_index = _standard_index(st, elems)
@@ -524,6 +526,7 @@ def run_d365(ctx) -> None:
         "dependency": {k: v for k, v in dep.items() if k != "incorrect"} | {"incorrect_count": len(dep["incorrect"])},
         "overlayering": ovl,
         "sod": sod_summary,
+        "odata_exposure": odata_summary,
         "reports": report_rows,
         "tooling": tooling,
         "custom_rules": custom.summary(org_findings),

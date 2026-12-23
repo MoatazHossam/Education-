@@ -50,6 +50,7 @@ from cia.d365.metadata import (
     read_xml_text,
 )
 from cia.d365.process_catalog import ProcessCatalog, load_process_catalog
+from cia.d365.sod import evaluate_sod, load_sod_rules, load_user_role_assignments
 from cia.d365.rules import (
     CODE_REF_KINDS,
     STRONG_REF_KINDS,
@@ -223,6 +224,19 @@ def run_d365(ctx) -> None:
     if catalog.status == "failed":
         events.append({"level": "warning", "code": "d365_process_catalog_failed", "path": catalog.path,
                        "message": "The process_catalog_file could not be used; only the built-in process list was applied (see the previous messages)."})
+    sod_rules = load_sod_rules(ctx.settings.resolve(st.sod_rules_file) if st.sod_rules_file.strip() else None)
+    for err in sod_rules.errors:
+        events.append({"level": "warning", "code": "d365_sod_rules", "message": f"sod_rules_file: {err}", "path": sod_rules.path})
+    if sod_rules.status == "failed" and sod_rules.path:
+        events.append({"level": "warning", "code": "d365_sod_rules_failed", "path": sod_rules.path,
+                       "message": "No data-driven SoD rule ran: the sod_rules_file could not be used (see the previous messages)."})
+    sod_assignments = load_user_role_assignments(
+        ctx.settings.resolve(st.user_role_assignments_file) if st.user_role_assignments_file.strip() else None)
+    for err in sod_assignments.errors:
+        events.append({"level": "warning", "code": "d365_sod_assignments", "message": f"user_role_assignments_file: {err}", "path": sod_assignments.path})
+    if sod_assignments.status == "failed" and sod_assignments.path:
+        events.append({"level": "warning", "code": "d365_sod_assignments_failed", "path": sod_assignments.path,
+                       "message": "User-level SoD was skipped: the user_role_assignments_file could not be used (see the previous messages)."})
     code_rules = [r for r in custom.rules if r.kind == "code_pattern"]
     wanted_properties = {r.prop.lower() for r in custom.rules if r.kind == "metadata_property"}
     code_rules_custom_only = all(r.custom_only for r in code_rules)
@@ -399,6 +413,7 @@ def run_d365(ctx) -> None:
     evaluate_extensions(elems, sink, by_name, ext_rows, archive_names)
     graph = security_graph(elems)
     evaluate_security(elems, sink, graph)
+    sod_summary = evaluate_sod(graph, sod_rules, sod_assignments, sink)
     report_rows = evaluate_reports(elems, sink, by_name)
     dep = dependency_analysis(models, sink, std_packages, elems, by_name)
     std_index = _standard_index(st, elems)
@@ -508,6 +523,7 @@ def run_d365(ctx) -> None:
         "vs_projects": [{k: v for k, v in p.items() if k != "items"} | {"item_count": len(p.get("items", []))} for p in projects_vs],
         "dependency": {k: v for k, v in dep.items() if k != "incorrect"} | {"incorrect_count": len(dep["incorrect"])},
         "overlayering": ovl,
+        "sod": sod_summary,
         "reports": report_rows,
         "tooling": tooling,
         "custom_rules": custom.summary(org_findings),

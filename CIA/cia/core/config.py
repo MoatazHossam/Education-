@@ -271,6 +271,13 @@ class D365Settings(BaseModel):
     # names the organisation's own elements (see docs/D365_FO.md and config/d365_processes.example.yaml).
     # Empty = only the built-in process list. Check a file with `cia check-processes`.
     process_catalog_file: str = ""
+    # Data-driven Segregation of Duties (see docs/D365_FO.md and config/d365_sod_rules.example.yaml):
+    #   sod_rules_file               a business SoD matrix (pairs of conflicting duty/privilege name patterns);
+    #                                enables role-level SoD conflicts (SEC-D365-006).
+    #   user_role_assignments_file   a user->role CSV export (e.g. SysUserRole); adds user-level conflicts (SEC-D365-007).
+    # Empty by default: only the name-based SoD candidate (SEC-D365-003) runs.
+    sod_rules_file: str = ""
+    user_role_assignments_file: str = ""
     # Languages every D365 label file must provide, e.g. ["ar"] (any Arabic variant) or ["ar-EG"] (exactly ar-EG).
     # Empty by default: then only gaps between languages that a label file already has are reported (MD-LBL-002).
     required_label_languages: list[str] = Field(default_factory=list)

@@ -14,10 +14,11 @@ from sqlalchemy import func, or_, select
 
 from cia.api.deps import db, get_settings, iso, loads, project_by_uid, require_run
 from cia.archive.safety import ensure_within
-from cia.core.constants import ExtractionStatus, Severity
+from cia.core.constants import ExtractionStatus, RunStatus, Severity
 from cia.security.phase import portfolio_risk
 from cia.core.masking import redact_line
 from cia.database.models import (
+    AnalysisRun,
     Component,
     Dependency,
     DuplicateCandidate,
@@ -495,6 +496,44 @@ def portfolio(request: Request, run_id: str) -> dict[str, Any]:
                 "direct_unpinned": unpinned,
                 "most_shared": [{"ecosystem": e, "name": n, "projects": c} for e, n, c in top_deps],
             },
+        }
+
+
+@router.get("/runs/{run_id}/risk-trend")
+def risk_trend(request: Request, run_id: str, limit: int = 20) -> dict[str, Any]:
+    """Portfolio security risk index over time: one point per completed run of the same portfolio (grouped by source
+    filename), oldest-first, so you can see whether the codebase is getting riskier. Heuristic, not a prediction."""
+    settings = get_settings(request)
+    limit = min(max(limit, 1), 100)
+    with db(settings) as s:
+        run = require_run(s, run_id)
+        rows = []
+        if run.source_filename:
+            rows = s.execute(
+                select(AnalysisRun.id, AnalysisRun.created_at)
+                .where(AnalysisRun.source_filename == run.source_filename, AnalysisRun.status == RunStatus.COMPLETED)
+                .order_by(AnalysisRun.created_at.asc())
+            ).all()
+        if not any(rid == run_id for rid, _ in rows):
+            rows.append((run.id, run.created_at))  # always include the current run, even if not yet marked completed
+        rows = rows[-limit:]
+        series = []
+        for rid, created in rows:
+            findings = s.execute(
+                select(SecurityFinding.severity, SecurityFinding.confidence, SecurityFinding.verification_status,
+                       SecurityFinding.finding_class, SecurityFinding.rule_id).where(SecurityFinding.run_id == rid)
+            ).all()
+            r = portfolio_risk(list(findings))
+            series.append({"run_id": rid, "created_at": iso(created), "portfolio_risk_index": r["portfolio_risk_index"],
+                           "band": r["band"], "total_findings": r["total_findings"], "is_current": rid == run_id})
+        return {
+            "run_id": run_id,
+            "group_by": "source_filename" if run.source_filename else "run",
+            "source_filename": run.source_filename,
+            "count": len(series),
+            "series": series,
+            "note": "Portfolio security risk index per completed run of this portfolio (grouped by source filename). "
+                    "Heuristic, not a prediction; absence of findings is not evidence of security.",
         }
 
 

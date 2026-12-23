@@ -102,6 +102,12 @@ same formula as the per-project security risk index across every security findin
 the `critical` band. It is a deterministic, explainable heuristic, not a prediction, and **absence of findings is not
 evidence of security**. Also returned by `GET /api/runs/<RUN>/portfolio` under `risk`.
 
+**Risk board (trend over many runs)**: the Portfolio dashboard also charts the portfolio risk index across every
+completed run of the same portfolio (grouped by the source archive's filename), oldest-first, so you can watch the
+index rise or fall as the codebase evolves - not just between two runs. Returned by `GET /api/runs/<RUN>/risk-trend`
+as a `series` (each point: `run_id`, `created_at`, `portfolio_risk_index`, `band`, `total_findings`, `is_current`).
+Same heuristic and the same honesty caveat apply.
+
 **Compare runs**: Reports page -> Compare, or `cia compare <RUN-A> <RUN-B>` (projects added/removed, coverage
 and language deltas, findings new/resolved, dependency changes). The comparison also reports the **portfolio risk
 trend** - the portfolio risk index for each run, the delta, and a direction (improved / worsened / unchanged) - so you

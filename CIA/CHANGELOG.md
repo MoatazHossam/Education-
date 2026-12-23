@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Added
+- **Risk board: portfolio risk index over many runs** — a new `GET /api/runs/<RUN>/risk-trend` endpoint and a chart on
+  the Portfolio dashboard that plot the portfolio security risk index across every completed run of the same portfolio
+  (grouped by the source archive's filename), oldest-first, so a trend over time is visible rather than only the A↔B
+  delta of `cia compare`. Each point carries `run_id`, `created_at`, `portfolio_risk_index`, `band`, `total_findings`
+  and `is_current`; the current run is always included even before it is marked completed. `risk_trend` in
+  `cia/api/routes_data.py`; covered by `tests/test_risk_trend.py` (grouping, isolation between portfolios, current-run
+  fallback). Same heuristic as the portfolio risk score; absence of findings is not evidence of security.
 - **D365: X++ dynamic-code (code injection) taint — form/dialog/args → `runBuf`/`evalBuf`** — a new `XPP-SEC-EXEC`
   finding (high) for X++ that builds a code string dynamically (concatenation or `strFmt`) and passes it to
   `runBuf` / `evalBuf` (incl. `Global::runBuf`), which compile and execute X++ at runtime. Only the first (code)

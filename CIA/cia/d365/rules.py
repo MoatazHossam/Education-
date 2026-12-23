@@ -47,6 +47,10 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                    "Restrict the companies (crosscompany : conCompanies) and verify volumes at runtime."),
     "XPP-BP-009": ("best_practice", "medium", "static_risk_indicator", "setTmp() on a persistent table buffer",
                    "Use a TempDB/InMemory table type instead of converting a regular table buffer."),
+    "XPP-BP-010": ("best_practice", "low", "observation", "Leftover debugging statement (print / pause)",
+                   "Remove print/pause statements before shipping; use the infolog, tracing or a breakpoint during development."),
+    "XPP-BP-011": ("best_practice", "medium", "static_risk_indicator", "Hardcoded file-system path in X++",
+                   "Do not hardcode a drive or UNC path. Use a configured directory, the DMF/Azure storage APIs, or a system parameter."),
     "XPP-TTS-001": ("transactions", "high", "static_risk_indicator", "Unbalanced ttsbegin/ttscommit in method",
                     "Every ttsbegin needs a matching ttscommit (or ttsabort) on all paths; keep a transaction inside one method."),
     "XPP-PERF-001": ("performance", "medium", "static_risk_indicator", "Select inside a loop (N+1 query candidate)",
@@ -355,9 +359,13 @@ def evaluate_code(e: Elem, sink: DiagSink, tables: dict[str, Elem], thresholds: 
                     sink.add(e, "XPP-BP-007", f"{where}: catch(Exception::UpdateConflict) without retry", line=s.line)
             elif s.kind == "message":
                 sink.add(e, "XPP-BP-003", f"{where}: {d['func']}(\"{d['text'][:60]}\")", line=s.line)
+            elif s.kind == "debug":
+                sink.add(e, "XPP-BP-010", f"{where}: {d['func']} statement", line=s.line)
             elif s.kind == "literal":
                 if d["kind"] == "url":
                     sink.add(e, "XPP-BP-005", f"{where}: {redact_line(d['value'])[:120]}", line=s.line, evidence=redact_line(d["value"])[:200])
+                elif d["kind"] == "path":
+                    sink.add(e, "XPP-BP-011", f"{where}: {redact_line(d['value'])[:120]}", line=s.line, evidence=redact_line(d["value"])[:200])
                 elif d["kind"] == "credential":
                     masked = mask_value(d["value"], "credential")
                     sink.add(e, "XPP-SEC-001", f"{where}: {d['name']} = {masked}", line=s.line, evidence=f"{d['name']} = {masked}",

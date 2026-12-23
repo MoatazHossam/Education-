@@ -77,7 +77,9 @@ through to SQL sinks (`XPP-SEC-SQLI` — dynamic SQL into `executeQuery` / `exec
 (`XPP-SEC-EXEC` — form / dialog / args input built into X++ and run by `runBuf` / `evalBuf`), and **portfolio risk
 scoring + trend over time** (a single heuristic portfolio risk index + band on the dashboard, a risk trend in
 `cia compare`, and a **multi-run risk board** — `GET /api/runs/<run>/risk-trend` plus a dashboard chart of the index
-across every completed run of the portfolio). **Still ahead:** more Best-Practice rules.
+across every completed run of the portfolio), and more **X++ Best-Practice rules** (`XPP-BP-010` leftover
+`print`/`pause`, `XPP-BP-011` hardcoded file-system paths). This "deepen the moat" track is now broadly complete;
+further rules are added on demand.
 
 **⚠️ Strategic tension to decide consciously:** any move toward **LLM-assisted triage / fix drafting** collides
 with the "code never leaves the machine" promise. If pursued, it must be **optional and local-model only** —

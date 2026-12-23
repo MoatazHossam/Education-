@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- **D365: X++ dynamic-SQL (SQL injection) taint** — a new `XPP-SEC-SQLI` finding (high) for X++ that builds a SQL
+  string dynamically (string concatenation or `strFmt`) and passes it to `Statement.executeQuery` / `executeUpdate`.
+  The intra-method, text-based analysis runs over the extracted X++ source (CDATA) of custom models: it resolves a
+  bare query variable back to its assignment, blanks comments/string literals so only real non-literal concatenation
+  trips it, and marks the finding **data-flow** when a known user-input getter (`valueStr()`, `args.parm()`,
+  `strFmt(...)` with a web/dialog value, …) feeds the SQL — otherwise a dynamic-SQL **pattern**. `find_dynamic_sql`
+  in `cia/d365/rules.py`, wired into the `d365` phase (collected during parsing, emitted after the diagnostics sink is
+  built). Honest: it is intra-method and text-based (not the X++ compiler), standard models are skipped, and the
+  remediation points at bound parameters. Covered by `tests/test_d365_xpp_sqli.py` (unit positives/negatives + an
+  end-to-end pipeline test). Docs in [D365_FO.md](docs/D365_FO.md) §4.
 - **D365: OData / data-entity exposure analysis** — a public data entity is exposed over OData (and over DMF when
   `DataManagementEnabled`). CIA now flags a public **custom** entity that **no privilege secures** (`SEC-D365-008`,
   medium — it checks the privileges' `DataEntityPermissions` references, so an entity a privilege already covers is

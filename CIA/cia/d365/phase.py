@@ -65,6 +65,7 @@ from cia.d365.rules import (
     evaluate_reports,
     evaluate_odata_exposure,
     evaluate_security,
+    find_dynamic_sql,
     security_graph,
 )
 from cia.d365.xpp import extension_target, extract_source_blocks, extract_xpo_blocks, handler_targets, parse_code, shift_unit_lines
@@ -243,6 +244,7 @@ def run_d365(ctx) -> None:
     code_rules_custom_only = all(r.custom_only for r in code_rules)
     pub_lower = {p.lower() for p in std_publishers}
     code_hits: list[tuple[Elem, list[CodeHit]]] = []
+    xpp_sqli_hits: list[tuple[Elem, int, str, bool]] = []  # (elem, line, sink, tainted)
 
     # ---------------------------------------------------------------- descriptors / layout
     models: list[dict[str, Any]] = []
@@ -388,6 +390,14 @@ def run_d365(ctx) -> None:
             hits = scan_code(code_rules, elem, segments)
             if hits:
                 code_hits.append((elem, hits))
+        # X++ dynamic-SQL (SQL injection) scan over the element's raw X++ source (custom models only).
+        if not standard_model:
+            sql_segs = segments
+            if not sql_segs and info.element_type in CODE_ELEMENT_TYPES and "<![CDATA[" in text:
+                sql_segs = [(b.text, b.base_line) for b in extract_source_blocks(text)]
+            for seg_text, base in sql_segs:
+                for hit in find_dynamic_sql(seg_text):
+                    xpp_sqli_hits.append((elem, base + hit["line"] - 1, hit["sink"], hit["tainted"]))
         elems.append(elem)
     ctx.progress(done=done, message="cross-referencing", force=True)
 
@@ -426,6 +436,13 @@ def run_d365(ctx) -> None:
     evaluate_custom_rules(custom.rules, elems, sink)
     for e, hits in code_hits:
         report_code_hits(sink, e, hits)
+    for e, line, sink_name, tainted in xpp_sqli_hits:
+        msg = (f"user input reaches dynamic SQL executed by {sink_name}()" if tainted
+               else f"a dynamically built SQL string is executed by {sink_name}()")
+        sink.add(e, "XPP-SEC-SQLI", msg, line=line,
+                 meta={"tainted": tainted, "sink": sink_name, "analysis_basis": "dataflow" if tainted else "pattern",
+                       "note": "Use bound parameters (SqlStatementExecutePermission + a parameterised Statement) instead of "
+                               "concatenating or strFmt-ing values into the SQL string."})
     org_findings: dict[str, int] = defaultdict(int)
     for row in sink.rows:
         if row["source"] == "org_rule":

@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- **D365: two more X++ Best-Practice rules** — `XPP-BP-010` (low) flags leftover `print` / `pause` debugging
+  statements, and `XPP-BP-011` (medium) flags a hardcoded file-system path (a Windows drive `C:\…` or a UNC
+  `\\server\share`; bare POSIX-looking strings are deliberately not flagged, to avoid false positives). The X++
+  tokenizer now emits a `debug` statement and a `path` literal kind (`cia/d365/xpp.py`), consumed by `evaluate_code`
+  (`cia/d365/rules.py`). Covered by `tests/test_d365_xpp_bp.py` (parser unit + an end-to-end pipeline test). Docs in
+  [D365_FO.md](docs/D365_FO.md) §4.
 - **Risk board: portfolio risk index over many runs** — a new `GET /api/runs/<RUN>/risk-trend` endpoint and a chart on
   the Portfolio dashboard that plot the portfolio security risk index across every completed run of the same portfolio
   (grouped by the source archive's filename), oldest-first, so a trend over time is visible rather than only the A↔B

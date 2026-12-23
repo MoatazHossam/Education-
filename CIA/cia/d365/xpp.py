@@ -590,6 +590,9 @@ def _declared_params(toks: list[Tok], open_i: int, close_i: int, out: dict[str, 
 
 _CRED_NAME_RE = re.compile(r"(?i)(pass(word|wd)?|pwd|secret|apikey|api_key|accesskey|access_key|token|clientsecret|connectionstring|connstr|sharedaccesskey)")
 _URL_RE = re.compile(r"(?i)^(https?|ftp|sftp)://")
+# A hardcoded Windows drive path (C:\...) or UNC share (\\server\...). Both backslash forms (verbatim @"..." and
+# escaped "...\\...") start the same way. Drive + UNC are D365-specific and precise; bare POSIX paths are skipped.
+_PATH_RE = re.compile(r"^(?:[A-Za-z]:\\|\\\\[^\\/]+\\)")
 _MSG_FUNCS = {"info", "warning", "error", "checkfailed"}
 
 
@@ -742,6 +745,8 @@ def _analyze_body(toks: list[Tok], open_i: int, close_i: int, match: dict[int, i
             arg = toks[i + 2]
             if arg.kind == "str" and not arg.value.startswith("@") and arg.value.strip():
                 m.statements.append(Statement("message", t.line, {"func": low, "text": arg.value[:120]}))
+        elif low in ("print", "pause") and (prev is None or prev.value in (";", "{", "}")):
+            m.statements.append(Statement("debug", t.line, {"func": low}))
         # local declarations: Type var;  Type var = ...;
         if (prev is None or prev.value in (";", "{", "}")) and nxt is not None and nxt.kind == "id" and low not in CONTROL_KW:
             after = toks[i + 2] if i + 2 < close_i else None
@@ -876,6 +881,10 @@ def _literal(t: Tok, toks: list[Tok], i: int, m: XMethod, var_types: dict[str, s
     if i >= 2 and toks[i - 1].value == "(" and toks[i - 2].kind == "id" and _CRED_NAME_RE.search(toks[i - 2].value):
         if val and not val.startswith("@") and len(val) >= 3:
             m.statements.append(Statement("literal", t.line, {"kind": "credential", "name": toks[i - 2].value, "value": val}))
+        return
+    # hardcoded file-system path: C:\... or \\server\share
+    if len(val) >= 4 and not val.startswith("@") and _PATH_RE.match(val):
+        m.statements.append(Statement("literal", t.line, {"kind": "path", "value": val[:200]}))
         return
     # company / dataAreaId comparisons:  curExt() == "usmf"  /  .DataAreaId == 'usmf'
     if i >= 2 and toks[i - 1].value in ("==", "!=") and (toks[i - 2].low == "dataareaid" or (toks[i - 2].value == ")" and i >= 4 and toks[i - 4].low == "curext")):

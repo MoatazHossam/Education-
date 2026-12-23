@@ -69,7 +69,10 @@ more rules or languages. Ordered by impact.
 shops); **call-graph + reachability for SCA** to prioritise genuinely exploitable dependencies; a **VS Code
 extension** surfacing findings inline.
 
-**Longer-term (deepen the moat):** push D365 further — X++ taint through to SQL / forms, OData / data-entity
+**Longer-term (deepen the moat):** **landed** — data-driven Segregation of Duties (a business SoD matrix +
+user-role assignments → rule-based role/user conflicts `SEC-D365-006/007`, a `cia check-sod` validator, and a
+dedicated section in the D365 report), and deployable-package detection (warn and point the user at model source
+when they feed a compiled build artifact). **Still ahead:** X++ taint through to SQL / forms, OData / data-entity
 exposure analysis, more Best-Practice rules; **portfolio risk scoring + trend over time** (from snapshot report
 to a risk board that tracks).
 

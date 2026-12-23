@@ -3,6 +3,18 @@
 ## Unreleased
 
 ### Added
+- **D365: data-driven Segregation of Duties (SoD)** — two optional declarative inputs turn the name-based SoD
+  *candidate* (`SEC-D365-003`) into rule-based conflicts. `d365.sod_rules_file` is a business SoD matrix (pairs of
+  conflicting duty/privilege name-pattern groups); `d365.user_role_assignments_file` is a `user,role` CSV export
+  (e.g. `SysUserRole`). CIA then reports **`SEC-D365-006`** (a single role grants both sides of a rule) and, with the
+  assignments, **`SEC-D365-007`** (a user whose assigned roles *together* grant both sides, even when no single role
+  does — roles are expanded through sub-roles and the duties' privileges). Honest by design: results are only as
+  complete as the matrix and the metadata present; roles a user holds that are not in the archive are counted, not
+  expanded, and the limit is stated on every finding. New module `cia/d365/sod.py`, wired into the `d365` phase
+  (load errors surface as run events; counts in `d365_summary.json.sod`); example files
+  `config/d365_sod_rules.example.yaml` and `config/d365_user_role_assignments.example.csv`; docs in
+  [D365_FO.md](docs/D365_FO.md) §10; covered by `tests/test_d365_sod.py` (loaders, role/user evaluation, and an
+  end-to-end pipeline test on the synthetic repo).
 - **D365: detect a deployable package and warn (point CIA at model source)** — when the input is a D365 FO
   *deployable package* (a compiled build/deployment artifact, e.g. `AXDeployablePackage_*.zip`) rather than model
   source, the `d365` phase now emits a clear `d365_deployable_package` warning instead of silently finding no X++.

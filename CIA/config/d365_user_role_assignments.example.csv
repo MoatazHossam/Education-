@@ -1,0 +1,14 @@
+user,role
+# Example user -> role export for CIA — d365.user_role_assignments_file
+# One "user,role" per row (a header row is detected and skipped). A user may appear on several rows,
+# or list several roles in the second column separated by ; or | (e.g. amina,APVendorClerk;APApprover).
+# Export this from D365 security (e.g. the SysUserRole table / "User role assignments"); it is NOT part
+# of a source archive, which is why CIA takes it as a separate file. Point to it with:
+#   d365:
+#     user_role_assignments_file: "config/d365_user_role_assignments.csv"
+amina,APVendorClerk
+amina,APPaymentApprover
+karim,PurchaseRequisitionPreparer
+sara,CustomerServiceRep
+sara,CreditManager
+omar,APVendorClerk;APPaymentApprover

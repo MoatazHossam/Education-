@@ -1,0 +1,41 @@
+# Example Segregation-of-Duties (SoD) matrix for CIA — d365.sod_rules_file
+#
+# Each rule names two conflicting function groups, `a` and `b`. CIA flags a conflict when the SAME
+# role (SEC-D365-006), or a USER's assigned roles together (SEC-D365-007, needs
+# d365.user_role_assignments_file), grant at least one security object matching side `a` AND one
+# matching side `b`.
+#
+# Each side is a list of glob patterns (case-insensitive, * = any, ? = one) matched against the
+# DUTY and PRIVILEGE names a role grants (expanded through sub-roles and the duties' privileges).
+# This file is declarative — CIA never executes anything from it. Point to it with:
+#   d365:
+#     sod_rules_file: "config/d365_sod_rules.yaml"
+#
+# The result is only as good as this matrix and the security metadata in the archive; tune the
+# patterns to your models' naming.
+
+version: 1
+rules:
+  - id: SOD-VEND-MAINTAIN-PAY
+    title: Vendor maintenance vs vendor payment
+    severity: high
+    a: ["*VendVendorMaintain*", "*VendMaintain*", "*VendorMaster*Maintain*"]
+    b: ["*VendPayment*", "*VendInvoice*Approve*", "*VendInvoice*Post*"]
+
+  - id: SOD-CUST-MAINTAIN-CREDIT
+    title: Customer maintenance vs credit limit / collections approval
+    severity: high
+    a: ["*CustCustomerMaintain*", "*CustMaintain*"]
+    b: ["*CustCreditLimit*Approve*", "*CustCollections*Approve*", "*CustWriteOff*"]
+
+  - id: SOD-PO-CREATE-APPROVE
+    title: Purchase order creation vs purchase order approval
+    severity: high
+    a: ["*PurchPurchaseOrder*Maintain*", "*PurchReqCreate*"]
+    b: ["*PurchPurchaseOrder*Approve*", "*PurchReqApprove*"]
+
+  - id: SOD-BANK-MAINTAIN-RECONCILE
+    title: Bank account maintenance vs bank reconciliation
+    severity: medium
+    a: ["*BankAccount*Maintain*"]
+    b: ["*BankReconcil*", "*BankStatement*Post*"]

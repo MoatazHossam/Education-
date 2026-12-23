@@ -43,6 +43,15 @@ def test_ai_disabled_by_default(tmp_path):
     assert s.server.host == "127.0.0.1" and s.server.port == 8000
 
 
+def test_d365_dev_example_config_enables_compiler_and_overlayering():
+    # The dev-machine example must stay valid against the config schema and actually turn both features on.
+    example = Path(__file__).resolve().parents[1] / "config" / "cia.d365-dev.example.yaml"
+    s = load_settings(config_path=example)
+    assert s.d365.allow_compiler_runs is True           # compiler / Best Practice diagnostics enabled
+    assert s.d365.xppc_path and s.d365.packages_dir      # tooling + standard metadata (overlayering) configured
+    assert s.analysis.workers == 2                       # unrelated sections keep their defaults (partial config)
+
+
 # ---------------------------------------------------------------- masking
 def test_masking(cia_home):
     token = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"

@@ -1,0 +1,44 @@
+# CIA configuration for a Dynamics 365 F&O DEVELOPMENT machine.
+#
+# This partial config enables the two D365 capabilities that need the Microsoft dev tooling / the
+# standard metadata to be present locally (they are OFF by default):
+#   1. Microsoft compiler / Best Practice diagnostics (xppc.exe) — real Microsoft BP findings alongside CIA's own.
+#   2. Element-level overlayering detection — compares your customer models against the standard metadata, so
+#      overlayering can be ruled in/out at the element level (not just "customer model in a standard package").
+#
+# How to use (on the box that has PackagesLocalDirectory, e.g. a D365 dev VM):
+#   1. Copy this file to config/cia.yaml, OR merge just the `d365:` block below into your existing config/cia.yaml.
+#      (Any key you leave out keeps its built-in default — this file only sets what these two features need.)
+#   2. Fix the drive and paths to match your machine. PackagesLocalDirectory is often on K:, C: or J:.
+#   3. Give CIA the model SOURCE (the PackagesLocalDirectory\<Model> metadata tree, or a VS / source-control
+#      export) — NOT a deployable package (a compiled build artifact has no X++ source to analyse).
+#   4. Run, pointing at this config if it is not the default one:
+#        .\.venv\Scripts\cia.exe analyze "D:\src\MyModel" -c config\cia.yaml
+#   5. Confirm what was detected: .\.venv\Scripts\cia.exe capabilities  (and the banner at the end of the run).
+#
+# Safety / honesty (unchanged): CIA never downloads or installs the compiler, and never runs database
+# synchronisation, deployment or package deployment. Only the Best Practice / build compile is run, and only
+# because `allow_compiler_runs` is set to true below. Environment variables still override this file
+# (e.g. CIA_D365__ALLOW_COMPILER_RUNS=false).
+
+d365:
+  enabled: true
+
+  # --- 1. Microsoft compiler / Best Practice diagnostics -------------------------------------------------
+  # Point at xppc.exe directly, OR just set packages_dir and CIA finds <packages_dir>\bin\xppc.exe itself.
+  xppc_path: "K:/AosService/PackagesLocalDirectory/bin/xppc.exe"
+  packages_dir: "K:/AosService/PackagesLocalDirectory"
+  # Opt-in switch: without this, CIA DETECTS the compiler but does NOT run it (so no BP diagnostics are produced).
+  allow_compiler_runs: true
+  # Optional cap for a slow compile, in seconds (default 3600).
+  compiler_timeout_seconds: 3600
+
+  # --- 2. Element-level overlayering detection -----------------------------------------------------------
+  # Overlayering compares your models against the standard Microsoft metadata. CIA uses `packages_dir` above
+  # for this too, so if that points at a PackagesLocalDirectory containing the standard models you are done.
+  # Set `reference_packages_dir` ONLY if the standard metadata lives somewhere other than `packages_dir`
+  # (e.g. a separate clean reference install); leave it empty otherwise.
+  reference_packages_dir: ""
+  # standard_publishers / standard_packages already default to the Microsoft set. Override them only to treat an
+  # extra ISV publisher or package as "standard" in your environment, e.g.:
+  # standard_publishers: ["Microsoft Corporation", "Microsoft", "Your ISV Ltd"]

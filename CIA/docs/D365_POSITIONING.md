@@ -40,11 +40,19 @@ Concrete, evidence-backed outputs that a D365 practice lead immediately recognis
 - **Security architecture** — the role → duty → privilege → entry-point graph, excessive grants, unprotected
   entry points, and segregation-of-duties **candidates** (honestly: a full SoD finding needs the client's
   business rules and user-role assignments).
+- **Injection risk in X++** — dynamically built SQL reaching `executeQuery` / `executeUpdate`, and dynamically
+  built X++ reaching `runBuf` / `evalBuf` (code injection), flagged **data-flow** when a user-input getter or a
+  form / dialog / args value feeds the sink, otherwise as a pattern. Intra-method static text analysis of the
+  extracted X++ — never the compiler, never a runtime assertion.
 - **Best Practice suppressions** — every `<Model>_BPSuppressions.xml` entry the previous team chose to hide,
   listed with its rule and justification (and a count of those with no justification). This slide alone often
   sells the engagement.
 - **Technical-debt register + integration catalog** — OData entities, custom services, DMF, business events,
   external connections, with direction and auth where discoverable.
+- **Portfolio risk index** — a single 0–100 security-risk number with a band for the whole assessment, plus a
+  trend across repeat runs of the same portfolio, so a practice lead can show whether the codebase is getting
+  safer engagement over engagement. A deterministic, explainable heuristic — never a prediction, and absence of
+  findings is not evidence of security.
 
 ## How to sell it (motion)
 

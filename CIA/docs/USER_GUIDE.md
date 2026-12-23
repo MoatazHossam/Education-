@@ -1,5 +1,13 @@
 # User guide
 
+> **العربية:** [دليل المستخدم بالعربية](USER_GUIDE.ar.md)
+
+CIA (Codebase Intelligence Auditor) analyses a whole portfolio of code **locally** and produces security, quality
+and architecture reports you can hand to a client. It runs entirely on your machine: **no source leaves the
+computer, nothing is uploaded, and the analysed code is never executed.** Install it first with
+[INSTALLATION.md](INSTALLATION.md). The commands below show the Windows launchers (`*.bat`) and the `cia` CLI; the
+`cia` commands work the same on any platform.
+
 ## 1. Start CIA
 Double-click **`run_cia.bat`**. A console window opens (keep it open) and the browser shows the dashboard at
 <http://127.0.0.1:8000>. If port 8000 is taken by another program, the console prints the port CIA used instead

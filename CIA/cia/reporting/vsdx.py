@@ -2,21 +2,22 @@
 
 A ``.vsdx`` is an OPC package (a ZIP of XML parts, like .docx/.xlsx) using the Visio 2012 "main" schema.
 Unlike an SVG — which Visio imports as a single flat picture — this emits real Visio **shapes** (rectangles
-with text, right-angle connector lines), so the diagram opens in Visio as editable geometry you can move and
-restyle. The pages are exactly the ones ``cia.reporting.drawio`` builds (``build_pages``): a portfolio map
-and, per top project, a component map, an ERD and a level-1 DFD; only the renderer differs.
+with text) joined by native **dynamic connectors**, so the diagram opens in Visio as editable geometry you can
+move, restyle and re-route. The pages are exactly the ones ``cia.reporting.drawio`` builds (``build_pages``):
+a portfolio map and, per top project, a component map, an ERD and a level-1 DFD; only the renderer differs.
 
-Connectors are drawn as unrotated 2-D polylines routed with right angles (horizontal/vertical segments)
-rather than diagonal lines, so relationships read clearly and their labels stay horizontal instead of tilting
-across the entity boxes.
+Relationships use Visio's built-in **Dynamic connector** master (shipped as a template), glued to both entity
+shapes with ``<Connect>`` + ``_WALKGLUE``/``_XFTRIGGER`` formulas. So each line stays attached when a table is
+moved and Visio can auto-route it ("Re-Layout Page"); the stored route is a right-angle "Z" with a horizontal
+label, so it already reads cleanly on open rather than as a diagonal crossing the boxes.
 
 Visio validates the package strictly (it rejects a file with "some parts are missing or invalid" if the
-document part lacks its stylesheets, ``windows.xml`` is missing, or a shape omits the cells it expects), so
-the fixed parts — ``document.xml`` (with the full default stylesheet set + document sheet) and
-``windows.xml`` — are shipped verbatim as templates under ``reporting/templates/`` and the shapes mirror the
-exact cell layout Visio writes: ``LineStyle/FillStyle/TextStyle`` references, ``ObjType`` and a ``Geometry``
-section with the expected flag cells. Dependency-free: the package is assembled with the standard-library
-``zipfile`` and hand-written XML.
+document part lacks its stylesheets, ``windows.xml`` or the master is missing, or a shape omits the cells it
+expects), so the fixed parts — ``document.xml`` (with the full default stylesheet set + document sheet),
+``windows.xml`` and the connector ``masters`` — are shipped verbatim as templates under ``reporting/templates/``
+and the shapes mirror the exact cell layout Visio writes: ``LineStyle/FillStyle/TextStyle`` references,
+``ObjType`` and a ``Geometry`` section with the expected flag cells. Dependency-free: the package is assembled
+with the standard-library ``zipfile`` and hand-written XML.
 """
 
 from __future__ import annotations
@@ -48,6 +49,8 @@ _CT_DOC = "application/vnd.ms-visio.drawing.main+xml"
 _CT_PAGES = "application/vnd.ms-visio.pages+xml"
 _CT_PAGE = "application/vnd.ms-visio.page+xml"
 _CT_WINDOWS = "application/vnd.ms-visio.windows+xml"
+_CT_MASTERS = "application/vnd.ms-visio.masters+xml"
+_CT_MASTER = "application/vnd.ms-visio.master+xml"
 _CT_CORE = "application/vnd.openxmlformats-package.core-properties+xml"
 _CT_APP = "application/vnd.openxmlformats-officedocument.extended-properties+xml"
 _CT_CUSTOM = "application/vnd.openxmlformats-officedocument.custom-properties+xml"
@@ -55,6 +58,8 @@ _REL_DOC = "http://schemas.microsoft.com/visio/2010/relationships/document"
 _REL_PAGES = "http://schemas.microsoft.com/visio/2010/relationships/pages"
 _REL_PAGE = "http://schemas.microsoft.com/visio/2010/relationships/page"
 _REL_WINDOWS = "http://schemas.microsoft.com/visio/2010/relationships/windows"
+_REL_MASTERS = "http://schemas.microsoft.com/visio/2010/relationships/masters"
+_REL_MASTER = "http://schemas.microsoft.com/visio/2010/relationships/master"
 _REL_CORE = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
 _REL_APP = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties"
 _REL_CUSTOM = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties"
@@ -81,29 +86,31 @@ def _f(v: float) -> str:
     return f"{v:.5f}".rstrip("0").rstrip(".") or "0"
 
 
-def _ortho_route(ax: float, ay: float, aw: float, ah: float,
-                 bx: float, by: float, bw: float, bh: float) -> list[tuple[float, float]]:
-    """A clean right-angle (orthogonal) route between two box centres, leaving/entering through box borders.
+def _border_point(cx: float, cy: float, w: float, h: float, tx: float, ty: float) -> tuple[float, float]:
+    """Point on the border of the box centred at (cx,cy) in the direction of (tx,ty)."""
+    dx, dy = tx - cx, ty - cy
+    if dx == 0 and dy == 0:
+        return cx, cy
+    sx = (w / 2) / abs(dx) if dx else float("inf")
+    sy = (h / 2) / abs(dy) if dy else float("inf")
+    t = min(sx, sy)
+    return cx + dx * t, cy + dy * t
 
-    Returns page-coordinate vertices (Visio bottom-left origin). Horizontal boxes get a horizontal-first
-    "Z" (out the side, across a mid channel, into the facing side); stacked boxes get a vertical-first one.
-    Right angles read far more clearly than the diagonal straight lines Visio would otherwise draw."""
-    dx, dy = bx - ax, by - ay
-    if abs(dx) >= abs(dy):  # mostly side-by-side: horizontal-first
-        sx = 1.0 if dx >= 0 else -1.0
-        x0, x1 = ax + sx * aw / 2, bx - sx * bw / 2
-        mx = (x0 + x1) / 2
-        pts = [(x0, ay), (mx, ay), (mx, by), (x1, by)]
-    else:  # mostly stacked: vertical-first
-        sy = 1.0 if dy >= 0 else -1.0
-        y0, y1 = ay + sy * ah / 2, by - sy * bh / 2
-        my = (y0 + y1) / 2
-        pts = [(ax, y0), (ax, my), (bx, my), (bx, y1)]
+
+def _elbow(bx: float, by: float, ex: float, ey: float) -> list[tuple[float, float]]:
+    """A right-angle "Z" route (page coords) from (bx,by) to (ex,ey): out one way, across, in the other."""
+    dx, dy = ex - bx, ey - by
+    if abs(dx) >= abs(dy):  # side-by-side: horizontal-first
+        mx = bx + dx / 2
+        pts = [(bx, by), (mx, by), (mx, ey), (ex, ey)]
+    else:  # stacked: vertical-first
+        my = by + dy / 2
+        pts = [(bx, by), (bx, my), (ex, my), (ex, ey)]
     out: list[tuple[float, float]] = []
-    for p in pts:  # drop consecutive duplicates (collinear/aligned boxes)
+    for p in pts:  # drop consecutive duplicates (aligned boxes)
         if not out or abs(out[-1][0] - p[0]) > 1e-6 or abs(out[-1][1] - p[1]) > 1e-6:
             out.append(p)
-    return out if len(out) >= 2 else [(ax, ay), (bx, by)]
+    return out if len(out) >= 2 else [(bx, by), (ex, ey)]
 
 
 # ------------------------------------------------------------------ text runs
@@ -171,34 +178,40 @@ def _shape_xml(sid: int, n: Node, page_h: float) -> str:
             + cells + sections + _geom_rect() + text + "</Shape>")
 
 
-def _connector_xml(sid: int, pts: list[tuple[float, float]], e: Edge) -> str:
-    """A right-angle connector drawn as a 2-D polyline through ``pts`` (page coords, Visio bottom-left origin).
+def _connector_xml(sid: int, bx: float, by: float, ex: float, ey: float,
+                   src_id: int, dst_id: int, e: Edge) -> str:
+    """A native Visio **dynamic connector** (``Master='2'``) glued to the two entity shapes.
 
-    Drawn unrotated (Angle 0) so any relationship label stays horizontal and legible — unlike a 1-D connector,
-    whose text tilts along a diagonal and lands on top of the boxes. The arrowhead marks the parent ("one")
-    end of the foreign key."""
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
-    minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
-    w = max(maxx - minx, 0.01)
-    h = max(maxy - miny, 0.01)
-    end_arrow = 0 if e.end == "none" else 3  # small open arrow at the parent end
-    begin_arrow = 0 if e.start in ("none", "") else 3
+    Begin/End follow the glued shapes (``_WALKGLUE`` / ``_XFTRIGGER``), so the line stays attached when a
+    table is moved and Visio can re-route it ("Re-Layout Page"). The stored geometry is a right-angle "Z" so
+    it already reads cleanly on open. Coordinates are Visio inches (bottom-left origin)."""
+    dx, dy = ex - bx, ey - by
+    pts = _elbow(bx, by, ex, ey)
+    # Local frame: origin (0,0) is the Begin point, so a local point = page point minus Begin.
+    rows = [f'<Row T="MoveTo" IX="1"><Cell N="X" V="{_f(pts[0][0] - bx)}"/><Cell N="Y" V="{_f(pts[0][1] - by)}"/></Row>']
+    for i, (px, py) in enumerate(pts[1:], start=2):
+        rows.append(f'<Row T="LineTo" IX="{i}"><Cell N="X" V="{_f(px - bx)}"/><Cell N="Y" V="{_f(py - by)}"/></Row>')
+    if len(rows) < 3:  # master defines 3 geometry rows; delete any we don't use
+        rows += [f'<Row T="LineTo" IX="{i}" Del="1"/>' for i in range(len(rows) + 1, 4)]
+    end_arrow = 0 if e.end == "none" else 3  # arrow at the parent ("one") end; no crow's foot at the child end
+    begin_arrow = 0
     line_pat = 2 if e.dashed else 1
     cells = (
-        f'<Cell N="PinX" V="{_f(minx)}"/><Cell N="PinY" V="{_f(miny)}"/>'
-        f'<Cell N="Width" V="{_f(w)}"/><Cell N="Height" V="{_f(h)}"/>'
-        '<Cell N="LocPinX" V="0"/><Cell N="LocPinY" V="0"/>'
-        '<Cell N="Angle" V="0"/><Cell N="FlipX" V="0"/><Cell N="FlipY" V="0"/>'
-        '<Cell N="ResizeMode" V="0"/><Cell N="ObjType" V="1"/>'
+        f'<Cell N="PinX" V="{_f((bx + ex) / 2)}" F="Inh"/><Cell N="PinY" V="{_f((by + ey) / 2)}" F="Inh"/>'
+        f'<Cell N="Width" V="{_f(dx)}" F="GUARD(EndX-BeginX)"/><Cell N="Height" V="{_f(dy)}" F="GUARD(EndY-BeginY)"/>'
+        f'<Cell N="LocPinX" V="{_f(dx / 2)}" F="Inh"/><Cell N="LocPinY" V="{_f(dy / 2)}" F="Inh"/>'
+        f'<Cell N="BeginX" V="{_f(bx)}" F="_WALKGLUE(BegTrigger,EndTrigger,WalkPreference)"/>'
+        f'<Cell N="BeginY" V="{_f(by)}" F="_WALKGLUE(BegTrigger,EndTrigger,WalkPreference)"/>'
+        f'<Cell N="EndX" V="{_f(ex)}" F="_WALKGLUE(EndTrigger,BegTrigger,WalkPreference)"/>'
+        f'<Cell N="EndY" V="{_f(ey)}" F="_WALKGLUE(EndTrigger,BegTrigger,WalkPreference)"/>'
+        f'<Cell N="BegTrigger" V="2" F="_XFTRIGGER(Sheet.{src_id}!EventXFMod)"/>'
+        f'<Cell N="EndTrigger" V="2" F="_XFTRIGGER(Sheet.{dst_id}!EventXFMod)"/>'
+        '<Cell N="ConFixedCode" V="6"/><Cell N="ConLineRouteExt" V="1"/><Cell N="ShapeRouteStyle" V="16"/>'
         f'<Cell N="LineColor" V="{_a(e.color)}"/><Cell N="LineWeight" V="0.0104"/><Cell N="LinePattern" V="{line_pat}"/>'
         f'<Cell N="BeginArrow" V="{begin_arrow}"/><Cell N="EndArrow" V="{end_arrow}"/>'
         '<Cell N="BeginArrowSize" V="1"/><Cell N="EndArrowSize" V="1"/>'
-        '<Cell N="TextBkgnd" V="#FFFFFF"/>'
+        '<Cell N="TextBkgnd" V="#FFFFFF"/><Cell N="TxtAngle" V="0"/>'
     )
-    rows = [f'<Row T="MoveTo" IX="1"><Cell N="X" V="{_f(pts[0][0] - minx)}"/><Cell N="Y" V="{_f(pts[0][1] - miny)}"/></Row>']
-    for i, (px, py) in enumerate(pts[1:], start=2):
-        rows.append(f'<Row T="LineTo" IX="{i}"><Cell N="X" V="{_f(px - minx)}"/><Cell N="Y" V="{_f(py - miny)}"/></Row>')
     geom = ('<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/><Cell N="NoLine" V="0"/><Cell N="NoShow" V="0"/>'
             '<Cell N="NoSnap" V="0"/><Cell N="NoQuickDrag" V="0"/>' + "".join(rows) + "</Section>")
     text = ""
@@ -207,7 +220,7 @@ def _connector_xml(sid: int, pts: list[tuple[float, float]], e: Edge) -> str:
         sections, t = _text_sections(label, [], title_pt=8.0, body_pt=8.0, title_color="#555555",
                                      body_color="#555555", align=1, bold_rows=set())
         text = sections + t
-    return (f'<Shape ID="{sid}" Type="Shape" LineStyle="3" FillStyle="3" TextStyle="3">'
+    return (f'<Shape ID="{sid}" NameU="Dynamic connector" Name="Dynamic connector" Type="Shape" Master="2">'
             + cells + geom + text + "</Shape>")
 
 
@@ -225,24 +238,32 @@ def _page_contents(page: Page) -> str:
     content_ids = {x.nid for x in page.nodes}
     sid = 1
     shapes: list[str] = []
-    geom: dict[str, tuple[float, float, float, float]] = {}  # nid -> (cx, cy, w, h) in Visio coords
+    geom: dict[str, tuple[float, float, float, float, int]] = {}  # nid -> (cx, cy, w, h, shape_id)
     for n in [banner, *page.nodes, *extra]:
         shapes.append(_shape_xml(sid, n, page.h))
         if n.nid in content_ids:
-            geom[n.nid] = (n.x + n.w / 2, page.h - (n.y + n.h / 2), n.w, n.h)
+            geom[n.nid] = (n.x + n.w / 2, page.h - (n.y + n.h / 2), n.w, n.h, sid)
         sid += 1
 
-    # Draw connectors last so their lines sit above the entity fills.
+    # Draw connectors last so their lines sit above the entity fills, and glue each to its two shapes.
+    connects: list[str] = []
     for e in page.edges:
         if e.a not in geom or e.b not in geom or e.a == e.b:
             continue
-        ax, ay, aw, ah = geom[e.a]
-        bxc, byc, bw, bh = geom[e.b]
-        route = _ortho_route(ax, ay, aw, ah, bxc, byc, bw, bh)
-        shapes.append(_connector_xml(sid, route, e))
+        ax, ay, aw, ah, aid = geom[e.a]
+        bxc, byc, bw, bh, bid = geom[e.b]
+        bx, by = _border_point(ax, ay, aw, ah, bxc, byc)
+        ex, ey = _border_point(bxc, byc, bw, bh, ax, ay)
+        shapes.append(_connector_xml(sid, bx, by, ex, ey, aid, bid, e))
+        connects.append(
+            f'<Connect FromSheet="{sid}" FromCell="BeginX" FromPart="9" ToSheet="{aid}" ToCell="PinX" ToPart="3"/>'
+            f'<Connect FromSheet="{sid}" FromCell="EndX" FromPart="12" ToSheet="{bid}" ToCell="PinX" ToPart="3"/>'
+        )
         sid += 1
 
     body = "<Shapes>" + "".join(shapes) + "</Shapes>"
+    if connects:
+        body += "<Connects>" + "".join(connects) + "</Connects>"
     return (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             f'<PageContents xmlns="{_NS_MAIN}" xmlns:r="{_NS_R}" xml:space="preserve">{body}</PageContents>')
 
@@ -251,6 +272,8 @@ def _page_contents(page: Page) -> str:
 def _content_types(n_pages: int) -> str:
     overrides = [
         f'<Override PartName="/visio/document.xml" ContentType="{_CT_DOC}"/>',
+        f'<Override PartName="/visio/masters/masters.xml" ContentType="{_CT_MASTERS}"/>',
+        f'<Override PartName="/visio/masters/master1.xml" ContentType="{_CT_MASTER}"/>',
         f'<Override PartName="/visio/pages/pages.xml" ContentType="{_CT_PAGES}"/>',
         f'<Override PartName="/visio/windows.xml" ContentType="{_CT_WINDOWS}"/>',
         f'<Override PartName="/docProps/core.xml" ContentType="{_CT_CORE}"/>',
@@ -279,8 +302,16 @@ def _root_rels() -> str:
 def _document_rels() -> str:
     return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            f'<Relationship Id="rId1" Type="{_REL_MASTERS}" Target="masters/masters.xml"/>'
             f'<Relationship Id="rId2" Type="{_REL_PAGES}" Target="pages/pages.xml"/>'
             f'<Relationship Id="rId3" Type="{_REL_WINDOWS}" Target="windows.xml"/>'
+            '</Relationships>')
+
+
+def _masters_rels() -> str:
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            f'<Relationship Id="rId1" Type="{_REL_MASTER}" Target="master1.xml"/>'
             '</Relationships>')
 
 
@@ -301,6 +332,10 @@ def _pages_xml(pages: list[Page]) -> str:
             '<Cell N="InhibitSnap" V="0"/><Cell N="UIVisibility" V="0"/>'
             '<Cell N="ShdwType" V="0"/><Cell N="ShdwObliqueAngle" V="0"/><Cell N="ShdwScaleFactor" V="1"/>'
             '<Cell N="DrawingResizeType" V="1"/><Cell N="PageShapeSplit" V="1"/>'
+            '<Section N="Layer"><Row IX="0"><Cell N="Name" V="Connector"/><Cell N="Color" V="255"/>'
+            '<Cell N="Status" V="0"/><Cell N="Visible" V="1"/><Cell N="Print" V="1"/><Cell N="Active" V="0"/>'
+            '<Cell N="Lock" V="0"/><Cell N="Snap" V="1"/><Cell N="Glue" V="1"/><Cell N="NameUniv" V="Connector"/>'
+            '<Cell N="ColorTrans" V="0"/></Row></Section>'
             '</PageSheet>'
         )
         out.append(
@@ -354,6 +389,9 @@ def write_vsdx(pages: list[Page], out: Path) -> Path:
         "visio/document.xml": _template("vsdx_document.xml"),
         "visio/windows.xml": _template("vsdx_windows.xml"),
         "visio/_rels/document.xml.rels": _document_rels(),
+        "visio/masters/masters.xml": _template("vsdx_masters.xml"),
+        "visio/masters/master1.xml": _template("vsdx_master1.xml"),
+        "visio/masters/_rels/masters.xml.rels": _masters_rels(),
         "visio/pages/pages.xml": _pages_xml(pages),
         "visio/pages/_rels/pages.xml.rels": _pages_rels(n),
     }

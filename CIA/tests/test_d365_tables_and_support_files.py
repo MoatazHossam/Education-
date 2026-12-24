@@ -14,7 +14,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from cia.d365.metadata import is_support_file, parse_bp_suppressions, parse_element
-from cia.d365.sample import XSI, _field, _index, _table, write_synthetic_d365_repo
+from cia.d365.sample import XSI, _field, _index, _relation, _table, write_synthetic_d365_repo
 from cia.database.models_d365 import D365Diagnostic, D365Element
 from cia.database.session import session_scope
 
@@ -98,6 +98,46 @@ def test_suppression_list_and_other_configuration_xml_are_not_elements():
     other = parse_bp_suppressions("<IgnoreDiagnostics><Items><Diagnostic><RuleCode>X1</RuleCode></Diagnostic></Items></IgnoreDiagnostics>")
     assert other["entries"][0]["rule"] is None and other["entries"][0]["fields"] == {"RuleCode": "X1"}
     assert parse_bp_suppressions("<IgnoreDiagnostics><Items>")["entries"] == []
+
+
+def _table_component(xml: str, name: str):
+    """Run an AxTable XML through the per-file analyzer and return its db_table component."""
+    from cia.analyzers.base import FileTask
+    from cia.d365.xpp_analyzer import XppAnalyzer
+
+    rel = f"{MODEL}/AxTable/{name}.xml"
+    task = FileTask(file_id=1, abs_path=f"/src/{rel}", rel_path=rel, filename=f"{name}.xml", language="X++",
+                    file_type="source", size=len(xml), sha256="x", encoding="utf-8", line_count=xml.count("\n") + 1,
+                    is_test=False, project_root="/src")
+    res = XppAnalyzer().analyze(xml, task, None)
+    return next(c for c in res.components if c.kind == "db_table" and c.name == name), res
+
+
+def test_axtable_db_table_component_carries_columns_with_types_and_marks_the_key():
+    # A table whose business key is a unique (alternate-key) index on two fields, plus a foreign-key relation.
+    fields = (_field("AccountNum", "String", edt="CustAccount") + _field("Rating", "Enum", enum="CIAXRatingLevel")
+              + _field("RatingDate", "Date", edt="TransDate"))
+    xml = _table("CIAXCustomerRating", fields, group="Main", cache="Found", primary="AccountIdx",
+                 indexes=_index("AccountIdx", ["AccountNum", "RatingDate"], alternate=True),
+                 relations=_relation("Cust", "CustTable", "AccountNum", "AccountNum"))
+    comp, res = _table_component(xml, "CIAXCustomerRating")
+
+    # Columns are now the real field list (not just a count), each "name : type", with the key fields marked.
+    cols = comp.metadata["columns"]
+    assert cols == ["AccountNum : CustAccount (PK)", "Rating : CIAXRatingLevel", "RatingDate : TransDate (PK)"]
+    assert comp.metadata["fields"] == 3  # the count is still exposed for callers that used it
+    assert set(comp.metadata["primary_key"]) == {"accountnum", "ratingdate"}
+    # The relation still becomes a db_relation the ERD draws as a crow's-foot FK edge.
+    rel = next(c for c in res.components if c.kind == "db_relation")
+    assert rel.metadata["from_table"] == "CIAXCustomerRating" and rel.metadata["to_table"] == "CustTable"
+
+
+def test_axtable_without_a_declared_key_still_lists_columns_but_marks_none():
+    xml = _table("CIAXLoose", _field("Code", "String", edt="Name") + _field("Note", "String"), group="Group",
+                 cache="Found")
+    comp, _ = _table_component(xml, "CIAXLoose")
+    assert comp.metadata["columns"] == ["Code : Name", "Note : String"]
+    assert comp.metadata["primary_key"] == []  # no PrimaryIndex / alternate-key index declared in this XML
 
 
 def _zip(src: Path, zpath: Path) -> Path:

@@ -653,9 +653,11 @@ def test_vsdx_architecture_output(cia_home, tmp_path):
         assert "pages/pages.xml" in doc_rels and "windows.xml" in doc_rels
 
 
-def test_vsdx_write_renders_shapes_and_glued_dynamic_connectors(tmp_path):
-    """write_vsdx turns the shared Page model into native Visio shapes (with text) joined by glued dynamic
-    connectors (Master='2' + <Connect> + _WALKGLUE), in Visio's bottom-left-origin inch coordinates."""
+def test_vsdx_write_renders_shapes_and_connecting_right_angle_connectors(tmp_path):
+    """write_vsdx turns the shared Page model into native Visio shapes (with text) joined by self-contained
+    right-angle connectors that run border-to-border between the two entity shapes, in Visio's
+    bottom-left-origin inch coordinates. Each page is sized to its own content, not a fixed 10x10."""
+    import re
     import zipfile
 
     from cia.reporting import drawio as D
@@ -673,16 +675,17 @@ def test_vsdx_write_renders_shapes_and_glued_dynamic_connectors(tmp_path):
     with zipfile.ZipFile(out) as z:
         names = set(z.namelist())
         page = z.read("visio/pages/page1.xml").decode("utf-8")
-        # the Dynamic connector master and its wiring must be in the package
-        assert "visio/masters/masters.xml" in names and "visio/masters/master1.xml" in names
-        assert "visio/masters/_rels/masters.xml.rels" in names
-        assert "Dynamic connector" in z.read("visio/masters/masters.xml").decode("utf-8")
-        assert "masters/masters.xml" in z.read("visio/_rels/document.xml.rels").decode("utf-8")
-    # entity tables render as shapes carrying their name as text
+        pages_xml = z.read("visio/pages/pages.xml").decode("utf-8")
+        # no connector master is shipped — connectors are self-contained polylines
+        assert not any(nm.startswith("visio/masters/") for nm in names)
+    # entity tables render as shapes carrying their name as text, with declared object type
     assert "<Shape " in page and "users" in page and "orders" in page
     assert 'LineStyle="3" FillStyle="3" TextStyle="3"' in page and 'N="ObjType"' in page
-    # the FK edge becomes a glued dynamic connector: Master='2', _WALKGLUE endpoints, a right-angle route and
-    # a <Connect> gluing BeginX/EndX to the two entity shapes so Visio can re-route it
-    assert 'Master="2"' in page and "_WALKGLUE" in page
-    assert 'FromCell="BeginX" FromPart="9"' in page and 'FromCell="EndX" FromPart="12"' in page
-    assert page.count("<Row T=\"LineTo\"") >= 2  # right-angle elbow, not a single diagonal
+    # the FK edge becomes an unrotated right-angle polyline (>=2 LineTo segments, no 1-D glue cells) so its
+    # label stays horizontal and the line itself joins the two boxes
+    assert page.count("<Row T=\"LineTo\"") >= 2
+    assert "BeginX" not in page and "Master=" not in page and 'N="Angle" V="0"' in page
+    # pages.xml is written from the content-sized page (finalized before pages.xml), not a stale 10x10 default
+    pw = [float(v) for v in re.findall(r'N="PageWidth" V="([0-9.]+)"', pages_xml)]
+    ph = [float(v) for v in re.findall(r'N="PageHeight" V="([0-9.]+)"', pages_xml)]
+    assert pw and pw[0] == round(erd.w, 2) and ph[0] == round(erd.h, 2)

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Changed
+- **Architecture diagrams (.drawio) redesigned for clarity** — the `CIA_Architecture_<RUN>.drawio` pages now read as
+  professional diagrams in diagrams.net: **ERDs render as proper entity tables** (a coloured header bar + one row per
+  column, primary keys marked) joined by **crow's-foot** foreign-key edges; every box is **sized to its content** with
+  **wrap-aware height** (no more huge near-empty boxes or clipped text — the old fixed ~13in ERD/DFD box floor is
+  gone); the **DFD collapses database-access libraries** (JdbcTemplate, SQLAlchemy, ADO.NET, `sqlite3.connect`, "raw
+  SQL", repository classes) into a single logical database and names a real engine (SQLite, SQL Server, PostgreSQL, …)
+  when identifiable, instead of drawing one noisy cylinder per access mechanism; and each page gains a **title banner
+  and a short legend**, with the canvas cropped tight to the content so it opens at a sensible zoom. A table whose
+  columns the parser could not recover is labelled `(columns not detected)` rather than drawn as an empty box.
+  (`cia/reporting/drawio.py`; new coverage in `tests/test_reporting.py`.)
+
 ### Added
 - **D365: two more X++ Best-Practice rules** — `XPP-BP-010` (low) flags leftover `print` / `pause` debugging
   statements, and `XPP-BP-011` (medium) flags a hardcoded file-system path (a Windows drive `C:\…` or a UNC

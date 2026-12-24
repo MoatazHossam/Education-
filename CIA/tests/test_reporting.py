@@ -629,8 +629,11 @@ def test_vsdx_architecture_output(cia_home, tmp_path):
         assert z.testzip() is None  # intact ZIP/OPC container
         names = set(z.namelist())
         # required OPC + Visio parts
+        # Visio validates strictly ("parts are missing or invalid"): the windows part and a document with its
+        # full default stylesheet set are both required, alongside the usual OPC + Visio parts.
         for req in ("[Content_Types].xml", "_rels/.rels", "visio/document.xml",
-                    "visio/_rels/document.xml.rels", "visio/pages/pages.xml", "visio/pages/_rels/pages.xml.rels"):
+                    "visio/_rels/document.xml.rels", "visio/windows.xml",
+                    "visio/pages/pages.xml", "visio/pages/_rels/pages.xml.rels"):
             assert req in names, f"missing part {req}"
         for n in names:  # every XML/rels part is well-formed
             if n.endswith((".xml", ".rels")):
@@ -638,9 +641,16 @@ def test_vsdx_architecture_output(cia_home, tmp_path):
         page_parts = [n for n in names if n.startswith("visio/pages/page") and n[len("visio/pages/page")].isdigit()]
         ct = z.read("[Content_Types].xml").decode("utf-8")
         assert ct.count("vnd.ms-visio.page+xml") == len(page_parts)  # one override per page
+        assert "vnd.ms-visio.windows+xml" in ct  # windows part declared
         pages_xml = z.read("visio/pages/pages.xml").decode("utf-8")
         assert 'NameU="Portfolio"' in pages_xml and len(page_parts) >= 1
         assert "vnd.ms-visio.drawing.main+xml" in ct  # document declared as a Visio drawing
+        doc_xml = z.read("visio/document.xml").decode("utf-8")
+        assert "<StyleSheets>" in doc_xml and "<DocumentSheet" in doc_xml  # full default style set Visio expects
+        # the drawing window references a real page, and document.xml.rels wires up both pages and windows
+        assert "ContainerType=" in z.read("visio/windows.xml").decode("utf-8")
+        doc_rels = z.read("visio/_rels/document.xml.rels").decode("utf-8")
+        assert "pages/pages.xml" in doc_rels and "windows.xml" in doc_rels
 
 
 def test_vsdx_write_renders_shapes_and_glued_connectors(tmp_path):
@@ -664,6 +674,9 @@ def test_vsdx_write_renders_shapes_and_glued_connectors(tmp_path):
         page = z.read("visio/pages/page1.xml").decode("utf-8")
     # entity tables render as shapes carrying their name as text
     assert "<Shape " in page and "users" in page and "orders" in page
+    # shapes reference the default stylesheet and declare their object type (both required for Visio to load)
+    assert 'LineStyle="3" FillStyle="3" TextStyle="3"' in page and 'N="ObjType"' in page
+    assert 'N="Geometry"' in page  # real geometry, not a flat picture
     # the foreign-key edge becomes a glued 1-D connector (Begin/End cells + a Connect gluing BeginX/EndX)
     assert "BeginX" in page and "EndX" in page
     assert 'FromCell="BeginX" FromPart="9"' in page and 'ToPart="3"' in page

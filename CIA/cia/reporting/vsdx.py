@@ -2,24 +2,26 @@
 
 A ``.vsdx`` is an OPC package (a ZIP of XML parts, like .docx/.xlsx) using the Visio 2012 "main" schema.
 Unlike an SVG — which Visio imports as a single flat picture — this emits real Visio **shapes** (rectangles
-with text, 1-D connectors glued to their endpoints), so the diagram opens in Visio as editable geometry you
-can move, restyle and connect. The pages are exactly the ones ``cia.reporting.drawio`` builds
-(``build_pages``): a portfolio map and, per top project, a component map, an ERD and a level-1 DFD; only the
-renderer differs.
+with text, right-angle connector lines), so the diagram opens in Visio as editable geometry you can move and
+restyle. The pages are exactly the ones ``cia.reporting.drawio`` builds (``build_pages``): a portfolio map
+and, per top project, a component map, an ERD and a level-1 DFD; only the renderer differs.
+
+Connectors are drawn as unrotated 2-D polylines routed with right angles (horizontal/vertical segments)
+rather than diagonal lines, so relationships read clearly and their labels stay horizontal instead of tilting
+across the entity boxes.
 
 Visio validates the package strictly (it rejects a file with "some parts are missing or invalid" if the
 document part lacks its stylesheets, ``windows.xml`` is missing, or a shape omits the cells it expects), so
 the fixed parts — ``document.xml`` (with the full default stylesheet set + document sheet) and
 ``windows.xml`` — are shipped verbatim as templates under ``reporting/templates/`` and the shapes mirror the
-exact cell layout Visio writes: ``LineStyle/FillStyle/TextStyle`` references, ``ObjType``, a ``Geometry``
-section with the expected flag cells, and ``<Connect>`` glue. Dependency-free: the package is assembled with
-the standard-library ``zipfile`` and hand-written XML.
+exact cell layout Visio writes: ``LineStyle/FillStyle/TextStyle`` references, ``ObjType`` and a ``Geometry``
+section with the expected flag cells. Dependency-free: the package is assembled with the standard-library
+``zipfile`` and hand-written XML.
 """
 
 from __future__ import annotations
 
 import html
-import math
 import zipfile
 from functools import cache
 from pathlib import Path
@@ -79,15 +81,29 @@ def _f(v: float) -> str:
     return f"{v:.5f}".rstrip("0").rstrip(".") or "0"
 
 
-def _border_point(cx: float, cy: float, w: float, h: float, tx: float, ty: float) -> tuple[float, float]:
-    """Point on the border of the box centred at (cx,cy) in the direction of (tx,ty)."""
-    dx, dy = tx - cx, ty - cy
-    if dx == 0 and dy == 0:
-        return cx, cy
-    sx = (w / 2) / abs(dx) if dx else math.inf
-    sy = (h / 2) / abs(dy) if dy else math.inf
-    t = min(sx, sy)
-    return cx + dx * t, cy + dy * t
+def _ortho_route(ax: float, ay: float, aw: float, ah: float,
+                 bx: float, by: float, bw: float, bh: float) -> list[tuple[float, float]]:
+    """A clean right-angle (orthogonal) route between two box centres, leaving/entering through box borders.
+
+    Returns page-coordinate vertices (Visio bottom-left origin). Horizontal boxes get a horizontal-first
+    "Z" (out the side, across a mid channel, into the facing side); stacked boxes get a vertical-first one.
+    Right angles read far more clearly than the diagonal straight lines Visio would otherwise draw."""
+    dx, dy = bx - ax, by - ay
+    if abs(dx) >= abs(dy):  # mostly side-by-side: horizontal-first
+        sx = 1.0 if dx >= 0 else -1.0
+        x0, x1 = ax + sx * aw / 2, bx - sx * bw / 2
+        mx = (x0 + x1) / 2
+        pts = [(x0, ay), (mx, ay), (mx, by), (x1, by)]
+    else:  # mostly stacked: vertical-first
+        sy = 1.0 if dy >= 0 else -1.0
+        y0, y1 = ay + sy * ah / 2, by - sy * bh / 2
+        my = (y0 + y1) / 2
+        pts = [(ax, y0), (ax, my), (bx, my), (bx, y1)]
+    out: list[tuple[float, float]] = []
+    for p in pts:  # drop consecutive duplicates (collinear/aligned boxes)
+        if not out or abs(out[-1][0] - p[0]) > 1e-6 or abs(out[-1][1] - p[1]) > 1e-6:
+            out.append(p)
+    return out if len(out) >= 2 else [(ax, ay), (bx, by)]
 
 
 # ------------------------------------------------------------------ text runs
@@ -155,34 +171,40 @@ def _shape_xml(sid: int, n: Node, page_h: float) -> str:
             + cells + sections + _geom_rect() + text + "</Shape>")
 
 
-def _connector_xml(sid: int, bx: float, by: float, ex: float, ey: float, e: Edge) -> str:
-    """A 1-D straight connector from (bx,by) to (ex,ey) in Visio coords (glued via <Connect> separately)."""
-    dx, dy = ex - bx, ey - by
-    length = math.hypot(dx, dy) or 0.001
-    angle = math.atan2(dy, dx)
-    cx, cy = (bx + ex) / 2, (by + ey) / 2
-    end_arrow = 0 if e.end == "none" else 4
-    begin_arrow = 0 if e.start in ("none", "") else 4
+def _connector_xml(sid: int, pts: list[tuple[float, float]], e: Edge) -> str:
+    """A right-angle connector drawn as a 2-D polyline through ``pts`` (page coords, Visio bottom-left origin).
+
+    Drawn unrotated (Angle 0) so any relationship label stays horizontal and legible — unlike a 1-D connector,
+    whose text tilts along a diagonal and lands on top of the boxes. The arrowhead marks the parent ("one")
+    end of the foreign key."""
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
+    w = max(maxx - minx, 0.01)
+    h = max(maxy - miny, 0.01)
+    end_arrow = 0 if e.end == "none" else 3  # small open arrow at the parent end
+    begin_arrow = 0 if e.start in ("none", "") else 3
     line_pat = 2 if e.dashed else 1
     cells = (
-        f'<Cell N="PinX" V="{_f(cx)}"/><Cell N="PinY" V="{_f(cy)}"/>'
-        f'<Cell N="Width" V="{_f(length)}"/><Cell N="Height" V="0"/>'
-        '<Cell N="LocPinX" V="0" F="Width*0.5"/><Cell N="LocPinY" V="0" F="Height*0.5"/>'
-        f'<Cell N="Angle" V="{_f(angle)}"/><Cell N="FlipX" V="0"/><Cell N="FlipY" V="0"/>'
+        f'<Cell N="PinX" V="{_f(minx)}"/><Cell N="PinY" V="{_f(miny)}"/>'
+        f'<Cell N="Width" V="{_f(w)}"/><Cell N="Height" V="{_f(h)}"/>'
+        '<Cell N="LocPinX" V="0"/><Cell N="LocPinY" V="0"/>'
+        '<Cell N="Angle" V="0"/><Cell N="FlipX" V="0"/><Cell N="FlipY" V="0"/>'
         '<Cell N="ResizeMode" V="0"/><Cell N="ObjType" V="1"/>'
-        f'<Cell N="BeginX" V="{_f(bx)}"/><Cell N="BeginY" V="{_f(by)}"/>'
-        f'<Cell N="EndX" V="{_f(ex)}"/><Cell N="EndY" V="{_f(ey)}"/>'
         f'<Cell N="LineColor" V="{_a(e.color)}"/><Cell N="LineWeight" V="0.0104"/><Cell N="LinePattern" V="{line_pat}"/>'
         f'<Cell N="BeginArrow" V="{begin_arrow}"/><Cell N="EndArrow" V="{end_arrow}"/>'
-        '<Cell N="BeginArrowSize" V="2"/><Cell N="EndArrowSize" V="2"/>'
+        '<Cell N="BeginArrowSize" V="1"/><Cell N="EndArrowSize" V="1"/>'
+        '<Cell N="TextBkgnd" V="#FFFFFF"/>'
     )
+    rows = [f'<Row T="MoveTo" IX="1"><Cell N="X" V="{_f(pts[0][0] - minx)}"/><Cell N="Y" V="{_f(pts[0][1] - miny)}"/></Row>']
+    for i, (px, py) in enumerate(pts[1:], start=2):
+        rows.append(f'<Row T="LineTo" IX="{i}"><Cell N="X" V="{_f(px - minx)}"/><Cell N="Y" V="{_f(py - miny)}"/></Row>')
     geom = ('<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/><Cell N="NoLine" V="0"/><Cell N="NoShow" V="0"/>'
-            '<Cell N="NoSnap" V="0"/><Cell N="NoQuickDrag" V="0"/>'
-            '<Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row>'
-            f'<Row T="LineTo" IX="2"><Cell N="X" V="{_f(length)}"/><Cell N="Y" V="0"/></Row></Section>')
+            '<Cell N="NoSnap" V="0"/><Cell N="NoQuickDrag" V="0"/>' + "".join(rows) + "</Section>")
     text = ""
     if e.label:
-        sections, t = _text_sections(e.label, [], title_pt=9.0, body_pt=9.0, title_color="#555555",
+        label = e.label if len(e.label) <= 22 else e.label[:21] + "\u2026"
+        sections, t = _text_sections(label, [], title_pt=8.0, body_pt=8.0, title_color="#555555",
                                      body_color="#555555", align=1, bold_rows=set())
         text = sections + t
     return (f'<Shape ID="{sid}" Type="Shape" LineStyle="3" FillStyle="3" TextStyle="3">'
@@ -203,31 +225,24 @@ def _page_contents(page: Page) -> str:
     content_ids = {x.nid for x in page.nodes}
     sid = 1
     shapes: list[str] = []
-    geom: dict[str, tuple[float, float, float, float, int]] = {}  # nid -> (cx, cy, w, h, shape_id)
+    geom: dict[str, tuple[float, float, float, float]] = {}  # nid -> (cx, cy, w, h) in Visio coords
     for n in [banner, *page.nodes, *extra]:
         shapes.append(_shape_xml(sid, n, page.h))
         if n.nid in content_ids:
-            geom[n.nid] = (n.x + n.w / 2, page.h - (n.y + n.h / 2), n.w, n.h, sid)
+            geom[n.nid] = (n.x + n.w / 2, page.h - (n.y + n.h / 2), n.w, n.h)
         sid += 1
 
-    connects: list[str] = []
+    # Draw connectors last so their lines sit above the entity fills.
     for e in page.edges:
         if e.a not in geom or e.b not in geom or e.a == e.b:
             continue
-        ax, ay, aw, ah, aid = geom[e.a]
-        bxc, byc, bw, bh, bid = geom[e.b]
-        bx, by = _border_point(ax, ay, aw, ah, bxc, byc)
-        ex, ey = _border_point(bxc, byc, bw, bh, ax, ay)
-        shapes.append(_connector_xml(sid, bx, by, ex, ey, e))
-        connects.append(
-            f'<Connect FromSheet="{sid}" FromCell="BeginX" FromPart="9" ToSheet="{aid}" ToCell="PinX" ToPart="3"/>'
-            f'<Connect FromSheet="{sid}" FromCell="EndX" FromPart="12" ToSheet="{bid}" ToCell="PinX" ToPart="3"/>'
-        )
+        ax, ay, aw, ah = geom[e.a]
+        bxc, byc, bw, bh = geom[e.b]
+        route = _ortho_route(ax, ay, aw, ah, bxc, byc, bw, bh)
+        shapes.append(_connector_xml(sid, route, e))
         sid += 1
 
     body = "<Shapes>" + "".join(shapes) + "</Shapes>"
-    if connects:
-        body += "<Connects>" + "".join(connects) + "</Connects>"
     return (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             f'<PageContents xmlns="{_NS_MAIN}" xmlns:r="{_NS_R}" xml:space="preserve">{body}</PageContents>')
 

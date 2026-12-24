@@ -295,7 +295,7 @@ def validate(archive: Path, config: Optional[Path] = ConfigOpt) -> None:
 @app.command()
 def report(
     run_id: str,
-    formats: Optional[str] = typer.Option(None, "--formats", help="Comma list: pdf,docx,xlsx,html,json,sbom,sarif"),
+    formats: Optional[str] = typer.Option(None, "--formats", help="Comma list: pdf,docx,xlsx,html,json,sbom,sarif,drawio,vsdx"),
     config: Optional[Path] = ConfigOpt,
 ) -> None:
     """(Re)generate reports for a run."""

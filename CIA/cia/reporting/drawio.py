@@ -1,12 +1,16 @@
 """draw.io (.drawio / mxGraph) output for a run's architecture.
 
-draw.io files open for free in diagrams.net (web / desktop / the VS Code extension) and export to Visio
-`.vsdx` in one click (File -> Export as -> VSDX), which is the reliable way to get a Visio file. This
-module is a small, dependency-free emitter plus ``build_architecture_drawio`` that turns a run's projects,
-their cross-project similarity and their architecture components into a multi-page .drawio produced
-alongside the other reports (``CIA_Architecture_<RUN>.drawio``): a portfolio map, and for the largest
-projects a component map, an ERD (tables + foreign keys) and a level-1 DFD, each emitted only where the
-static analysis found the matching evidence.
+draw.io files open for free in diagrams.net (web / desktop / the VS Code extension). This module is a
+small, dependency-free emitter plus ``build_architecture_drawio`` that turns a run's projects, their
+cross-project similarity and their architecture components into a multi-page .drawio produced alongside
+the other reports (``CIA_Architecture_<RUN>.drawio``): a portfolio map, and for the largest projects a
+component map, an ERD (tables + foreign keys) and a level-1 DFD, each emitted only where the static
+analysis found the matching evidence.
+
+``build_pages`` is the format-independent page model; ``cia.reporting.vsdx`` renders the same pages to a
+native Microsoft Visio ``.vsdx`` file (``CIA_Architecture_<RUN>.vsdx``), which opens directly in Visio as
+editable shapes. (diagrams.net can also export a .drawio to VSDX via File -> Export as -> VSDX; exporting
+to SVG instead yields a flat picture, not Visio shapes.)
 
 Layout aims to look professional in diagrams.net out of the box:
 - every box is sized to its content (fit-to-text width) with wrap-aware height, so nothing is clipped and
@@ -506,18 +510,18 @@ def _dfd_page(p: dict, comps: list[dict]) -> Page | None:
     return page
 
 
-def build_architecture_drawio(session: Session, ctx: Any, path: Path, max_project_pages: int = 8) -> Path | None:
-    """Build CIA_Architecture_<RUN>.drawio from the run's projects, similarity, components and schema.
+def build_pages(session: Session, ctx: Any, max_project_pages: int = 8) -> list[Page]:
+    """Build the architecture pages for a run (portfolio map + per-project component / ERD / DFD pages).
 
-    Per top project the file holds an architecture-components page, plus an ERD (tables + foreign keys)
-    and a level-1 DFD of that project when the static analysis found schema / data-flow evidence.
-    Returns the path, or None when there are no projects to draw.
+    This is the format-independent model: ``write_drawio`` renders it to .drawio and ``cia.reporting.vsdx``
+    renders the same pages to Visio .vsdx, so both emitters stay in step. Returns ``[]`` when there are no
+    projects to draw.
     """
     from cia.reporting.context import project_components
 
     projects = list(ctx.projects)
     if not projects:
-        return None
+        return []
     pages = [_portfolio_page(ctx, session)]
     top = sorted(projects, key=lambda p: p.get("code_lines", 0) or 0, reverse=True)[:max_project_pages]
     for p in top:
@@ -538,4 +542,17 @@ def build_architecture_drawio(session: Session, ctx: Any, path: Path, max_projec
         dfd = _dfd_page(p, flows + tables)
         if dfd is not None:
             pages.append(dfd)
+    return pages
+
+
+def build_architecture_drawio(session: Session, ctx: Any, path: Path, max_project_pages: int = 8) -> Path | None:
+    """Build CIA_Architecture_<RUN>.drawio from the run's projects, similarity, components and schema.
+
+    Per top project the file holds an architecture-components page, plus an ERD (tables + foreign keys)
+    and a level-1 DFD of that project when the static analysis found schema / data-flow evidence.
+    Returns the path, or None when there are no projects to draw.
+    """
+    pages = build_pages(session, ctx, max_project_pages)
+    if not pages:
+        return None
     return write_drawio(pages, path)

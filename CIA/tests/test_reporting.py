@@ -609,3 +609,65 @@ def test_dfd_collapses_db_access_mechanisms_into_one_database():
               {"kind": "db_access", "name": "JdbcTemplate", "metadata": {"technology": "JdbcTemplate"}}]
     stores2 = [n for n in D._dfd_page(p, comps2).nodes if n.shape == "store"]
     assert len(stores2) == 1 and stores2[0].title == "Database"
+
+
+def test_vsdx_architecture_output(cia_home, tmp_path):
+    """Per-run architecture .vsdx is produced as a valid OPC package: well-formed XML parts, one page part +
+    content-type override per page, and the Portfolio page present (native Visio, not an SVG picture)."""
+    import xml.dom.minidom as minidom
+    import zipfile
+
+    from cia.reporting.generate import generate_reports
+
+    run_id = build_populated_run(cia_home, tmp_path)
+    outs = generate_reports(cia_home, run_id, formats=["vsdx"])
+    vpaths = [p for k, p in outs if k == "vsdx"]
+    assert vpaths, "no vsdx output produced"
+    vp = vpaths[0]
+    assert vp.suffix == ".vsdx" and vp.exists()
+    with zipfile.ZipFile(vp) as z:
+        assert z.testzip() is None  # intact ZIP/OPC container
+        names = set(z.namelist())
+        # required OPC + Visio parts
+        for req in ("[Content_Types].xml", "_rels/.rels", "visio/document.xml",
+                    "visio/_rels/document.xml.rels", "visio/pages/pages.xml", "visio/pages/_rels/pages.xml.rels"):
+            assert req in names, f"missing part {req}"
+        for n in names:  # every XML/rels part is well-formed
+            if n.endswith((".xml", ".rels")):
+                minidom.parseString(z.read(n))
+        page_parts = [n for n in names if n.startswith("visio/pages/page") and n[len("visio/pages/page")].isdigit()]
+        ct = z.read("[Content_Types].xml").decode("utf-8")
+        assert ct.count("vnd.ms-visio.page+xml") == len(page_parts)  # one override per page
+        pages_xml = z.read("visio/pages/pages.xml").decode("utf-8")
+        assert 'NameU="Portfolio"' in pages_xml and len(page_parts) >= 1
+        assert "vnd.ms-visio.drawing.main+xml" in ct  # document declared as a Visio drawing
+
+
+def test_vsdx_write_renders_shapes_and_glued_connectors(tmp_path):
+    """write_vsdx turns the shared Page model into native Visio shapes (with text) and glued 1-D connectors,
+    in Visio's bottom-left-origin inch coordinates."""
+    import zipfile
+
+    from cia.reporting import drawio as D
+    from cia.reporting.vsdx import write_vsdx
+
+    p = {"id": 1, "uid": "P1", "name": "shop", "primary_language": "Python", "kind": "app"}
+    tables = [
+        {"kind": "db_table", "name": "users", "metadata": {"columns": [{"name": "id", "type": "int", "pk": True}, {"name": "email", "type": "text"}]}},
+        {"kind": "db_table", "name": "orders", "metadata": {"columns": [{"name": "id", "type": "int", "pk": True}, {"name": "user_id", "type": "int"}]}},
+    ]
+    rels = [{"kind": "db_relation", "name": "fk", "metadata": {"from_table": "orders", "to_table": "users", "columns": ["user_id"]}}]
+    erd = D._erd_page(p, tables, rels)
+    out = write_vsdx([erd], tmp_path / "x.vsdx")
+    assert out.suffix == ".vsdx" and out.exists()
+    with zipfile.ZipFile(out) as z:
+        page = z.read("visio/pages/page1.xml").decode("utf-8")
+    # entity tables render as shapes carrying their name as text
+    assert "<Shape " in page and "users" in page and "orders" in page
+    # the foreign-key edge becomes a glued 1-D connector (Begin/End cells + a Connect gluing BeginX/EndX)
+    assert "BeginX" in page and "EndX" in page
+    assert 'FromCell="BeginX" FromPart="9"' in page and 'ToPart="3"' in page
+    # every PinX/PinY is on the page (non-negative, bottom-left origin)
+    import re
+    pins = [float(v) for v in re.findall(r'N="Pin[XY]" V="([-0-9.]+)"', page)]
+    assert pins and all(v >= 0 for v in pins)

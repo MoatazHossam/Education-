@@ -114,21 +114,20 @@ def _elbow(bx: float, by: float, ex: float, ey: float) -> list[tuple[float, floa
 
 
 # ------------------------------------------------------------------ text runs
-def _text_sections(title: str, rows: list[str], *, title_pt: float, body_pt: float, title_color: str,
-                   body_color: str, align: int, bold_rows: set[int]) -> tuple[str, str]:
-    """Character + Paragraph sections and the <Text> run (bold title, optional bold rows)."""
-    char = (
-        '<Section N="Character">'
-        f'<Row IX="0"><Cell N="Size" V="{_f(title_pt * _PT)}"/><Cell N="Style" V="1"/><Cell N="Color" V="{_a(title_color)}"/></Row>'
-        f'<Row IX="1"><Cell N="Size" V="{_f(body_pt * _PT)}"/><Cell N="Style" V="0"/><Cell N="Color" V="{_a(body_color)}"/></Row>'
-        f'<Row IX="2"><Cell N="Size" V="{_f(body_pt * _PT)}"/><Cell N="Style" V="1"/><Cell N="Color" V="{_a(body_color)}"/></Row>'
-        '</Section>'
-    )
+def _text_sections(lines: list[str], *, size_pt: float, color: str, align: int, bold: bool) -> tuple[str, str]:
+    """A single-run Character/Paragraph section and the <Text> for a shape's whole text (title + rows).
+
+    One size and style for the entire shape, on purpose: Visio renders *multi-run* text — a <Text> that
+    references more than one Character row via per-line ``<cp IX>`` markers — with every run after the first
+    collapsed to a broken, unreadably tiny size (confirmed against Visio; LibreOffice tolerates it). Keeping
+    each shape to a single character run is the only layout that renders correctly in Visio, so hierarchy is
+    carried by separate shapes (banner / entity / note), not by per-line formatting inside one shape."""
+    char = ('<Section N="Character">'
+            f'<Row IX="0"><Cell N="Size" V="{_f(size_pt * _PT)}"/><Cell N="Style" V="{1 if bold else 0}"/>'
+            f'<Cell N="Color" V="{_a(color)}"/></Row></Section>')
     para = f'<Section N="Paragraph"><Row IX="0"><Cell N="HorzAlign" V="{align}"/></Row></Section>'
-    parts = [f'<pp IX="0"/><cp IX="0"/>{_x(title)}']
-    for j, r in enumerate(rows):
-        parts.append("\n" + f'<cp IX="{2 if j in bold_rows else 1}"/>' + _x(r))
-    return char + para, "<Text>" + "".join(parts) + "</Text>"
+    body = _x("\n".join(lines))
+    return char + para, f'<Text><pp IX="0"/><cp IX="0"/>{body}</Text>'
 
 
 def _geom_rect() -> str:
@@ -148,21 +147,20 @@ def _shape_xml(sid: int, n: Node, page_h: float) -> str:
     cx = n.x + n.w / 2
     cy = page_h - (n.y + n.h / 2)
     if n.shape == "banner":
-        title_pt, body_pt, title_color, body_color = 15.0, 10.0, BANNER_TEXT, BANNER_TEXT
+        size_pt, color, bold = 13.0, BANNER_TEXT, True
         align, valign, line_w, rounding = 0, 1, 0.0, 0.0
         fill, line = n.fill, n.fill
     elif n.shape == "note":
-        title_pt, body_pt, title_color, body_color = 10.0, 10.0, "#5B4E00", "#5B4E00"
+        size_pt, color, bold = 9.5, "#5B4E00", False
         align, valign, line_w, rounding = 0, 0, 0.0104, 0.0625
         fill, line = n.fill, n.line
     else:
-        title_pt, body_pt, title_color, body_color = 12.0, 10.0, "#1F2A3A", "#333333"
+        size_pt, color, bold = 10.0, "#1F2A3A", False
         centered = n.align != "left"
         align, valign, line_w, rounding = (1 if centered else 0), (1 if centered else 0), 0.0104, 0.0625
         fill, line = n.fill, n.line
-    bold_rows = {j for j, r in enumerate(n.rows) if str(r).strip().endswith("(PK)")}
-    sections, text = _text_sections(n.title, n.rows, title_pt=title_pt, body_pt=body_pt, title_color=title_color,
-                                    body_color=body_color, align=align, bold_rows=bold_rows)
+    # One character run per shape: Visio renders multi-run text (per-line <cp>) at a broken tiny size.
+    sections, text = _text_sections([n.title, *n.rows], size_pt=size_pt, color=color, align=align, bold=bold)
     cells = (
         f'<Cell N="PinX" V="{_f(cx)}"/><Cell N="PinY" V="{_f(cy)}"/>'
         f'<Cell N="Width" V="{_f(n.w)}"/><Cell N="Height" V="{_f(n.h)}"/>'
@@ -217,8 +215,7 @@ def _connector_xml(sid: int, bx: float, by: float, ex: float, ey: float,
     text = ""
     if e.label:
         label = e.label if len(e.label) <= 22 else e.label[:21] + "\u2026"
-        sections, t = _text_sections(label, [], title_pt=8.0, body_pt=8.0, title_color="#555555",
-                                     body_color="#555555", align=1, bold_rows=set())
+        sections, t = _text_sections([label], size_pt=8.0, color="#555555", align=1, bold=False)
         text = sections + t
     return (f'<Shape ID="{sid}" NameU="Dynamic connector" Name="Dynamic connector" Type="Shape" Master="2">'
             + cells + geom + text + "</Shape>")

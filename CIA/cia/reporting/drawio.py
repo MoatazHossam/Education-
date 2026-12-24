@@ -413,7 +413,6 @@ def _erd_page(p: dict, tables: list[dict], rels: list[dict]) -> Page | None:
     cols_per = min(4, max(2, math.isqrt(max(1, len(specs))) + 1))
     dx = node_w + 1.6
     dy = ER_HEADER + ER_ROW * max_rows + 1.1
-    row_count = _ceil_div(len(specs), cols_per)
     pos = _grid(len(specs), cols_per, x0=0.4, y0=1.1, dx=dx, dy=dy)
     page = Page(f"ERD: {p['name']}"[:40], 10.0, 10.0,
                 title=f"ERD · {p['name']}"[:60], subtitle=f"uid {p['uid']} · tables and foreign keys (observed static evidence)",

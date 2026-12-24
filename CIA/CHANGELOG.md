@@ -26,8 +26,10 @@
   `CIA_Architecture_<RUN>.vsdx` alongside the `.drawio`, built from the same page model (`build_pages`:
   portfolio map + per-project component / ERD / DFD pages). Unlike exporting the diagram to SVG — which
   Visio imports as a single flat picture — this writes a real OPC package of Visio-2012 shapes (rectangles
-  with text, glued 1-D connectors) in Visio's inch coordinates, so the file opens directly in Visio as
-  editable geometry. The package carries the full part set Visio requires to open a file — a `document.xml`
+  with text, right-angle connector lines) in Visio's inch coordinates, so the file opens directly in Visio as
+  editable geometry. Relationships are drawn as orthogonal (horizontal/vertical) polylines with horizontal
+  labels rather than diagonal lines, so dense ERDs stay legible. The package carries the full part set Visio
+  requires to open a file — a `document.xml`
   with the complete default stylesheet set and document sheet, a `windows.xml`, and shapes that declare their
   stylesheet references, object type and geometry — so it loads cleanly in desktop Visio rather than being
   rejected as "missing or invalid". Dependency-free (standard-library `zipfile` + hand-written XML; the fixed

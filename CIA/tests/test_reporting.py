@@ -653,9 +653,10 @@ def test_vsdx_architecture_output(cia_home, tmp_path):
         assert "pages/pages.xml" in doc_rels and "windows.xml" in doc_rels
 
 
-def test_vsdx_write_renders_shapes_and_glued_connectors(tmp_path):
-    """write_vsdx turns the shared Page model into native Visio shapes (with text) and glued 1-D connectors,
-    in Visio's bottom-left-origin inch coordinates."""
+def test_vsdx_write_renders_shapes_and_orthogonal_connectors(tmp_path):
+    """write_vsdx turns the shared Page model into native Visio shapes (with text) and right-angle connectors
+    (a multi-segment polyline, not a diagonal line), in Visio's bottom-left-origin inch coordinates."""
+    import re
     import zipfile
 
     from cia.reporting import drawio as D
@@ -677,10 +678,10 @@ def test_vsdx_write_renders_shapes_and_glued_connectors(tmp_path):
     # shapes reference the default stylesheet and declare their object type (both required for Visio to load)
     assert 'LineStyle="3" FillStyle="3" TextStyle="3"' in page and 'N="ObjType"' in page
     assert 'N="Geometry"' in page  # real geometry, not a flat picture
-    # the foreign-key edge becomes a glued 1-D connector (Begin/End cells + a Connect gluing BeginX/EndX)
-    assert "BeginX" in page and "EndX" in page
-    assert 'FromCell="BeginX" FromPart="9"' in page and 'ToPart="3"' in page
+    # the FK edge becomes a right-angle connector: an unrotated polyline (>=2 LineTo segments, Angle 0, no 1-D
+    # endpoint cells) so its label stays horizontal rather than tilting along a diagonal
+    assert page.count("<Row T=\"LineTo\"") >= 2
+    assert "BeginX" not in page and 'N="Angle" V="0"' in page
     # every PinX/PinY is on the page (non-negative, bottom-left origin)
-    import re
     pins = [float(v) for v in re.findall(r'N="Pin[XY]" V="([-0-9.]+)"', page)]
     assert pins and all(v >= 0 for v in pins)

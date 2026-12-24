@@ -161,7 +161,7 @@ def _shape_xml(sid: int, n: Node, page_h: float) -> str:
     cells = (
         f'<Cell N="PinX" V="{_f(cx)}"/><Cell N="PinY" V="{_f(cy)}"/>'
         f'<Cell N="Width" V="{_f(n.w)}"/><Cell N="Height" V="{_f(n.h)}"/>'
-        '<Cell N="LocPinX" V="0" F="Width*0.5"/><Cell N="LocPinY" V="0" F="Height*0.5"/>'
+        f'<Cell N="LocPinX" V="{_f(n.w / 2)}" F="Width*0.5"/><Cell N="LocPinY" V="{_f(n.h / 2)}" F="Height*0.5"/>'
         '<Cell N="Angle" V="0"/><Cell N="FlipX" V="0"/><Cell N="FlipY" V="0"/>'
         '<Cell N="ResizeMode" V="0"/><Cell N="ObjType" V="1"/>'
         f'<Cell N="FillForegnd" V="{_a(fill)}"/><Cell N="FillPattern" V="1"/>'
@@ -195,7 +195,7 @@ def _connector_xml(sid: int, bx: float, by: float, ex: float, ey: float, e: Edge
     cells = (
         f'<Cell N="PinX" V="{_f((minx + maxx) / 2)}"/><Cell N="PinY" V="{_f((miny + maxy) / 2)}"/>'
         f'<Cell N="Width" V="{_f(w)}"/><Cell N="Height" V="{_f(h)}"/>'
-        '<Cell N="LocPinX" V="0" F="Width*0.5"/><Cell N="LocPinY" V="0" F="Height*0.5"/>'
+        f'<Cell N="LocPinX" V="{_f(w / 2)}" F="Width*0.5"/><Cell N="LocPinY" V="{_f(h / 2)}" F="Height*0.5"/>'
         '<Cell N="Angle" V="0"/><Cell N="FlipX" V="0"/><Cell N="FlipY" V="0"/>'
         '<Cell N="ResizeMode" V="0"/><Cell N="ObjType" V="1"/>'
         f'<Cell N="LineColor" V="{_a(e.color)}"/><Cell N="LineWeight" V="0.0104"/><Cell N="LinePattern" V="{line_pat}"/>'

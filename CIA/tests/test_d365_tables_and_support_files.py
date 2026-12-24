@@ -140,6 +140,23 @@ def test_axtable_without_a_declared_key_still_lists_columns_but_marks_none():
     assert comp.metadata["primary_key"] == []  # no PrimaryIndex / alternate-key index declared in this XML
 
 
+def test_d365_analyzer_version_is_wired_into_the_per_file_cache_key(monkeypatch):
+    """A change to what the D365 analyzer emits must bump its version, or the per-file analysis cache is
+    silently reused across the upgrade. (That is how, after columns were added, a re-run still showed
+    "(columns not detected)": the stale, column-less cache was a hit.) The analyzer's version flows into the
+    cache key, so bumping MODULE_VERSION changes the key and invalidates old entries."""
+    from cia.analyzers.base import FileTask
+    from cia.analyzers.registry import get_analyzer
+    from cia.analyzers.worker import cache_key
+
+    task = FileTask(file_id=1, abs_path="/x/Foo.xml", rel_path="Ledger/AxTable/Foo.xml", filename="Foo.xml",
+                    language="X++", file_type="xml", size=10, sha256="deadbeef", encoding="utf-8", line_count=1)
+    before = cache_key(task)
+    an, _ = get_analyzer("X++")
+    monkeypatch.setattr(type(an), "version", "bumped-for-test", raising=False)
+    assert cache_key(task) != before  # bumping the D365 analyzer version busts its files' cache
+
+
 def _zip(src: Path, zpath: Path) -> Path:
     zpath.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:

@@ -23,6 +23,24 @@ CODE_ELEMENT_TYPES = {"AxClass", "AxTable", "AxForm", "AxDataEntityView", "AxVie
                       "AxCompositeDataEntityView", "AxAggregateDataEntity", "AxTableCollection"}
 
 
+def _d365_key_fields(properties: dict, indexes: list[dict]) -> set[str]:
+    """Best-effort primary-key field set for an AxTable, from its metadata (never the DB engine).
+
+    D365 tables have an implicit RecId surrogate; the *business* key is the index named by the
+    PrimaryIndex / ReplacementKey property, else the first alternate-key (unique) index. Returns the
+    lowercased field names of that index so the ERD can mark them, or an empty set when none is declared.
+    """
+    by_name = {str(ix.get("name")): ix for ix in indexes if ix.get("name")}
+    for prop in ("PrimaryIndex", "ReplacementKey"):
+        ix = by_name.get(properties.get(prop) or "")
+        if ix and ix.get("fields"):
+            return {str(f).lower() for f in ix["fields"] if f}
+    for ix in indexes:
+        if ix.get("alternate_key") and ix.get("fields"):
+            return {str(f).lower() for f in ix["fields"] if f}
+    return set()
+
+
 def parse_xml_code(text: str, element_type: str | None, element_name: str | None) -> tuple[list[CodeUnit], list[str]]:
     """Parse all X++ blocks of an Ax* XML file (lines mapped to the XML file)."""
     units: list[CodeUnit] = []
@@ -247,11 +265,24 @@ class XppAnalyzer(LanguageAnalyzer):
         et = info.element_type
         line = info.name_line
         if et in ("AxTable",):
+            fields = info.details.get("fields", []) or []
+            indexes = info.details.get("indexes", []) or []
             res.symbols.append(SymbolRec(kind="table", name=info.name, line_start=line, metadata={"table_group": info.properties.get("TableGroup"),
                                                                                                  "table_type": info.properties.get("TableType")}))
+            pk_fields = _d365_key_fields(info.properties, indexes)
+            columns = []
+            for f in fields[:100]:
+                nm = (f.get("name") or "").strip()
+                if not nm:
+                    continue
+                # EDT is the most meaningful X++ type (e.g. CustAccount, AmountMST); fall back to enum then base kind.
+                ty = (f.get("edt") or f.get("enum") or f.get("type") or "").strip()
+                tag = " (PK)" if nm.lower() in pk_fields else ""
+                columns.append(f"{nm} : {ty}{tag}" if ty else f"{nm}{tag}")
             res.components.append(ComponentRec(kind="db_table", name=info.name, line=line, confidence="high",
-                                               metadata={"fields": len(info.details.get("fields", [])), "indexes": len(info.details.get("indexes", [])),
-                                                         "table_group": info.properties.get("TableGroup"), "source": "D365 AxTable metadata"}))
+                                               metadata={"columns": columns, "primary_key": sorted(pk_fields), "fields": len(fields),
+                                                         "indexes": len(indexes), "table_group": info.properties.get("TableGroup"),
+                                                         "source": "D365 AxTable metadata"}))
             for r in info.details.get("relations", []):
                 if r.get("related_table"):
                     res.components.append(ComponentRec(kind="db_relation", name=f"{info.name}->{r['related_table']}", line=line, confidence="high",

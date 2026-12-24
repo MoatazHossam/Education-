@@ -13,6 +13,13 @@
   and a short legend**, with the canvas cropped tight to the content so it opens at a sensible zoom. A table whose
   columns the parser could not recover is labelled `(columns not detected)` rather than drawn as an empty box.
   (`cia/reporting/drawio.py`; new coverage in `tests/test_reporting.py`.)
+- **D365 tables now carry their columns into the ERD** — the per-file D365 analyzer previously stored only a field
+  *count* on each `db_table` component, so AxTable entities drew as empty boxes (or `(columns not detected)`). It now
+  emits the real column list (`<field> : <type>`, using the X++ Extended Data Type / enum when present) and marks the
+  business-key fields — the index named by `PrimaryIndex`/`ReplacementKey`, else the first alternate-key index — so the
+  ERD renders D365 entities with their fields and PK, and the DOCX/XLSX/PDF "DB tables" sections list them too. Metadata
+  only — never the SQL/DB engine. (`cia/d365/xpp_analyzer.py`; coverage in
+  `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
 - **D365: two more X++ Best-Practice rules** — `XPP-BP-010` (low) flags leftover `print` / `pause` debugging

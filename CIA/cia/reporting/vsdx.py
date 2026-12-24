@@ -173,21 +173,57 @@ def _shape_xml(sid: int, n: Node, page_h: float) -> str:
             + cells + sections + _geom_rect() + text + "</Shape>")
 
 
+def _card_strokes(tip: tuple[float, float], nxt: tuple[float, float], kind: str) -> list[list[tuple[float, float]]]:
+    """Crow's-foot / bar cardinality marks at ``tip`` (on the entity border), pointing along ``tip``->``nxt``.
+
+    ``kind`` "ERmany" -> a crow's foot (three prongs = many); "ERone" -> a single bar (= one). Returns a list of
+    extra strokes (each a list of page-coordinate points) to add to the connector geometry."""
+    tx, ty = tip
+    dx, dy = nxt[0] - tx, nxt[1] - ty
+    d = (dx * dx + dy * dy) ** 0.5
+    if d < 1e-6:
+        return []
+    ux, uy = dx / d, dy / d          # unit vector along the line, into the diagram
+    px, py = -uy, ux                 # unit perpendicular (along the entity border)
+    if kind == "ERmany":             # crow's foot: apex out on the line, three prongs onto the border
+        lng, wid = 0.24, 0.13
+        apex = (tx + ux * lng, ty + uy * lng)
+        return [[apex, (tx + px * wid, ty + py * wid)], [apex, tip], [apex, (tx - px * wid, ty - py * wid)]]
+    if kind == "ERone":              # single bar across the line, a short way off the border
+        off, half = 0.13, 0.11
+        c = (tx + ux * off, ty + uy * off)
+        return [[(c[0] + px * half, c[1] + py * half), (c[0] - px * half, c[1] - py * half)]]
+    return []
+
+
 def _connector_xml(sid: int, bx: float, by: float, ex: float, ey: float, e: Edge) -> str:
     """A right-angle connector drawn as a 2-D polyline from the source border (bx,by) to the dest border
     (ex,ey) through a right-angle "Z" (page coords, Visio bottom-left origin).
 
     Drawn unrotated (Angle 0) so the relationship label stays horizontal and legible, and as a self-contained
     polyline (no connector master) so the exact route is what the file carries — the line visibly joins the two
-    entity borders instead of relying on Visio re-routing a glued connector on open. The arrowhead marks the
-    parent ("one") end of the foreign key."""
+    entity borders instead of relying on Visio re-routing a glued connector on open. Crow's-foot / bar cardinality
+    marks are drawn into the geometry at each end: a crow's foot = "many", a single bar = "one" (so a classic
+    foreign key reads as many-to-one, and a unique/PK foreign key as one-to-one)."""
     pts = _elbow(bx, by, ex, ey)
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
+    # ER edges carry crow's-foot / bar cardinality marks drawn into the geometry (no arrowheads); other edges
+    # (e.g. DFD flows) keep a plain arrowhead at the "block" end. ``e.start`` is the child/FK end (pts[0]),
+    # ``e.end`` the parent end (pts[-1]).
+    er = e.start in ("ERone", "ERmany") or e.end in ("ERone", "ERmany")
+    strokes = [pts]
+    if er:
+        begin_arrow = end_arrow = 0
+        strokes += _card_strokes(pts[0], pts[1], e.start)
+        strokes += _card_strokes(pts[-1], pts[-2], e.end)
+    else:
+        begin_arrow = 3 if e.start == "block" else 0
+        end_arrow = 3 if e.end == "block" else 0
+    allpts = [p for s in strokes for p in s]
+    xs = [p[0] for p in allpts]
+    ys = [p[1] for p in allpts]
     minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
     w = max(maxx - minx, 0.01)
     h = max(maxy - miny, 0.01)
-    end_arrow = 0 if e.end == "none" else 3  # small arrow at the parent ("one") end
     line_pat = 2 if e.dashed else 1
     # Pin the shape by its centre (LocPin = half width/height), the same convention the entity boxes use and
     # that Visio renders reliably — a corner pin (LocPin 0) gets mis-placed. Geometry stays in the bbox's
@@ -199,15 +235,19 @@ def _connector_xml(sid: int, bx: float, by: float, ex: float, ey: float, e: Edge
         '<Cell N="Angle" V="0"/><Cell N="FlipX" V="0"/><Cell N="FlipY" V="0"/>'
         '<Cell N="ResizeMode" V="0"/><Cell N="ObjType" V="1"/>'
         f'<Cell N="LineColor" V="{_a(e.color)}"/><Cell N="LineWeight" V="0.0104"/><Cell N="LinePattern" V="{line_pat}"/>'
-        f'<Cell N="BeginArrow" V="0"/><Cell N="EndArrow" V="{end_arrow}"/>'
+        f'<Cell N="BeginArrow" V="{begin_arrow}"/><Cell N="EndArrow" V="{end_arrow}"/>'
         '<Cell N="BeginArrowSize" V="1"/><Cell N="EndArrowSize" V="1"/>'
         '<Cell N="TextBkgnd" V="#FFFFFF"/>'
     )
-    rows = [f'<Row T="MoveTo" IX="1"><Cell N="X" V="{_f(pts[0][0] - minx)}"/><Cell N="Y" V="{_f(pts[0][1] - miny)}"/></Row>']
-    for i, (px, py) in enumerate(pts[1:], start=2):
-        rows.append(f'<Row T="LineTo" IX="{i}"><Cell N="X" V="{_f(px - minx)}"/><Cell N="Y" V="{_f(py - miny)}"/></Row>')
-    geom = ('<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/><Cell N="NoLine" V="0"/><Cell N="NoShow" V="0"/>'
-            '<Cell N="NoSnap" V="0"/><Cell N="NoQuickDrag" V="0"/>' + "".join(rows) + "</Section>")
+    sections_geom = []
+    for gi, stroke in enumerate(strokes):
+        gr = [f'<Row T="MoveTo" IX="1"><Cell N="X" V="{_f(stroke[0][0] - minx)}"/><Cell N="Y" V="{_f(stroke[0][1] - miny)}"/></Row>']
+        for i, (px, py) in enumerate(stroke[1:], start=2):
+            gr.append(f'<Row T="LineTo" IX="{i}"><Cell N="X" V="{_f(px - minx)}"/><Cell N="Y" V="{_f(py - miny)}"/></Row>')
+        sections_geom.append(f'<Section N="Geometry" IX="{gi}"><Cell N="NoFill" V="1"/><Cell N="NoLine" V="0"/>'
+                             '<Cell N="NoShow" V="0"/><Cell N="NoSnap" V="0"/><Cell N="NoQuickDrag" V="0"/>'
+                             + "".join(gr) + "</Section>")
+    geom = "".join(sections_geom)
     text = ""
     if e.label:
         label = e.label if len(e.label) <= 22 else e.label[:21] + "\u2026"

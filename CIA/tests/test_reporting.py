@@ -667,9 +667,18 @@ def test_vsdx_write_renders_shapes_and_connecting_right_angle_connectors(tmp_pat
     tables = [
         {"kind": "db_table", "name": "users", "metadata": {"columns": [{"name": "id", "type": "int", "pk": True}, {"name": "email", "type": "text"}]}},
         {"kind": "db_table", "name": "orders", "metadata": {"columns": [{"name": "id", "type": "int", "pk": True}, {"name": "user_id", "type": "int"}]}},
+        {"kind": "db_table", "name": "profiles", "metadata": {"columns": [{"name": "user_id", "type": "int", "pk": True}, {"name": "bio", "type": "text"}]}},
     ]
-    rels = [{"kind": "db_relation", "name": "fk", "metadata": {"from_table": "orders", "to_table": "users", "columns": ["user_id"]}}]
+    rels = [
+        {"kind": "db_relation", "name": "fk", "metadata": {"from_table": "orders", "to_table": "users", "columns": ["user_id"]}},
+        # a profile whose foreign key IS its primary key -> a one-to-one relationship, not many-to-one
+        {"kind": "db_relation", "name": "fk2", "metadata": {"from_table": "profiles", "to_table": "users", "columns": ["user_id"]}},
+    ]
     erd = D._erd_page(p, tables, rels)
+    # cardinality is inferred: a plain FK is many-to-one (crow's foot at the child), a unique/PK FK is one-to-one
+    cards = {(e.a, e.b): e.start for e in erd.edges}
+    assert cards[("t1", "t0")] == "ERmany"  # orders.user_id -> users (many-to-one)
+    assert cards[("t2", "t0")] == "ERone"   # profiles.user_id (PK) -> users (one-to-one)
     out = write_vsdx([erd], tmp_path / "x.vsdx")
     assert out.suffix == ".vsdx" and out.exists()
     with zipfile.ZipFile(out) as z:
@@ -685,6 +694,8 @@ def test_vsdx_write_renders_shapes_and_connecting_right_angle_connectors(tmp_pat
     # label stays horizontal and the line itself joins the two boxes
     assert page.count("<Row T=\"LineTo\"") >= 2
     assert "BeginX" not in page and "Master=" not in page and 'N="Angle" V="0"' in page
+    # ER edges carry crow's-foot / bar cardinality marks drawn as extra geometry sections, not an arrowhead
+    assert '<Section N="Geometry" IX="1"' in page and 'N="EndArrow" V="0"' in page
     # pages.xml is written from the content-sized page (finalized before pages.xml), not a stale 10x10 default
     pw = [float(v) for v in re.findall(r'N="PageWidth" V="([0-9.]+)"', pages_xml)]
     ph = [float(v) for v in re.findall(r'N="PageHeight" V="([0-9.]+)"', pages_xml)]

@@ -403,12 +403,17 @@ def _erd_page(p: dict, tables: list[dict], rels: list[dict]) -> Page | None:
     tables = tables[:30]
     index: dict[str, str] = {}  # every alias (table name, model name, normalised forms) -> node id
     specs: list[tuple[str, str, list[str]]] = []
+    uniq_cols: dict[str, set[str]] = {}  # node id -> {column names that are PK or unique} (for 1:1 detection)
     for i, t in enumerate(tables):
         nid = f"t{i}"
         name = str(t["name"])
         meta = t.get("metadata") or {}
         for key in _erd_match_keys(name, str(meta.get("model") or ""), str(meta.get("name") or "")):
             index.setdefault(key, nid)  # first table wins a shared alias
+        uniq_cols[nid] = {
+            str(c.get("name")).lower() for c in (meta.get("columns") or [])
+            if isinstance(c, dict) and (c.get("pk") or c.get("primary_key") or c.get("unique"))
+        }
         specs.append((nid, name, _column_rows(meta)))
     # Entity width fits the widest column/name; height = header + one row per column. No giant empty boxes,
     # no clipped text; tables with no detected columns stay compact instead of a huge title-only box.
@@ -421,7 +426,8 @@ def _erd_page(p: dict, tables: list[dict], rels: list[dict]) -> Page | None:
     page = Page(f"ERD: {p['name']}"[:40], 10.0, 10.0,
                 title=f"ERD · {p['name']}"[:60], subtitle=f"uid {p['uid']} · tables and foreign keys (observed static evidence)",
                 note="Database schema parsed from SQL DDL / ORM models (incl. Django, SQLAlchemy and Odoo). "
-                     "Columns are capped at 16 per table; the crow's-foot end marks the many side of a foreign key. "
+                     "Columns are capped at 16 per table. Cardinality: a crow's-foot end = \"many\", a single bar = "
+                     "\"one\" - so a foreign key reads many-to-one, and a unique/PK foreign key one-to-one. "
                      "Relations to tables outside this project are not drawn, and relations not shown here may still "
                      "exist in the live database.")
     for (nid, name, crows), (x, y) in zip(specs, pos):
@@ -438,8 +444,13 @@ def _erd_page(p: dict, tables: list[dict], rels: list[dict]) -> Page | None:
         seen.add((ida, idb))
         cols = md.get("columns")
         label = ",".join(str(c) for c in cols) if isinstance(cols, list) and cols else "FK"
-        # crow's foot: many (child, from_table) -> one (parent, to_table)
-        page.edges.append(Edge(ida, idb, label=label[:40], color=ER_LINE, start="ERmany", end="ERone"))
+        # Cardinality at the child (from_table) end: a foreign key is many-to-one by default, but one-to-one when
+        # the FK column(s) are themselves unique / the primary key of the child. The parent end is always "one".
+        fk_cols = {str(c).lower() for c in cols} if isinstance(cols, list) and cols else set()
+        child_uniq = uniq_cols.get(ida, set())
+        one_to_one = bool(fk_cols) and fk_cols <= child_uniq
+        page.edges.append(Edge(ida, idb, label=label[:40], color=ER_LINE,
+                               start="ERone" if one_to_one else "ERmany", end="ERone"))
     return page
 
 

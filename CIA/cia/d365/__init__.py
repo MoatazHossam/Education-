@@ -21,7 +21,10 @@ Epistemic rules (enforced in every output):
     user-role assignment data, which a source archive does not contain.
 """
 
-MODULE_VERSION = "1.0.0"
+# Bump on any change to what the D365 analyzer emits (components, metadata, fields): it is the X++/D365
+# analyzer's version and feeds the per-file analysis cache key, so a stale cache is reused unless it changes.
+# 1.1.0: db_table components now carry the real column list + business key (was a field count only).
+MODULE_VERSION = "1.1.0"
 
 SOURCE_LABELS = {
     "ms_compiler": "Microsoft compiler diagnostic",

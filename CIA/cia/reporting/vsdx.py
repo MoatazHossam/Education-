@@ -249,12 +249,24 @@ def _connector_xml(sid: int, bx: float, by: float, ex: float, ey: float, e: Edge
                              + "".join(gr) + "</Section>")
     geom = "".join(sections_geom)
     text = ""
+    txtform = ""
     if e.label:
         label = e.label if len(e.label) <= 22 else e.label[:21] + "\u2026"
         sections, t = _text_sections([label], size_pt=8.0, color="#555555", align=1, bold=False)
         text = sections + t
+        # Give the label its own text block, a fixed horizontal width centred on the connector, so it never
+        # inherits the shape's bounding box. A vertical connector has a near-zero-width box, which otherwise
+        # wraps the label to one character per line (an unreadable vertical stack) in Visio.
+        tw = max(len(label) * 0.075 + 0.1, 0.7)
+        th = 0.22
+        txtform = (
+            f'<Cell N="TxtWidth" V="{_f(tw)}"/><Cell N="TxtHeight" V="{_f(th)}"/>'
+            f'<Cell N="TxtPinX" V="{_f(w / 2)}" F="Width*0.5"/><Cell N="TxtPinY" V="{_f(h / 2)}" F="Height*0.5"/>'
+            f'<Cell N="TxtLocPinX" V="{_f(tw / 2)}" F="TxtWidth*0.5"/><Cell N="TxtLocPinY" V="{_f(th / 2)}" F="TxtHeight*0.5"/>'
+            '<Cell N="TxtAngle" V="0"/>'
+        )
     return (f'<Shape ID="{sid}" Type="Shape" LineStyle="3" FillStyle="3" TextStyle="3">'
-            + cells + geom + text + "</Shape>")
+            + cells + txtform + geom + text + "</Shape>")
 
 
 def _page_contents(page: Page) -> str:

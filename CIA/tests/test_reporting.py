@@ -696,6 +696,9 @@ def test_vsdx_write_renders_shapes_and_connecting_right_angle_connectors(tmp_pat
     assert "BeginX" not in page and "Master=" not in page and 'N="Angle" V="0"' in page
     # ER edges carry crow's-foot / bar cardinality marks drawn as extra geometry sections, not an arrowhead
     assert '<Section N="Geometry" IX="1"' in page and 'N="EndArrow" V="0"' in page
+    # a labelled connector gets its own horizontal text block (TxtWidth/TxtAngle) so a vertical line's label
+    # is not wrapped to one character per line
+    assert 'N="TxtWidth"' in page and 'N="TxtAngle" V="0"' in page
     # pages.xml is written from the content-sized page (finalized before pages.xml), not a stale 10x10 default
     pw = [float(v) for v in re.findall(r'N="PageWidth" V="([0-9.]+)"', pages_xml)]
     ph = [float(v) for v in re.findall(r'N="PageHeight" V="([0-9.]+)"', pages_xml)]

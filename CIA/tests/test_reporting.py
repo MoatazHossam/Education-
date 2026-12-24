@@ -653,9 +653,10 @@ def test_vsdx_architecture_output(cia_home, tmp_path):
         assert "pages/pages.xml" in doc_rels and "windows.xml" in doc_rels
 
 
-def test_vsdx_write_renders_shapes_and_orthogonal_connectors(tmp_path):
-    """write_vsdx turns the shared Page model into native Visio shapes (with text) and right-angle connectors
-    (a multi-segment polyline, not a diagonal line), in Visio's bottom-left-origin inch coordinates."""
+def test_vsdx_write_renders_shapes_and_connecting_right_angle_connectors(tmp_path):
+    """write_vsdx turns the shared Page model into native Visio shapes (with text) joined by self-contained
+    right-angle connectors that run border-to-border between the two entity shapes, in Visio's
+    bottom-left-origin inch coordinates. Each page is sized to its own content, not a fixed 10x10."""
     import re
     import zipfile
 
@@ -666,22 +667,39 @@ def test_vsdx_write_renders_shapes_and_orthogonal_connectors(tmp_path):
     tables = [
         {"kind": "db_table", "name": "users", "metadata": {"columns": [{"name": "id", "type": "int", "pk": True}, {"name": "email", "type": "text"}]}},
         {"kind": "db_table", "name": "orders", "metadata": {"columns": [{"name": "id", "type": "int", "pk": True}, {"name": "user_id", "type": "int"}]}},
+        {"kind": "db_table", "name": "profiles", "metadata": {"columns": [{"name": "user_id", "type": "int", "pk": True}, {"name": "bio", "type": "text"}]}},
     ]
-    rels = [{"kind": "db_relation", "name": "fk", "metadata": {"from_table": "orders", "to_table": "users", "columns": ["user_id"]}}]
+    rels = [
+        {"kind": "db_relation", "name": "fk", "metadata": {"from_table": "orders", "to_table": "users", "columns": ["user_id"]}},
+        # a profile whose foreign key IS its primary key -> a one-to-one relationship, not many-to-one
+        {"kind": "db_relation", "name": "fk2", "metadata": {"from_table": "profiles", "to_table": "users", "columns": ["user_id"]}},
+    ]
     erd = D._erd_page(p, tables, rels)
+    # cardinality is inferred: a plain FK is many-to-one (crow's foot at the child), a unique/PK FK is one-to-one
+    cards = {(e.a, e.b): e.start for e in erd.edges}
+    assert cards[("t1", "t0")] == "ERmany"  # orders.user_id -> users (many-to-one)
+    assert cards[("t2", "t0")] == "ERone"   # profiles.user_id (PK) -> users (one-to-one)
     out = write_vsdx([erd], tmp_path / "x.vsdx")
     assert out.suffix == ".vsdx" and out.exists()
     with zipfile.ZipFile(out) as z:
+        names = set(z.namelist())
         page = z.read("visio/pages/page1.xml").decode("utf-8")
-    # entity tables render as shapes carrying their name as text
+        pages_xml = z.read("visio/pages/pages.xml").decode("utf-8")
+        # no connector master is shipped — connectors are self-contained polylines
+        assert not any(nm.startswith("visio/masters/") for nm in names)
+    # entity tables render as shapes carrying their name as text, with declared object type
     assert "<Shape " in page and "users" in page and "orders" in page
-    # shapes reference the default stylesheet and declare their object type (both required for Visio to load)
     assert 'LineStyle="3" FillStyle="3" TextStyle="3"' in page and 'N="ObjType"' in page
-    assert 'N="Geometry"' in page  # real geometry, not a flat picture
-    # the FK edge becomes a right-angle connector: an unrotated polyline (>=2 LineTo segments, Angle 0, no 1-D
-    # endpoint cells) so its label stays horizontal rather than tilting along a diagonal
+    # the FK edge becomes an unrotated right-angle polyline (>=2 LineTo segments, no 1-D glue cells) so its
+    # label stays horizontal and the line itself joins the two boxes
     assert page.count("<Row T=\"LineTo\"") >= 2
-    assert "BeginX" not in page and 'N="Angle" V="0"' in page
-    # every PinX/PinY is on the page (non-negative, bottom-left origin)
-    pins = [float(v) for v in re.findall(r'N="Pin[XY]" V="([-0-9.]+)"', page)]
-    assert pins and all(v >= 0 for v in pins)
+    assert "BeginX" not in page and "Master=" not in page and 'N="Angle" V="0"' in page
+    # ER edges carry crow's-foot / bar cardinality marks drawn as extra geometry sections, not an arrowhead
+    assert '<Section N="Geometry" IX="1"' in page and 'N="EndArrow" V="0"' in page
+    # a labelled connector gets its own horizontal text block (TxtWidth/TxtAngle) so a vertical line's label
+    # is not wrapped to one character per line
+    assert 'N="TxtWidth"' in page and 'N="TxtAngle" V="0"' in page
+    # pages.xml is written from the content-sized page (finalized before pages.xml), not a stale 10x10 default
+    pw = [float(v) for v in re.findall(r'N="PageWidth" V="([0-9.]+)"', pages_xml)]
+    ph = [float(v) for v in re.findall(r'N="PageHeight" V="([0-9.]+)"', pages_xml)]
+    assert pw and pw[0] == round(erd.w, 2) and ph[0] == round(erd.h, 2)

@@ -2,20 +2,22 @@
 
 A ``.vsdx`` is an OPC package (a ZIP of XML parts, like .docx/.xlsx) using the Visio 2012 "main" schema.
 Unlike an SVG — which Visio imports as a single flat picture — this emits real Visio **shapes** (rectangles
-with text, right-angle connector lines), so the diagram opens in Visio as editable geometry you can move and
-restyle. The pages are exactly the ones ``cia.reporting.drawio`` builds (``build_pages``): a portfolio map
-and, per top project, a component map, an ERD and a level-1 DFD; only the renderer differs.
+with text) joined by right-angle connector lines, so the diagram opens in Visio as editable geometry you can
+move and restyle. The pages are exactly the ones ``cia.reporting.drawio`` builds (``build_pages``): a portfolio
+map and, per top project, a component map, an ERD and a level-1 DFD; only the renderer differs.
 
-Connectors are drawn as unrotated 2-D polylines routed with right angles (horizontal/vertical segments)
-rather than diagonal lines, so relationships read clearly and their labels stay horizontal instead of tilting
-across the entity boxes.
+Relationships are drawn as self-contained 2-D polylines routed border-to-border with right angles
+(horizontal/vertical segments, a horizontal label on a white background), so each line visibly joins its two
+entity boxes and reads clearly — rather than as a diagonal, or as a glued connector that depends on Visio
+re-routing it on open. Each page is sized to its own content so the whole diagram fits without overflowing.
 
 Visio validates the package strictly (it rejects a file with "some parts are missing or invalid" if the
-document part lacks its stylesheets, ``windows.xml`` is missing, or a shape omits the cells it expects), so
-the fixed parts — ``document.xml`` (with the full default stylesheet set + document sheet) and
-``windows.xml`` — are shipped verbatim as templates under ``reporting/templates/`` and the shapes mirror the
-exact cell layout Visio writes: ``LineStyle/FillStyle/TextStyle`` references, ``ObjType`` and a ``Geometry``
-section with the expected flag cells. Dependency-free: the package is assembled with the standard-library
+document part lacks its stylesheets, ``windows.xml`` is missing, or a shape omits the cells it expects), so the
+fixed parts — ``document.xml`` (with the full default stylesheet set + document sheet) and ``windows.xml`` —
+are shipped verbatim as templates under ``reporting/templates/`` and the shapes mirror the exact cell layout
+Visio writes: ``LineStyle/FillStyle/TextStyle`` references, ``ObjType`` and a ``Geometry`` section with the
+expected flag cells. Shape text is kept to a single character run because Visio renders multi-run text (per-line
+``<cp>`` references) at a broken tiny size. Dependency-free: the package is assembled with the standard-library
 ``zipfile`` and hand-written XML.
 """
 
@@ -81,47 +83,48 @@ def _f(v: float) -> str:
     return f"{v:.5f}".rstrip("0").rstrip(".") or "0"
 
 
-def _ortho_route(ax: float, ay: float, aw: float, ah: float,
-                 bx: float, by: float, bw: float, bh: float) -> list[tuple[float, float]]:
-    """A clean right-angle (orthogonal) route between two box centres, leaving/entering through box borders.
+def _border_point(cx: float, cy: float, w: float, h: float, tx: float, ty: float) -> tuple[float, float]:
+    """Point on the border of the box centred at (cx,cy) in the direction of (tx,ty)."""
+    dx, dy = tx - cx, ty - cy
+    if dx == 0 and dy == 0:
+        return cx, cy
+    sx = (w / 2) / abs(dx) if dx else float("inf")
+    sy = (h / 2) / abs(dy) if dy else float("inf")
+    t = min(sx, sy)
+    return cx + dx * t, cy + dy * t
 
-    Returns page-coordinate vertices (Visio bottom-left origin). Horizontal boxes get a horizontal-first
-    "Z" (out the side, across a mid channel, into the facing side); stacked boxes get a vertical-first one.
-    Right angles read far more clearly than the diagonal straight lines Visio would otherwise draw."""
-    dx, dy = bx - ax, by - ay
-    if abs(dx) >= abs(dy):  # mostly side-by-side: horizontal-first
-        sx = 1.0 if dx >= 0 else -1.0
-        x0, x1 = ax + sx * aw / 2, bx - sx * bw / 2
-        mx = (x0 + x1) / 2
-        pts = [(x0, ay), (mx, ay), (mx, by), (x1, by)]
-    else:  # mostly stacked: vertical-first
-        sy = 1.0 if dy >= 0 else -1.0
-        y0, y1 = ay + sy * ah / 2, by - sy * bh / 2
-        my = (y0 + y1) / 2
-        pts = [(ax, y0), (ax, my), (bx, my), (bx, y1)]
+
+def _elbow(bx: float, by: float, ex: float, ey: float) -> list[tuple[float, float]]:
+    """A right-angle "Z" route (page coords) from (bx,by) to (ex,ey): out one way, across, in the other."""
+    dx, dy = ex - bx, ey - by
+    if abs(dx) >= abs(dy):  # side-by-side: horizontal-first
+        mx = bx + dx / 2
+        pts = [(bx, by), (mx, by), (mx, ey), (ex, ey)]
+    else:  # stacked: vertical-first
+        my = by + dy / 2
+        pts = [(bx, by), (bx, my), (ex, my), (ex, ey)]
     out: list[tuple[float, float]] = []
-    for p in pts:  # drop consecutive duplicates (collinear/aligned boxes)
+    for p in pts:  # drop consecutive duplicates (aligned boxes)
         if not out or abs(out[-1][0] - p[0]) > 1e-6 or abs(out[-1][1] - p[1]) > 1e-6:
             out.append(p)
-    return out if len(out) >= 2 else [(ax, ay), (bx, by)]
+    return out if len(out) >= 2 else [(bx, by), (ex, ey)]
 
 
 # ------------------------------------------------------------------ text runs
-def _text_sections(title: str, rows: list[str], *, title_pt: float, body_pt: float, title_color: str,
-                   body_color: str, align: int, bold_rows: set[int]) -> tuple[str, str]:
-    """Character + Paragraph sections and the <Text> run (bold title, optional bold rows)."""
-    char = (
-        '<Section N="Character">'
-        f'<Row IX="0"><Cell N="Size" V="{_f(title_pt * _PT)}"/><Cell N="Style" V="1"/><Cell N="Color" V="{_a(title_color)}"/></Row>'
-        f'<Row IX="1"><Cell N="Size" V="{_f(body_pt * _PT)}"/><Cell N="Style" V="0"/><Cell N="Color" V="{_a(body_color)}"/></Row>'
-        f'<Row IX="2"><Cell N="Size" V="{_f(body_pt * _PT)}"/><Cell N="Style" V="1"/><Cell N="Color" V="{_a(body_color)}"/></Row>'
-        '</Section>'
-    )
+def _text_sections(lines: list[str], *, size_pt: float, color: str, align: int, bold: bool) -> tuple[str, str]:
+    """A single-run Character/Paragraph section and the <Text> for a shape's whole text (title + rows).
+
+    One size and style for the entire shape, on purpose: Visio renders *multi-run* text — a <Text> that
+    references more than one Character row via per-line ``<cp IX>`` markers — with every run after the first
+    collapsed to a broken, unreadably tiny size (confirmed against Visio; LibreOffice tolerates it). Keeping
+    each shape to a single character run is the only layout that renders correctly in Visio, so hierarchy is
+    carried by separate shapes (banner / entity / note), not by per-line formatting inside one shape."""
+    char = ('<Section N="Character">'
+            f'<Row IX="0"><Cell N="Size" V="{_f(size_pt * _PT)}"/><Cell N="Style" V="{1 if bold else 0}"/>'
+            f'<Cell N="Color" V="{_a(color)}"/></Row></Section>')
     para = f'<Section N="Paragraph"><Row IX="0"><Cell N="HorzAlign" V="{align}"/></Row></Section>'
-    parts = [f'<pp IX="0"/><cp IX="0"/>{_x(title)}']
-    for j, r in enumerate(rows):
-        parts.append("\n" + f'<cp IX="{2 if j in bold_rows else 1}"/>' + _x(r))
-    return char + para, "<Text>" + "".join(parts) + "</Text>"
+    body = _x("\n".join(lines))
+    return char + para, f'<Text><pp IX="0"/><cp IX="0"/>{body}</Text>'
 
 
 def _geom_rect() -> str:
@@ -141,25 +144,24 @@ def _shape_xml(sid: int, n: Node, page_h: float) -> str:
     cx = n.x + n.w / 2
     cy = page_h - (n.y + n.h / 2)
     if n.shape == "banner":
-        title_pt, body_pt, title_color, body_color = 15.0, 10.0, BANNER_TEXT, BANNER_TEXT
+        size_pt, color, bold = 13.0, BANNER_TEXT, True
         align, valign, line_w, rounding = 0, 1, 0.0, 0.0
         fill, line = n.fill, n.fill
     elif n.shape == "note":
-        title_pt, body_pt, title_color, body_color = 10.0, 10.0, "#5B4E00", "#5B4E00"
+        size_pt, color, bold = 9.5, "#5B4E00", False
         align, valign, line_w, rounding = 0, 0, 0.0104, 0.0625
         fill, line = n.fill, n.line
     else:
-        title_pt, body_pt, title_color, body_color = 12.0, 10.0, "#1F2A3A", "#333333"
+        size_pt, color, bold = 10.0, "#1F2A3A", False
         centered = n.align != "left"
         align, valign, line_w, rounding = (1 if centered else 0), (1 if centered else 0), 0.0104, 0.0625
         fill, line = n.fill, n.line
-    bold_rows = {j for j, r in enumerate(n.rows) if str(r).strip().endswith("(PK)")}
-    sections, text = _text_sections(n.title, n.rows, title_pt=title_pt, body_pt=body_pt, title_color=title_color,
-                                    body_color=body_color, align=align, bold_rows=bold_rows)
+    # One character run per shape: Visio renders multi-run text (per-line <cp>) at a broken tiny size.
+    sections, text = _text_sections([n.title, *n.rows], size_pt=size_pt, color=color, align=align, bold=bold)
     cells = (
         f'<Cell N="PinX" V="{_f(cx)}"/><Cell N="PinY" V="{_f(cy)}"/>'
         f'<Cell N="Width" V="{_f(n.w)}"/><Cell N="Height" V="{_f(n.h)}"/>'
-        '<Cell N="LocPinX" V="0" F="Width*0.5"/><Cell N="LocPinY" V="0" F="Height*0.5"/>'
+        f'<Cell N="LocPinX" V="{_f(n.w / 2)}" F="Width*0.5"/><Cell N="LocPinY" V="{_f(n.h / 2)}" F="Height*0.5"/>'
         '<Cell N="Angle" V="0"/><Cell N="FlipX" V="0"/><Cell N="FlipY" V="0"/>'
         '<Cell N="ResizeMode" V="0"/><Cell N="ObjType" V="1"/>'
         f'<Cell N="FillForegnd" V="{_a(fill)}"/><Cell N="FillPattern" V="1"/>'
@@ -171,24 +173,65 @@ def _shape_xml(sid: int, n: Node, page_h: float) -> str:
             + cells + sections + _geom_rect() + text + "</Shape>")
 
 
-def _connector_xml(sid: int, pts: list[tuple[float, float]], e: Edge) -> str:
-    """A right-angle connector drawn as a 2-D polyline through ``pts`` (page coords, Visio bottom-left origin).
+def _card_strokes(tip: tuple[float, float], nxt: tuple[float, float], kind: str) -> list[list[tuple[float, float]]]:
+    """Crow's-foot / bar cardinality marks at ``tip`` (on the entity border), pointing along ``tip``->``nxt``.
 
-    Drawn unrotated (Angle 0) so any relationship label stays horizontal and legible — unlike a 1-D connector,
-    whose text tilts along a diagonal and lands on top of the boxes. The arrowhead marks the parent ("one")
-    end of the foreign key."""
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
+    ``kind`` "ERmany" -> a crow's foot (three prongs = many); "ERone" -> a single bar (= one). Returns a list of
+    extra strokes (each a list of page-coordinate points) to add to the connector geometry."""
+    tx, ty = tip
+    dx, dy = nxt[0] - tx, nxt[1] - ty
+    d = (dx * dx + dy * dy) ** 0.5
+    if d < 1e-6:
+        return []
+    ux, uy = dx / d, dy / d          # unit vector along the line, into the diagram
+    px, py = -uy, ux                 # unit perpendicular (along the entity border)
+    if kind == "ERmany":             # crow's foot: apex out on the line, three prongs onto the border
+        lng, wid = 0.24, 0.13
+        apex = (tx + ux * lng, ty + uy * lng)
+        return [[apex, (tx + px * wid, ty + py * wid)], [apex, tip], [apex, (tx - px * wid, ty - py * wid)]]
+    if kind == "ERone":              # single bar across the line, a short way off the border
+        off, half = 0.13, 0.11
+        c = (tx + ux * off, ty + uy * off)
+        return [[(c[0] + px * half, c[1] + py * half), (c[0] - px * half, c[1] - py * half)]]
+    return []
+
+
+def _connector_xml(sid: int, bx: float, by: float, ex: float, ey: float, e: Edge) -> str:
+    """A right-angle connector drawn as a 2-D polyline from the source border (bx,by) to the dest border
+    (ex,ey) through a right-angle "Z" (page coords, Visio bottom-left origin).
+
+    Drawn unrotated (Angle 0) so the relationship label stays horizontal and legible, and as a self-contained
+    polyline (no connector master) so the exact route is what the file carries — the line visibly joins the two
+    entity borders instead of relying on Visio re-routing a glued connector on open. Crow's-foot / bar cardinality
+    marks are drawn into the geometry at each end: a crow's foot = "many", a single bar = "one" (so a classic
+    foreign key reads as many-to-one, and a unique/PK foreign key as one-to-one)."""
+    pts = _elbow(bx, by, ex, ey)
+    # ER edges carry crow's-foot / bar cardinality marks drawn into the geometry (no arrowheads); other edges
+    # (e.g. DFD flows) keep a plain arrowhead at the "block" end. ``e.start`` is the child/FK end (pts[0]),
+    # ``e.end`` the parent end (pts[-1]).
+    er = e.start in ("ERone", "ERmany") or e.end in ("ERone", "ERmany")
+    strokes = [pts]
+    if er:
+        begin_arrow = end_arrow = 0
+        strokes += _card_strokes(pts[0], pts[1], e.start)
+        strokes += _card_strokes(pts[-1], pts[-2], e.end)
+    else:
+        begin_arrow = 3 if e.start == "block" else 0
+        end_arrow = 3 if e.end == "block" else 0
+    allpts = [p for s in strokes for p in s]
+    xs = [p[0] for p in allpts]
+    ys = [p[1] for p in allpts]
     minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
     w = max(maxx - minx, 0.01)
     h = max(maxy - miny, 0.01)
-    end_arrow = 0 if e.end == "none" else 3  # small open arrow at the parent end
-    begin_arrow = 0 if e.start in ("none", "") else 3
     line_pat = 2 if e.dashed else 1
+    # Pin the shape by its centre (LocPin = half width/height), the same convention the entity boxes use and
+    # that Visio renders reliably — a corner pin (LocPin 0) gets mis-placed. Geometry stays in the bbox's
+    # lower-left local frame, so local (px-minx, py-miny) still lands at page (px, py).
     cells = (
-        f'<Cell N="PinX" V="{_f(minx)}"/><Cell N="PinY" V="{_f(miny)}"/>'
+        f'<Cell N="PinX" V="{_f((minx + maxx) / 2)}"/><Cell N="PinY" V="{_f((miny + maxy) / 2)}"/>'
         f'<Cell N="Width" V="{_f(w)}"/><Cell N="Height" V="{_f(h)}"/>'
-        '<Cell N="LocPinX" V="0"/><Cell N="LocPinY" V="0"/>'
+        f'<Cell N="LocPinX" V="{_f(w / 2)}" F="Width*0.5"/><Cell N="LocPinY" V="{_f(h / 2)}" F="Height*0.5"/>'
         '<Cell N="Angle" V="0"/><Cell N="FlipX" V="0"/><Cell N="FlipY" V="0"/>'
         '<Cell N="ResizeMode" V="0"/><Cell N="ObjType" V="1"/>'
         f'<Cell N="LineColor" V="{_a(e.color)}"/><Cell N="LineWeight" V="0.0104"/><Cell N="LinePattern" V="{line_pat}"/>'
@@ -196,19 +239,34 @@ def _connector_xml(sid: int, pts: list[tuple[float, float]], e: Edge) -> str:
         '<Cell N="BeginArrowSize" V="1"/><Cell N="EndArrowSize" V="1"/>'
         '<Cell N="TextBkgnd" V="#FFFFFF"/>'
     )
-    rows = [f'<Row T="MoveTo" IX="1"><Cell N="X" V="{_f(pts[0][0] - minx)}"/><Cell N="Y" V="{_f(pts[0][1] - miny)}"/></Row>']
-    for i, (px, py) in enumerate(pts[1:], start=2):
-        rows.append(f'<Row T="LineTo" IX="{i}"><Cell N="X" V="{_f(px - minx)}"/><Cell N="Y" V="{_f(py - miny)}"/></Row>')
-    geom = ('<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/><Cell N="NoLine" V="0"/><Cell N="NoShow" V="0"/>'
-            '<Cell N="NoSnap" V="0"/><Cell N="NoQuickDrag" V="0"/>' + "".join(rows) + "</Section>")
+    sections_geom = []
+    for gi, stroke in enumerate(strokes):
+        gr = [f'<Row T="MoveTo" IX="1"><Cell N="X" V="{_f(stroke[0][0] - minx)}"/><Cell N="Y" V="{_f(stroke[0][1] - miny)}"/></Row>']
+        for i, (px, py) in enumerate(stroke[1:], start=2):
+            gr.append(f'<Row T="LineTo" IX="{i}"><Cell N="X" V="{_f(px - minx)}"/><Cell N="Y" V="{_f(py - miny)}"/></Row>')
+        sections_geom.append(f'<Section N="Geometry" IX="{gi}"><Cell N="NoFill" V="1"/><Cell N="NoLine" V="0"/>'
+                             '<Cell N="NoShow" V="0"/><Cell N="NoSnap" V="0"/><Cell N="NoQuickDrag" V="0"/>'
+                             + "".join(gr) + "</Section>")
+    geom = "".join(sections_geom)
     text = ""
+    txtform = ""
     if e.label:
         label = e.label if len(e.label) <= 22 else e.label[:21] + "\u2026"
-        sections, t = _text_sections(label, [], title_pt=8.0, body_pt=8.0, title_color="#555555",
-                                     body_color="#555555", align=1, bold_rows=set())
+        sections, t = _text_sections([label], size_pt=8.0, color="#555555", align=1, bold=False)
         text = sections + t
+        # Give the label its own text block, a fixed horizontal width centred on the connector, so it never
+        # inherits the shape's bounding box. A vertical connector has a near-zero-width box, which otherwise
+        # wraps the label to one character per line (an unreadable vertical stack) in Visio.
+        tw = max(len(label) * 0.075 + 0.1, 0.7)
+        th = 0.22
+        txtform = (
+            f'<Cell N="TxtWidth" V="{_f(tw)}"/><Cell N="TxtHeight" V="{_f(th)}"/>'
+            f'<Cell N="TxtPinX" V="{_f(w / 2)}" F="Width*0.5"/><Cell N="TxtPinY" V="{_f(h / 2)}" F="Height*0.5"/>'
+            f'<Cell N="TxtLocPinX" V="{_f(tw / 2)}" F="TxtWidth*0.5"/><Cell N="TxtLocPinY" V="{_f(th / 2)}" F="TxtHeight*0.5"/>'
+            '<Cell N="TxtAngle" V="0"/>'
+        )
     return (f'<Shape ID="{sid}" Type="Shape" LineStyle="3" FillStyle="3" TextStyle="3">'
-            + cells + geom + text + "</Shape>")
+            + cells + txtform + geom + text + "</Shape>")
 
 
 def _page_contents(page: Page) -> str:
@@ -225,21 +283,23 @@ def _page_contents(page: Page) -> str:
     content_ids = {x.nid for x in page.nodes}
     sid = 1
     shapes: list[str] = []
-    geom: dict[str, tuple[float, float, float, float]] = {}  # nid -> (cx, cy, w, h) in Visio coords
+    geom: dict[str, tuple[float, float, float, float, int]] = {}  # nid -> (cx, cy, w, h, shape_id)
     for n in [banner, *page.nodes, *extra]:
         shapes.append(_shape_xml(sid, n, page.h))
         if n.nid in content_ids:
-            geom[n.nid] = (n.x + n.w / 2, page.h - (n.y + n.h / 2), n.w, n.h)
+            geom[n.nid] = (n.x + n.w / 2, page.h - (n.y + n.h / 2), n.w, n.h, sid)
         sid += 1
 
-    # Draw connectors last so their lines sit above the entity fills.
+    # Draw connectors last so their lines sit above the entity fills. Each runs border-to-border between its
+    # two entity shapes, so the relationship is visible without Visio having to re-route anything.
     for e in page.edges:
         if e.a not in geom or e.b not in geom or e.a == e.b:
             continue
-        ax, ay, aw, ah = geom[e.a]
-        bxc, byc, bw, bh = geom[e.b]
-        route = _ortho_route(ax, ay, aw, ah, bxc, byc, bw, bh)
-        shapes.append(_connector_xml(sid, route, e))
+        ax, ay, aw, ah, _ = geom[e.a]
+        bxc, byc, bw, bh, _ = geom[e.b]
+        bx, by = _border_point(ax, ay, aw, ah, bxc, byc)
+        ex, ey = _border_point(bxc, byc, bw, bh, ax, ay)
+        shapes.append(_connector_xml(sid, bx, by, ex, ey, e))
         sid += 1
 
     body = "<Shapes>" + "".join(shapes) + "</Shapes>"
@@ -345,6 +405,8 @@ def write_vsdx(pages: list[Page], out: Path) -> Path:
     """Write ``pages`` to a Microsoft Visio ``.vsdx`` package at ``out``. Returns ``out``."""
     out.parent.mkdir(parents=True, exist_ok=True)
     n = len(pages)
+    for p in pages:  # size each page to its content before pages.xml is written (fit-to-content, not 10x10)
+        _finalize(p)
     parts: dict[str, str] = {
         "[Content_Types].xml": _content_types(n),
         "_rels/.rels": _root_rels(),

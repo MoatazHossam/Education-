@@ -550,3 +550,62 @@ def test_erd_relation_matching_by_model_or_dotted_name():
     # A relation to a table outside the project (e.g. a core model) is simply not drawn, never crashes.
     extra = odoo_rels + [{"kind": "db_relation", "name": "x", "metadata": {"from_table": "sale.order", "to_table": "ir.ui.view", "columns": ["view_id"]}}]
     assert len(D._erd_page(p, odoo_tables, extra).edges) == 1
+
+
+def test_erd_entities_fit_content_and_use_crowfoot(tmp_path):
+    """ERD tables render as proper entity tables (header + per-column child rows), are sized to their content
+    (no giant near-empty boxes), and foreign keys use crow's-foot notation."""
+    import xml.etree.ElementTree as ET
+
+    from cia.reporting import drawio as D
+
+    p = {"id": 1, "uid": "P1", "name": "shop"}
+    tables = [
+        {"kind": "db_table", "name": "users", "metadata": {"columns": [{"name": "id", "type": "int", "pk": True}, {"name": "email", "type": "text"}]}},
+        {"kind": "db_table", "name": "orders", "metadata": {"columns": [{"name": "id", "type": "int", "pk": True}, {"name": "user_id", "type": "int"}]}},
+        {"kind": "db_table", "name": "no_cols", "metadata": {"columns": []}},
+    ]
+    rels = [{"kind": "db_relation", "name": "fk", "metadata": {"from_table": "orders", "to_table": "users", "columns": ["user_id"]}}]
+    erd = D._erd_page(p, tables, rels)
+    # every ER node is small and sized to content, never the old fixed ~13in (832px) floor
+    er_nodes = [n for n in erd.nodes if n.shape == "er"]
+    assert len(er_nodes) == 3 and all(2.0 <= n.w <= 6.0 for n in er_nodes)
+    # a table with no recoverable columns is labelled, not drawn empty
+    assert any(n.rows == ["(columns not detected)"] for n in er_nodes)
+    # the FK edge is crow's foot (many -> one)
+    assert erd.edges and erd.edges[0].start == "ERmany" and erd.edges[0].end == "ERone"
+
+    root = ET.fromstring(D.write_drawio([erd], tmp_path / "erd.drawio").read_text(encoding="utf-8"))
+    cells = root.find("diagram").find("mxGraphModel").find("root").findall("mxCell")
+    assert any("swimlane" in (c.get("style") or "") for c in cells)  # entity containers
+    # child column rows are parented to an entity container, not the page layer
+    swim_ids = {c.get("id") for c in cells if "swimlane" in (c.get("style") or "")}
+    assert any((c.get("parent") in swim_ids) for c in cells)
+    assert any("startArrow=ERmany" in (c.get("style") or "") for c in cells if c.get("edge") == "1")
+
+
+def test_dfd_collapses_db_access_mechanisms_into_one_database():
+    """A DFD must not draw access libraries (JdbcTemplate, SQLAlchemy, sqlite3.connect, 'raw SQL') as separate
+    databases; it shows one logical database, naming a real engine when one is identifiable."""
+    from cia.reporting import drawio as D
+
+    p = {"id": 1, "uid": "P1", "name": "svc"}
+    # four db_access rows that are really one SQL Server reached several ways + an endpoint
+    comps = [
+        {"kind": "endpoint", "name": "GET /x", "metadata": {}},
+        {"kind": "db_access", "name": "ADO.NET SQL Server", "metadata": {"technology": "ADO.NET SQL Server"}},
+        {"kind": "db_access", "name": "SqlCommand", "metadata": {"technology": "SqlCommand"}},
+        {"kind": "db_access", "name": "SqlConnection", "metadata": {"technology": "SqlConnection"}},
+        {"kind": "db_access", "name": "raw SQL", "metadata": {"technology": "raw SQL"}},
+    ]
+    dfd = D._dfd_page(p, comps)
+    stores = [n for n in dfd.nodes if n.shape == "store"]
+    assert len(stores) == 1 and stores[0].title == "Database: SQL Server"
+    # data stores and external systems are sized to content, not the old fixed 13in (832px)
+    assert all(n.w <= 6.0 for n in dfd.nodes if n.shape == "store" or (n.shape == "ext" and n.title.startswith("External:")))
+
+    # no recognisable engine -> one generic logical database, still not one-per-mechanism
+    comps2 = [{"kind": "db_access", "name": "repository CustomerRepository", "metadata": {"technology": "repository CustomerRepository"}},
+              {"kind": "db_access", "name": "JdbcTemplate", "metadata": {"technology": "JdbcTemplate"}}]
+    stores2 = [n for n in D._dfd_page(p, comps2).nodes if n.shape == "store"]
+    assert len(stores2) == 1 and stores2[0].title == "Database"

@@ -22,6 +22,16 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **C# / .NET cross-file (project-level) taint analysis (roadmap: C# taint, second slice)** — extends the
+  `cia.security.taint_project` cross-file engine (already serving Java and JS/TS) to C#, following request input
+  **across files**: input read in one `.cs` file that is passed into a method defined in another file which
+  reaches an injection sink is reported on the caller side (rules `CIA-TAINT-CSHARP-XF-*`, low confidence, scanner
+  `cia-taint`, `basis = cross_file_data_flow`). The engine gained a per-language `code_only` hook so the C# group
+  uses the interpolation-aware `code_only_cs` (a value inside `$"... {x}"` is followed across files too); Java/JS
+  behaviour is unchanged. Wired into `cia/security/phase.py` (`_regex_project_taint`, respecting the
+  `analysis.interprocedural_taint` toggle); same-file flows stay per-file (no duplication). Coverage matrix
+  (`cia/coverage/reference.py`) now records the taint detector as covering C# (and the reflected-XSS / path CWEs
+  the engines actually assert). New unit + end-to-end pipeline tests in `tests/test_security_taint_project.py`.
 - **C# / .NET cross-function (same-file) taint analysis (roadmap: C# taint, first slice)** — brings CIA's
   data-flow tracking to C#, the core of the Microsoft/.NET world and of D365 F&O extensions (previously C# was
   pattern-only). A new `cia/security/taint_csharp.py` engine (mirroring `taint_java`, on the regex + brace

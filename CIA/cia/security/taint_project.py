@@ -1,6 +1,7 @@
 """Project-level, **cross-file** data-flow (taint) analysis.
 
-The per-file engines (``taint_js``, ``taint_java``) follow a value across functions *within one file*. This
+The per-file engines (``taint_js``, ``taint_java``, ``taint_csharp``) follow a value across functions *within one
+file*. This
 module follows it **across files**: request input read in one file that is passed into a function/method defined
 in *another* file which reaches an injection sink is reported — the shape that dominates real codebases (and the
 OWASP Benchmark, where the sink lives in a shared helper class).
@@ -83,6 +84,7 @@ class _Spec:
     analysis: str
     src_params_of: object = None  # (func) -> set[str]; None => func.src_params or empty
     cat_sanitizers: dict = field(default_factory=dict)  # category -> sanitizers that neutralize that sink only
+    code_only: object = code_only  # (expr) -> expr; blanks string text but keeps interpolation holes (C# overrides)
 
 
 class _Project:
@@ -122,7 +124,7 @@ class _Project:
         if not expr:
             return False
         expr = blank_allowlist_strips(expr, self.spec.strip_family)  # allow-list strip on the raw text first
-        expr = self.spec.blank_sanitizers(code_only(expr))
+        expr = self.spec.blank_sanitizers(self.spec.code_only(expr))
         if category and category in self.spec.cat_sanitizers:
             expr = blank_sanitizers(expr, self.spec.cat_sanitizers[category], allow_receiver=True)
         if self.spec.source_re.search(expr):
@@ -299,6 +301,20 @@ def analyze_java_project(files: dict[str, str]) -> list[ProjectTaintFinding]:
         strip_family="c", build_funcs=tj._build_funcs, sinks_on=tj.java_sinks_on,
         source_re=tj._SOURCE_RE, blank_sanitizers=tj._blank_sanitizers,
         rule_prefix="CIA-TAINT-JAVA-XF-", analysis="java_taint", cat_sanitizers=tj._CAT_SANITIZERS,
+    )
+    return _run_project(files, spec)
+
+
+def analyze_csharp_project(files: dict[str, str]) -> list[ProjectTaintFinding]:
+    """Cross-file C# taint. ``files`` maps rel_path -> source for one project's .cs files. Uses the C#-aware
+    ``code_only_cs`` so a value inside an interpolated string (``$"... {x}"``) is still followed across files."""
+    from cia.security import taint_csharp as tc
+
+    spec = _Spec(
+        strip_family="cs", build_funcs=tc._build_funcs, sinks_on=tc.csharp_sinks_on,
+        source_re=tc._SOURCE_RE, blank_sanitizers=tc._blank_sanitizers,
+        rule_prefix="CIA-TAINT-CSHARP-XF-", analysis="csharp_taint", cat_sanitizers=tc._CAT_SANITIZERS,
+        code_only=tc.code_only_cs,
     )
     return _run_project(files, spec)
 

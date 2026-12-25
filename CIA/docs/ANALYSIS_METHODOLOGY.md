@@ -86,13 +86,15 @@ osv-scanner against a live vulnerability database when installed - the embedded 
 or current database and is only a fallback once a live scanner runs. When installed, checkov (and trivy's misconfig
 scanner) add infrastructure-as-code `misconfiguration` findings for Dockerfiles, Compose, Kubernetes and Terraform.
 
-For **Python, JavaScript/TypeScript and Java**, injection findings are additionally backed by **data-flow
+For **Python, JavaScript/TypeScript, Java and C#**, injection findings are additionally backed by **data-flow
 (taint) analysis**: CIA tracks values from request input (`request.*` / `input()` for Python; `req`/`request`/
-`process.argv` for JS/TS; `request.get*` and Spring `@RequestParam`-style parameters for Java) to
-SQL/command/path/SSRF/code-evaluation sinks, so a parameterised or sanitised query is not flagged while a query
-built from request data over several statements is. Within a file the analysis is cross-function (Python via
-`ast`; JS/TS and Java via the regex + brace scanner, no language parser is executed); it does not prove
-exploitability.
+`process.argv` for JS/TS; `request.get*` and Spring `@RequestParam`-style parameters for Java; `Request.*` /
+`Request["x"]` and ASP.NET Core `[FromQuery]`-style parameters for C#) to SQL/command/path/SSRF/code-evaluation
+sinks, so a parameterised or sanitised query is not flagged while a query built from request data over several
+statements is. Within a file the analysis is cross-function (Python via `ast`; JS/TS, Java and C# via the regex +
+brace scanner, no language parser is executed); it does not prove exploitability. For C# the engine also
+understands string interpolation (`$"... {userInput} ..."`, the dominant C# SQLi shape) and treats EF Core's
+parameterising APIs (`FromSqlInterpolated` / `FromSql`) as safe while flagging only the `*Raw` variants.
 
 An additional **cross-file taint** pass then follows the same request input *across files* within a project and
 writes `cia-taint` findings. For Python this is `cia/security/interproc.py` (rules `CIA-TAINT-IP-*`, two

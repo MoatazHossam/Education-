@@ -22,6 +22,25 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **C# / .NET cross-function (same-file) taint analysis (roadmap: C# taint, first slice)** — brings CIA's
+  data-flow tracking to C#, the core of the Microsoft/.NET world and of D365 F&O extensions (previously C# was
+  pattern-only). A new `cia/security/taint_csharp.py` engine (mirroring `taint_java`, on the regex + brace
+  scanner — no Roslyn/parser runs) follows request input — `Request.*` / `Request["x"]` / `HttpContext.Request`
+  and ASP.NET Core `[FromQuery]`/`[FromRoute]`/`[FromBody]`/`[FromForm]`/`[FromHeader]` parameters — into SQL
+  (ADO.NET `new SqlCommand`/`cmd.CommandText=`, Dapper `Query`/`Execute`, EF Core `FromSqlRaw`/`ExecuteSqlRaw`),
+  OS command (`Process.Start`/`ProcessStartInfo`/`psi.Arguments=`), file path (`File.*`/`Directory.*`/`new
+  FileStream`), SSRF (`new Uri`/`WebRequest.Create`/`HttpClient.*Async`/`WebClient.Download*`) and reflected XSS
+  (`Response.Write`/`Html.Raw`/`new HtmlString`) sinks — intra- and cross-function within a file. Rules
+  `CIA-TAINT-CSHARP-*` (same-function, medium confidence) and `CIA-TAINT-CSHARP-IP-*` (cross-function, low);
+  `metadata.basis = data_flow` drives the dashboard confidence badge, and the shared categories/CWEs mean
+  suggested fixes, SARIF, triage, de-dup and calibration all apply automatically. A C#-aware `code_only_cs`
+  understands **string interpolation** (`$"SELECT ... {userInput}"`, the dominant C# SQLi shape) and **verbatim**
+  strings (`@"..."`); EF Core's parameterising APIs (`FromSqlInterpolated`/`FromSql`) are treated as safe (only
+  the `*Raw` variants are sinks); universal coercion sanitizers (`int.Parse`/`Convert.To*`/`Enum.Parse`/…) and
+  category-specific HTML encoders (`HttpUtility.HtmlEncode`/`HtmlEncoder.Default.Encode`/… — XSS sink only) are
+  modelled. Honest limits: same-file only (cross-file is a later slice), name-based resolution, expression-bodied
+  `=>` members not analysed, un-annotated parameters not treated as sources (favours precision), candidate not
+  proof. Wired into `cia/security/scanner.py`; 21 new unit tests (`tests/test_security_taint_csharp.py`).
 - **Native Microsoft Visio (`.vsdx`) architecture diagrams** — a new `vsdx` report format emits
   `CIA_Architecture_<RUN>.vsdx` alongside the `.drawio`, built from the same page model (`build_pages`:
   portfolio map + per-project component / ERD / DFD pages). Unlike exporting the diagram to SVG — which

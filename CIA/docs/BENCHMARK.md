@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (270 labelled cases across 85 files; 22 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (274 labelled cases across 85 files; 22 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -212,12 +212,23 @@ That took several find → fix → re-measure loops, which is exactly what this 
     `classNum(MyClass)` and a class id taken from an existing record's type (`classIdGet(record)`) are left alone,
     so a safe dynamic dispatch over known types is not mis-flagged. X++ now scores precision 100% / recall 100%
     across sql/query/code/command/path/ssrf/xxe/cross_company/direct_sql/unsafe_reflection.
+20. **X++ insecure deserialization (CWE-502)** brought the existing `deserialization` category to X++. X++ reaches
+    the .NET type-reconstructing formatters (`BinaryFormatter`, `NetDataContractSerializer`, `SoapFormatter`,
+    `LosFormatter`, `ObjectStateFormatter`); deserializing attacker-influenced data with any of them allows object
+    injection / code execution via gadget chains. The detector flags a `.Deserialize()` / `.ReadObject()` call on
+    one — inline on `new <formatter>(...)` or through a variable whose nearest preceding declaration is one — and
+    leaves the type-bound deserializers (`DataContractSerializer` / `XmlSerializer` with a fixed type) alone, the
+    same native-vs-type-bound line the C# cases already draw. Resolving the receiver to its *nearest preceding*
+    declaration keeps the check element-local, so the same variable name reused with different types across two
+    methods of one class is scored correctly (an adversarial case in the corpus). X++ now scores precision 100% /
+    recall 100% across sql/query/code/command/path/ssrf/xxe/cross_company/direct_sql/unsafe_reflection/
+    deserialization.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 270 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 274 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

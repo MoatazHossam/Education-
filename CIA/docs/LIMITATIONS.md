@@ -88,6 +88,14 @@ tools or partially analysed files). This page lists the standing ones.
   parser configuration, not about whether untrusted XML actually reaches that parser, so a finding is a
   static-risk *candidate*; it does not track the XML source, and a parser hardened in a different method or through
   a shared helper than the one that loads the XML may be mis-rated.
+- X++ cross-company access (`XPP-SEC-XCOMPANY`, CWE-284) flags, as a legal-entity *data-isolation* candidate, a
+  `crossCompany` select not restricted to a specific company set, and a `changeCompany()` whose target derives
+  from user input. Cross-company access is sometimes legitimate (consolidation, authorised cross-entity work), so
+  every hit is a *candidate* to review against the user's granted companies, not a confirmed leak — this is the
+  confidentiality lens on the same construct the performance note (`XPP-BP-008`) already reports, not a claim of
+  exploitability. The check is intraprocedural text analysis: it does not know which companies the running user is
+  actually granted, and a dynamic-but-not-input `changeCompany` (e.g. iterating a record's `dataAreaId`) is left
+  unflagged to keep precision high, so a genuine isolation issue reached only through such a path can be missed.
 - Overlayering is reported only with metadata evidence; otherwise "insufficient evidence".
 - Performance items are static risk indicators or runtime-verification requirements, never runtime facts.
 - Segregation of Duties is name-based *candidates* (SEC-D365-003) by default. With a supplied business SoD matrix

@@ -49,6 +49,12 @@ Concrete, evidence-backed outputs that a D365 practice lead immediately recognis
   or document configured to resolve DTDs / external entities (`DtdProcessing::Parse`, non-null `XmlResolver`).
   Element-scoped static text analysis of the extracted X++ — never the compiler, never a runtime assertion. No
   mainstream SAST tool analyses X++ at all.
+- **Cross-company / legal-entity isolation in X++ (CWE-284)** — the DataAreaId isolation boundary read as a
+  *security* concern, not just a performance one: an unrestricted `crossCompany` select reads across every legal
+  entity the user can see, and a `changeCompany()` whose target comes from user input lets the caller choose whose
+  company data is touched. Flagged as **candidates** (cross-company access is sometimes authorised), to review
+  against the user's granted companies — the confidentiality lens that sits beside the existing volume/performance
+  note.
 - **Best Practice suppressions** — every `<Model>_BPSuppressions.xml` entry the previous team chose to hide,
   listed with its rule and justification (and a count of those with no justification). This slide alone often
   sells the engagement.

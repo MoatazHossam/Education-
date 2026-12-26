@@ -22,6 +22,20 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O cross-company detection as a security concern (roadmap: "unrivalled" X++ security
+  slice)** — adds `XPP-SEC-XCOMPANY` (**CWE-284**), reframing the legal-entity (DataAreaId) isolation boundary as
+  a confidentiality concern rather than only a performance one. Flags an unrestricted `crossCompany` select
+  (reads across every legal entity the user can see — a *pattern* candidate) and a `changeCompany()` whose target
+  derives from a user-input getter (the caller chooses whose company data is touched — a *data-flow* candidate),
+  while treating a `crossCompany : <container>` / `dataAreaId` restriction and a literal `changeCompany("USMF")`
+  (the existing `XPP-BP-004` hardcoded-company smell) as safe. A dynamic-but-not-input `changeCompany` is left
+  unflagged to keep precision high. Every hit is a *candidate* to review against the user's granted companies —
+  cross-company access is sometimes authorised — and the existing performance note (`XPP-BP-008`) is unchanged,
+  so this is an added lens, not a replacement. `find_xpp_security` now aggregates the five injection families,
+  XXE and cross-company; the full corpus is **257 labelled cases across 85 files at 100% precision/recall**.
+  (`cia/d365/rules.py`, `cia/d365/phase.py`; coverage catalogue `cia/coverage/reference.py`; tests in
+  `tests/test_d365_xpp_cmd_path.py`, `tests/test_benchmark.py`; docs in `BENCHMARK.md`, `LIMITATIONS.md`,
+  `D365_POSITIONING.md`.)
 - **X++ / Dynamics 365 F&O unsafe-XML (XXE) detection (roadmap: "unrivalled" X++ security slice)** — adds
   `XPP-SEC-XXE` (**CWE-611**): an XML reader or document configured to resolve DTDs / external entities —
   `DtdProcessing` set to `Parse` (setter or property assignment) or a non-null `XmlResolver` — is flagged, while

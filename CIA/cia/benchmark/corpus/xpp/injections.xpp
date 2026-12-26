@@ -1,7 +1,9 @@
-// Benchmark corpus - X++ / Dynamics 365 F&O injection and unsafe-XML (XXE) security candidates.
-// VULN lines build the SQL / X++ / command / path / URL from a user-input getter (form control, dialog, args),
-// or configure an XML parser to resolve DTDs / external entities; SAFE look-alikes use a literal, a value not
-// derived from input, or a hardened XML configuration, so they must not be flagged.
+// Benchmark corpus - X++ / Dynamics 365 F&O injection, unsafe-XML (XXE) and cross-company (legal-entity
+// isolation) security candidates. VULN lines build the SQL / X++ / command / path / URL from a user-input getter
+// (form control, dialog, args), configure an XML parser to resolve DTDs / external entities, or access data
+// across legal entities without a company restriction / with an input-chosen company; SAFE look-alikes use a
+// literal, a value not derived from input, a hardened XML configuration, or a company-restricted access, so they
+// must not be flagged.
 class CIABenchmarkInjections
 {
     public void vulnSqlInjection(Args _args)
@@ -84,5 +86,42 @@ class CIABenchmarkInjections
         settings.set_DtdProcessing(System.Xml.DtdProcessing::Prohibit); // BENCH-SAFE: xxe
         System.Xml.XmlDocument doc = new System.Xml.XmlDocument();
         doc.set_XmlResolver(null); // BENCH-SAFE: xxe
+    }
+
+    public void vulnCrossCompanyUnrestricted()
+    {
+        CustTable custTable;
+        while select crossCompany custTable where custTable.Balance > 0 // BENCH-VULN: cross_company cwe=CWE-284
+        {
+            info(custTable.AccountNum);
+        }
+    }
+
+    public void vulnChangeCompanyFromInput(Args _args)
+    {
+        changeCompany(_args.parm()) // BENCH-VULN: cross_company cwe=CWE-284
+        {
+            CustTable custTable;
+            select firstonly custTable;
+        }
+    }
+
+    public void safeCrossCompanyRestricted()
+    {
+        CustTable custTable;
+        container companies = ["usmf", "usrt"];
+        while select crossCompany : companies custTable // BENCH-SAFE: cross_company
+        {
+            info(custTable.AccountNum);
+        }
+    }
+
+    public void safeChangeCompanyLiteral()
+    {
+        changeCompany("USMF") // BENCH-SAFE: cross_company
+        {
+            CustTable custTable;
+            select firstonly custTable;
+        }
     }
 }

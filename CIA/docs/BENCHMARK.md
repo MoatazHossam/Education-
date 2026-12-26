@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (253 labelled cases across 85 files; 18 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (257 labelled cases across 85 files; 19 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -173,11 +173,23 @@ That took several find → fix → re-measure loops, which is exactly what this 
     distinction explicit. An `==` comparison and a bare property read are deliberately not flagged. X++ scores
     precision 100% / recall 100% across sql/code/command/path/ssrf/xxe.
 
+16. **X++ cross-company / legal-entity isolation (CWE-284)** reframed a *performance* note as a *security*
+    dimension. In D365 F&O each legal entity is isolated by `DataAreaId`; a `crossCompany` select that is not
+    restricted to a specific company set reads across every legal entity the running user can see, and a
+    `changeCompany(x)` switches the data partition — when `x` derives from a user-input getter the caller chooses
+    whose company data is read/written. The detector flags an unrestricted `crossCompany` (pattern candidate) and
+    an input-chosen `changeCompany` (data-flow), while treating a `crossCompany : <container>` / `dataAreaId`
+    restriction and a literal `changeCompany("USMF")` (a hardcoded-company smell, already `XPP-BP-004`) as safe.
+    A dynamic-but-not-input `changeCompany` is deliberately left unflagged to keep precision high, since
+    cross-company iteration is common and often authorised. The existing performance note (`XPP-BP-008`) is
+    unchanged; this adds the confidentiality lens alongside it. X++ now scores precision 100% / recall 100%
+    across sql/code/command/path/ssrf/xxe/cross_company.
+
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 253 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 257 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

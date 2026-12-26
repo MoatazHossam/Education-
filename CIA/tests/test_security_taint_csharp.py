@@ -222,3 +222,45 @@ class R { public void Get() {
 def test_never_raises_on_garbage():
     for junk in ("", "class {{{ ))) $\"{{{", "public void f( {", '@"unterminated', '$"{'):
         assert analyze_csharp_taint(junk) == []
+
+
+# --------------------------------------------------------------------------- insecure deserialization (CWE-502)
+def test_deserialization_binaryformatter_on_request_data_is_flagged():
+    src = """
+class R { public object Get(HttpRequest Request) {
+  var ms = new MemoryStream(Convert.FromBase64String(Request.Form["blob"]));
+  return new BinaryFormatter().Deserialize(ms);
+}}"""
+    recs = _rules(src)
+    assert any(r.rule_id == "CIA-TAINT-CSHARP-DESER" and r.cwe == "CWE-502" for r in recs)
+
+
+def test_deserialization_flagged_even_when_method_returns_object():
+    # Regression: a C# method returning `object` was parsed as a type, not a function, so its body was skipped.
+    src = """
+class R { public object Load(HttpRequest Request) {
+  return new BinaryFormatter().Deserialize((Stream)Request.Form["blob"]);
+}}"""
+    assert any(r.rule_id == "CIA-TAINT-CSHARP-DESER" for r in _rules(src))
+
+
+def test_deserialization_typed_json_and_xml_are_not_flagged():
+    # Type-bound deserializers cannot be coerced into arbitrary gadget types => not a taint sink here.
+    for safe in (
+        'return JsonConvert.DeserializeObject<Foo>(Request.Form["blob"]);',
+        'return new JavaScriptSerializer().Deserialize<Foo>(Request.Form["blob"]);',
+        'var ser = new XmlSerializer(typeof(Foo)); return (Foo)ser.Deserialize(input);',
+    ):
+        src = "class R { public object Get(HttpRequest Request, Stream input) { %s }}" % safe
+        assert not any(r.category == "deserialization" for r in _rules(src)), safe
+
+
+def test_deserialization_constant_payload_is_not_flagged():
+    src = """
+class R { public object Get() {
+  var ms = new MemoryStream(File.ReadAllBytes("/etc/app/trusted.bin"));
+  return new BinaryFormatter().Deserialize(ms);
+}}"""
+    # No request-derived data reaches the deserializer, so the data-flow engine stays quiet
+    # (the mere use of BinaryFormatter is the pattern rule's job, not this engine's).
+    assert not any(r.rule_id == "CIA-TAINT-CSHARP-DESER" for r in _rules(src))

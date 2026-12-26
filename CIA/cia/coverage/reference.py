@@ -180,9 +180,9 @@ class ExtraDetector:
 EXTRA_DETECTORS: tuple[ExtraDetector, ...] = (
     ExtraDetector(
         "data-flow", "cia-taint",
-        cwes=frozenset({"CWE-89", "CWE-78", "CWE-95", "CWE-74", "CWE-918", "CWE-79", "CWE-22"}),
+        cwes=frozenset({"CWE-89", "CWE-78", "CWE-95", "CWE-74", "CWE-918", "CWE-79", "CWE-22", "CWE-502"}),
         note="Intra/interprocedural and cross-file taint tracking from request sources to injection sinks "
-        "(SQL/command/path/SSRF/code-eval/reflected-XSS).",
+        "(SQL/command/path/SSRF/code-eval/reflected-XSS/insecure-deserialization).",
         languages=frozenset({"python", "javascript", "typescript", "java", "csharp"}),
     ),
     ExtraDetector(

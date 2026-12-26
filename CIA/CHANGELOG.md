@@ -22,6 +22,20 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **C# / .NET insecure-deserialization taint + benchmark corpus (roadmap: C# taint, third slice)** — the C#
+  taint engine now tracks request data into native .NET formatters that instantiate arbitrary types
+  (`BinaryFormatter`, `SoapFormatter`, `NetDataContractSerializer`, `LosFormatter`, `ObjectStateFormatter`) named
+  in the same statement as the deserialize call — a new **CWE-502** data-flow sink (rules
+  `CIA-TAINT-CSHARP-DESER` same-file, `CIA-TAINT-CSHARP-XF-DESER` cross-file), both within a file and across files.
+  Type-bound deserializers (`JsonConvert.DeserializeObject<T>`, `XmlSerializer(typeof(T))`,
+  `JavaScriptSerializer().Deserialize<T>`) are deliberately not treated as data-flow sinks (the configuration-
+  dependent cases stay with the `CIA-SEC-DESER-DOTNET` pattern rule). Fixed a shared-parser gap found while
+  building this: a C# method whose **return type is `object`** (common for deserializers) was misclassified as a
+  type rather than a function, so its body was never scanned — `object` is now treated as a type *reference*, not
+  a declaration keyword, for C#/Java/JS/Python. The benchmark corpus gained a C# `deserialization.cs` and a
+  `taint_flow.cs` (interpolation SQLi, EF raw vs `FromSqlInterpolated`, path traversal); the labelled corpus is
+  now 238 cases across 84 files at precision 100% / recall 100%. Coverage matrix records CWE-502 under the taint
+  detector. New unit tests for the sink, the `object`-return parser fix, and the cross-file flow.
 - **C# / .NET cross-file (project-level) taint analysis (roadmap: C# taint, second slice)** — extends the
   `cia.security.taint_project` cross-file engine (already serving Java and JS/TS) to C#, following request input
   **across files**: input read in one `.cs` file that is passed into a method defined in another file which

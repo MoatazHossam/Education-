@@ -94,12 +94,18 @@ sinks, so a parameterised or sanitised query is not flagged while a query built 
 statements is. Within a file the analysis is cross-function (Python via `ast`; JS/TS, Java and C# via the regex +
 brace scanner, no language parser is executed); it does not prove exploitability. For C# the engine also
 understands string interpolation (`$"... {userInput} ..."`, the dominant C# SQLi shape) and treats EF Core's
-parameterising APIs (`FromSqlInterpolated` / `FromSql`) as safe while flagging only the `*Raw` variants.
+parameterising APIs (`FromSqlInterpolated` / `FromSql`) as safe while flagging only the `*Raw` variants. The C#
+engine additionally tracks request data into **insecure-deserialization** sinks (CWE-502) — the native .NET
+formatters that can instantiate arbitrary types (`BinaryFormatter`, `SoapFormatter`, `NetDataContractSerializer`,
+`LosFormatter`, `ObjectStateFormatter`) — while type-bound deserializers (`JsonConvert.DeserializeObject<T>`,
+`XmlSerializer(typeof(T))`) are left to the pattern layer. C# taint runs both within a file and, like Java and
+JS/TS, across files (a request read in one file reaching a sink in another).
 
 An additional **cross-file taint** pass then follows the same request input *across files* within a project and
 writes `cia-taint` findings. For Python this is `cia/security/interproc.py` (rules `CIA-TAINT-IP-*`, two
-read-only AST passes); for Java and JS/TS it is `cia/security/taint_project.py` (rules `CIA-TAINT-JAVA-XF-*` /
-`CIA-TAINT-JS-XF-*`, the regex engine's project-level counterpart, with JS and TS analysed together). All three
+read-only AST passes); for Java, JS/TS and C# it is `cia/security/taint_project.py` (rules
+`CIA-TAINT-JAVA-XF-*` / `CIA-TAINT-JS-XF-*` / `CIA-TAINT-CSHARP-XF-*`, the regex engine's project-level
+counterpart, with JS and TS analysed together). They all
 compute conservative per-function summaries in a fixpoint (can the function return request input? which
 parameters flow to its return value, and which reach a sink?), then report request input that is **returned** by
 one function and reaches a sink in another, or **passed into** a function that reaches a sink with that argument

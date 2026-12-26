@@ -7,8 +7,9 @@ date", never a blanket "X% accurate".
 ## What it measures
 
 The harness runs CIA's **real** per-file security scan (`cia.security.scanner.scan_text` — the same pattern
-rules, secret detection and Python taint the analysis worker uses) over a corpus of files whose vulnerabilities
-are labelled, matches the findings to the labels, and computes, per category and overall:
+rules, secret detection and same-file data-flow taint (Python, JavaScript/TypeScript, Java and C#) the analysis
+worker uses) over a corpus of files whose vulnerabilities are labelled, matches the findings to the labels, and
+computes, per category and overall:
 
 - **Precision** = TP / (TP + FP) — of the things flagged, how many were real. Measured on *safe look-alike* cases.
 - **Recall** = TP / (TP + FN) — of the real vulnerabilities, how many were caught. Measured on *vulnerable* cases.
@@ -55,7 +56,8 @@ corpus honest: never tune a case just to make the score look better.
 
 - The result describes **only this corpus**, for **only the categories it labels**, with a specific CIA version
   on a specific date. Benchmark performance is **not** a guarantee for any particular real-world codebase.
-- Only the **per-file static detectors** are measured here (pattern rules + secrets + Python taint). Live SCA,
+- Only the **per-file static detectors** are measured here (pattern rules + secrets + same-file taint for
+  Python, JavaScript/TypeScript, Java and C#). Live SCA,
   external tools (Semgrep/Trivy/…), filename and IaC checks are out of this harness's scope and are evaluated
   separately.
 - **Absence of findings is never evidence of security**, on the benchmark or on real code.
@@ -63,7 +65,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (222 labelled cases across 82 files; 17 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (238 labelled cases across 84 files; 18 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -126,11 +128,24 @@ That took several find → fix → re-measure loops, which is exactly what this 
     `${}` query injection and `new URL("...${}")` SSRF — closed with three rules, safe look-alikes
     (argument-list `.execute()`, a parameterised query, a static URL) not flagged.
 
+12. **C# data-flow and insecure deserialization** extended the corpus to exercise CIA's new C# taint engine, not
+    just its pattern rules. Cases were added for C# **string-interpolation** SQL injection (`$"… {id}"`), **EF
+    Core** raw vs parameterising APIs (`FromSqlRaw` flagged, `FromSqlInterpolated` *not* flagged — a distinction
+    only data-flow makes), path traversal, and a new **`deserialization`** (CWE-502) category with native .NET
+    formatters (`BinaryFormatter`/`ObjectStateFormatter`, and Json.NET `TypeNameHandling.All`) as the vulnerable
+    cases and type-bound deserializers (`JsonConvert.DeserializeObject<T>`, `XmlSerializer(typeof(T))`,
+    `JavaScriptSerializer().Deserialize<T>`) as the safe look-alikes. Building these surfaced a real parser gap —
+    a C# method whose **return type is `object`** (common for deserializers) was misclassified by the shared block
+    parser as a *type* rather than a *function*, so its body was never scanned; `object` was removed from the
+    type-declaration keywords for these languages (it is a type *reference*, not a declaration keyword, in
+    C#/Java/JS/Python), and the cases flip to true positives. All back to 100% with the safe look-alikes not
+    flagged.
+
 The corpus now also covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 222 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 238 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

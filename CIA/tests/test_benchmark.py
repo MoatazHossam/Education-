@@ -95,6 +95,9 @@ def test_run_benchmark_on_default_corpus():
     assert m["by_category"]["format_string"]["recall"] == 1.0
     assert m["by_category"]["format_string"]["precision"] == 1.0
     assert m["by_category"]["dangerous_function"]["recall"] == 1.0
+    # Insecure deserialization (CWE-502): native .NET formatters flagged, type-bound deserializers not.
+    assert m["by_category"]["deserialization"]["recall"] == 1.0
+    assert m["by_category"]["deserialization"]["precision"] == 1.0
     o = m["overall"]
     # Overall counts are internally consistent and no safe case is mis-flagged in these stable categories.
     assert o["tp"] + o["fn"] >= 10            # at least the labelled vulnerabilities

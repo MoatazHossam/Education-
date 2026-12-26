@@ -62,6 +62,7 @@ _CMDI = ("CMDI", "command_injection", "CWE-78", Severity.HIGH, "OS command")
 _PATH = ("PATH", "path_traversal", "CWE-22", Severity.HIGH, "file path")
 _SSRF = ("SSRF", "ssrf", "CWE-918", Severity.HIGH, "outbound request")
 _XSS = ("XSS", "xss", "CWE-79", Severity.MEDIUM, "HTTP response")
+_DESER = ("DESER", "deserialization", "CWE-502", Severity.HIGH, "type-building deserializer")
 
 # ADO.NET / Dapper / EF-Core raw SQL executors (methods carrying the SQL text as their first argument).
 _SQL_METHODS = (
@@ -85,6 +86,14 @@ _SSRF_CTORS = ("Uri", "HttpRequestMessage")
 _SSRF_METHODS = ("GetAsync", "GetStringAsync", "GetByteArrayAsync", "GetStreamAsync", "PostAsync", "PutAsync",
                  "DeleteAsync", "PatchAsync", "SendAsync", "DownloadString", "DownloadStringAsync", "DownloadData",
                  "DownloadDataAsync", "DownloadFile", "DownloadFileAsync", "OpenReadAsync")
+# Native .NET formatters that instantiate arbitrary types from the payload (the classic RCE gadget surface).
+# Treated as a taint sink only when request data reaches the deserialized stream/string AND a dangerous formatter
+# is named in the same statement (so safe typed deserializers like JsonSerializer/XmlSerializer never match). The
+# *mere use* of these (regardless of data-flow) is already flagged by the pattern rule CIA-SEC-DESER-DOTNET;
+# this engine upgrades the request-data-reaches-it case to a data-flow finding. Deserializers whose safety depends
+# on configuration (JavaScriptSerializer with a type resolver, Json.NET with TypeNameHandling) stay pattern-only.
+_DESER_TYPES = ("BinaryFormatter", "SoapFormatter", "NetDataContractSerializer", "LosFormatter", "ObjectStateFormatter")
+_DESER_METHODS = ("Deserialize", "UnsafeDeserialize", "DeserializeMethodResponse", "ReadObject")
 # Universal sanitizers: the result is a number/enum/guid/bool (or an exception), so it cannot carry a payload.
 _SANITIZERS = (
     "int.Parse", "Int32.Parse", "int.TryParse", "Int32.TryParse", "long.Parse", "Int64.Parse",
@@ -329,6 +338,13 @@ def csharp_sinks_on(line: str, func: object = None) -> list[tuple]:
         emit(_XSS, m)
     for m in re.finditer(r"\bnew\s+(?:[\w.]*\.)?HtmlString\s*\(", line):
         emit(_XSS, m)
+    # --- insecure deserialization (CWE-502): a dangerous formatter named in the same statement as the
+    #     deserialize call, so request data reaching the payload is a data-flow finding. ---
+    _deser_re = re.compile(
+        r"\b(?:new\s+)?(?:[\w.]*\.)?(?:" + "|".join(_DESER_TYPES) + r")\b[^;{}=]*?\.\s*(?:"
+        + "|".join(_DESER_METHODS) + r")\s*(?:<[^;{}()<>]*>)?\s*\(")
+    for m in _deser_re.finditer(line):
+        emit(_DESER, m)
     return results
 
 

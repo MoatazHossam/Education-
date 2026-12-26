@@ -286,6 +286,25 @@ def test_csharp_empty_and_broken_safe():
     assert analyze_csharp_project({"x.cs": "public class { broken {{{ ;;; $\"{"}) == []
 
 
+def test_csharp_cross_file_insecure_deserialization():
+    files = {
+        "Ctrl.cs": (
+            "public class C {\n"
+            "  public object Get(HttpRequest Request) { var b = Request.Form[\"blob\"]; return Helper.Load(b); }\n"
+            "}\n"
+        ),
+        "Helper.cs": (
+            "public static class Helper {\n"
+            "  public static object Load(byte[] data) {\n"
+            "    return new BinaryFormatter().Deserialize(new MemoryStream(data));\n"
+            "  }\n"
+            "}\n"
+        ),
+    }
+    res = analyze_csharp_project(files)
+    assert any(f.rule_id == "CIA-TAINT-CSHARP-XF-DESER" and f.cwe == "CWE-502" for f in res)
+
+
 # ---- end-to-end through the pipeline (proves it reaches the DB that the dashboard reads) ----------
 
 _JS_PROJECT = {

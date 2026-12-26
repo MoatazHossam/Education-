@@ -29,12 +29,25 @@ tools or partially analysed files). This page lists the standing ones.
   and X++ use comment/string-aware **pattern** analysis with brace matching. Pattern analysis can miss constructs
   (macros, unusual formatting, generated code) and does not resolve types, overloads or call targets.
 - Complexity for non-Python languages is a **keyword-count estimate**, labelled as such.
-- Data-flow / taint analysis covers **Python, JavaScript/TypeScript and Java** and is a high-signal *candidate*,
-  never a proof: a cross-function pass within a file, plus a cross-file pass that follows request input across
-  files, both using name-based call resolution (dynamic dispatch, monkey-patching, `getattr`/reflection are not
-  followed; cross-file matches are lower confidence). Python uses an AST; JS/TS and Java use the regex + brace
-  scanner (no language parser runs), so they are more heuristic. For every other language, injection findings are
-  patterns ("user input may reach a query"), not data flow. No pass proves exploitability.
+- Data-flow / taint analysis covers **Python, JavaScript/TypeScript, Java and C#** and is a high-signal
+  *candidate*, never a proof: a cross-function pass within a file plus a cross-file pass across the project, using
+  name-based call resolution (dynamic dispatch, monkey-patching, `getattr`/reflection are not followed; cross-file
+  matches are lower confidence). Python uses an AST; JS/TS, Java and C# use the regex + brace scanner (no language
+  parser runs), so they are more heuristic. C# **expression-bodied members** (`=> expr` with no brace body) are
+  not analysed, and the un-annotated-parameter case is treated as not-a-source (conservative, favours precision).
+  For every other language, injection findings are patterns ("user input may reach a query"), not data flow. No
+  pass proves exploitability.
+- The taint engine and the pattern rules run **independently** and their findings are unioned, so the pattern
+  layer can over-flag a case the taint layer would clear: e.g. `new SqlCommand($"… {id}")` after
+  `var id = int.Parse(request…)` is safe (the taint engine, which models `int.Parse` as a coercion sanitizer,
+  stays quiet) yet the line-local interpolated-SQL **pattern** rule still flags it. Prefer the `data_flow`-basis
+  findings (shown with a higher-confidence badge) when triaging; a pattern-only hit on an interpolated/concatenated
+  query is a weaker signal.
+- Insecure deserialization: the C# taint engine flags request data reaching a **native .NET formatter**
+  (`BinaryFormatter`/`SoapFormatter`/`NetDataContractSerializer`/`LosFormatter`/`ObjectStateFormatter`) named in
+  the same statement as the deserialize call; a formatter stored in a variable and deserialized on a later line,
+  and configuration-dependent cases (`JavaScriptSerializer` with a type resolver, Json.NET `TypeNameHandling`),
+  are left to the `CIA-SEC-DESER-DOTNET` pattern rule instead.
 - Import resolution is static and convention-based (Python packages, relative JS imports, Java/PHP paths, C#
   namespaces); dynamic imports, path aliases, dependency injection and reflection are not resolved.
 - Projects are never built or executed, so runtime behaviour, configuration-dependent paths and generated code

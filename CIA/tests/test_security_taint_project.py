@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from cia.database.models import SecurityFinding
 from cia.database.session import session_scope
-from cia.security.taint_project import analyze_java_project, analyze_js_project
+from cia.security.taint_project import analyze_csharp_project, analyze_java_project, analyze_js_project
 
 
 def test_cross_file_sql_injection_through_helper():
@@ -224,6 +224,87 @@ def test_js_empty_and_broken_safe():
     assert analyze_js_project({"x.js": "function ( { broken {{{ ;;;"}) == []
 
 
+# ---- C# cross-file --------------------------------------------------------------------------------
+def test_csharp_cross_file_sql_injection_through_helper():
+    files = {
+        "Controller.cs": (
+            "public class Ctrl {\n"
+            "  public void Get() { var id = Request.QueryString[\"id\"]; Repo.Lookup(id); }\n"
+            "}\n"
+        ),
+        "Repo.cs": (
+            "public static class Repo {\n"
+            "  public static void Lookup(string q) {\n"
+            "    var cmd = new SqlCommand(\"SELECT * FROM t WHERE id=\" + q, conn); cmd.ExecuteReader();\n"
+            "  }\n"
+            "}\n"
+        ),
+    }
+    res = analyze_csharp_project(files)
+    assert res, "expected a cross-file C# SQLi finding"
+    f = res[0]
+    assert f.rule_id == "CIA-TAINT-CSHARP-XF-SQLI" and f.category == "sql_injection" and f.cwe == "CWE-89"
+    assert f.path == "Controller.cs"  # reported on the caller side
+    assert f.metadata.get("callee_path") == "Repo.cs"
+    assert f.metadata.get("basis") == "cross_file_data_flow"
+
+
+def test_csharp_cross_file_follows_interpolation_at_the_caller():
+    files = {
+        "Api.cs": (
+            "public class Api {\n"
+            "  public void Run() { var name = Request.Form[\"name\"]; Db.Exec($\"X {name}\"); }\n"
+            "}\n"
+        ),
+        "Db.cs": "public static class Db { public static void Exec(string sql) { conn.Execute(sql); } }\n",
+    }
+    assert any(f.rule_id == "CIA-TAINT-CSHARP-XF-SQLI" for f in analyze_csharp_project(files))
+
+
+def test_csharp_cross_file_safe_when_caller_sanitizes():
+    files = {
+        "C.cs": "public class C { public void Get() { var id = int.Parse(Request.QueryString[\"id\"]); Repo.Lookup(id); } }\n",
+        "R.cs": "public static class Repo { public static void Lookup(string q) { var cmd = new SqlCommand(\"..\" + q, conn); } }\n",
+    }
+    assert analyze_csharp_project(files) == []
+
+
+def test_csharp_same_file_flow_is_not_reported_by_project_engine():
+    files = {
+        "One.cs": (
+            "public class One {\n"
+            "  void Sink(string s) { var cmd = new SqlCommand(s, conn); }\n"
+            "  public void Get() { var id = Request.QueryString[\"id\"]; Sink(id); }\n"
+            "}\n"
+        ),
+    }
+    assert analyze_csharp_project(files) == []  # same-file flow is covered per-file in scan_text
+
+
+def test_csharp_empty_and_broken_safe():
+    assert analyze_csharp_project({}) == []
+    assert analyze_csharp_project({"x.cs": "public class { broken {{{ ;;; $\"{"}) == []
+
+
+def test_csharp_cross_file_insecure_deserialization():
+    files = {
+        "Ctrl.cs": (
+            "public class C {\n"
+            "  public object Get(HttpRequest Request) { var b = Request.Form[\"blob\"]; return Helper.Load(b); }\n"
+            "}\n"
+        ),
+        "Helper.cs": (
+            "public static class Helper {\n"
+            "  public static object Load(byte[] data) {\n"
+            "    return new BinaryFormatter().Deserialize(new MemoryStream(data));\n"
+            "  }\n"
+            "}\n"
+        ),
+    }
+    res = analyze_csharp_project(files)
+    assert any(f.rule_id == "CIA-TAINT-CSHARP-XF-DESER" and f.cwe == "CWE-502" for f in res)
+
+
 # ---- end-to-end through the pipeline (proves it reaches the DB that the dashboard reads) ----------
 
 _JS_PROJECT = {
@@ -272,3 +353,39 @@ def test_js_cross_file_respects_interproc_toggle(cia_home, make_zip, run_pipelin
                 SecurityFinding.run_id == run_id, SecurityFinding.rule_id == "CIA-TAINT-JS-XF-CMDI")
         ).scalars().all()
     assert rows == []
+
+
+_CSHARP_PROJECT = {
+    "app/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\"></Project>\n",
+    "app/Controller.cs": (
+        "public class Ctrl {\n"
+        "  public void Get() {\n"
+        "    var id = Request.QueryString[\"id\"];\n"
+        "    Repo.Lookup(id);\n"
+        "  }\n"
+        "}\n"
+    ),
+    "app/Repo.cs": (
+        "public static class Repo {\n"
+        "  public static void Lookup(string q) {\n"
+        "    var cmd = new SqlCommand(\"SELECT * FROM t WHERE id=\" + q, conn);\n"
+        "    cmd.ExecuteReader();\n"
+        "  }\n"
+        "}\n"
+    ),
+}
+
+
+def test_csharp_cross_file_finding_lands_in_db(cia_home, make_zip, run_pipeline_for):
+    zip_path = make_zip(_CSHARP_PROJECT, name="cs_xf.zip")
+    run_id = run_pipeline_for(
+        zip_path, phases=["validation", "extraction", "inventory", "discovery", "static_analysis", "security_scan"])
+    with session_scope(cia_home.database_path) as s:
+        rows = s.execute(
+            select(SecurityFinding).where(SecurityFinding.run_id == run_id, SecurityFinding.scanner == "cia-taint")
+        ).scalars().all()
+    hits = [r for r in rows if r.rule_id == "CIA-TAINT-CSHARP-XF-SQLI"]
+    assert hits, f"expected a cross-file C# SQLi finding, got {[r.rule_id for r in rows]}"
+    f = hits[0]
+    assert f.finding_class == "vulnerability" and f.cwe == "CWE-89"
+    assert f.path == "app/Controller.cs"  # reported on the caller side (what the dashboard shows)

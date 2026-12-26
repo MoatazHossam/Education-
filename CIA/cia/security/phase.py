@@ -470,7 +470,7 @@ def _interproc_taint(ctx: PipelineContext) -> int:
 
 
 def _regex_project_taint(ctx: PipelineContext) -> int:
-    """Cross-**file** taint for the regex engines (Java and JS/TS), the project-level counterpart to the
+    """Cross-**file** taint for the regex engines (Java, JS/TS and C#), the project-level counterpart to the
     same-file pass that runs per file in ``scan_text``. Only flows that cross a file boundary are reported here,
     so same-file findings are not duplicated. Scanner ``cia-taint`` => idempotent on re-run.
 
@@ -478,12 +478,13 @@ def _regex_project_taint(ctx: PipelineContext) -> int:
     """
     if not getattr(ctx.settings.analysis, "interprocedural_taint", True):
         return 0
-    from cia.security.taint_project import analyze_java_project, analyze_js_project
+    from cia.security.taint_project import analyze_csharp_project, analyze_java_project, analyze_js_project
 
     # (languages analysed together) -> analyzer
     groups: list[tuple[tuple[str, ...], Any]] = [
         (("Java",), analyze_java_project),
         (("JavaScript", "TypeScript"), analyze_js_project),
+        (("C#",), analyze_csharp_project),
     ]
     max_files = int(getattr(ctx.settings.analysis, "interproc_max_files", 2000))
     max_bytes = int(getattr(ctx.settings.analysis, "max_source_file_bytes", 2 * 1024 * 1024))

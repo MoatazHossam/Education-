@@ -50,6 +50,16 @@ def test_block_parser_classifies_headers():
     assert LineIndex(src).line(blocks[1].name_offset) == 2
 
 
+def test_block_parser_treats_object_return_type_as_a_function():
+    # `object` is a type REFERENCE in C#/Java/JS, not a type-declaration keyword: a method returning
+    # `object` must parse as a function (so its body is scanned), not as a type.
+    src = "public class C {\n  public object Load(byte[] data) {\n    return null;\n  }\n}\n"
+    _, nostr = strip_source(src, "cs")
+    blocks = parse_blocks(nostr)
+    annotate_blocks(nostr, blocks)
+    assert [(b.kind, b.name) for b in blocks] == [("type", "C"), ("function", "Load")]
+
+
 def test_url_hosts_and_naming():
     hosts = [h for h, _ in url_hosts("see https://www.w3.org/x and https://pay.partner.example.net:8443/api")]
     assert hosts == ["pay.partner.example.net"]

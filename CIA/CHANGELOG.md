@@ -22,6 +22,49 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **C# / .NET insecure-deserialization taint + benchmark corpus (roadmap: C# taint, third slice)** — the C#
+  taint engine now tracks request data into native .NET formatters that instantiate arbitrary types
+  (`BinaryFormatter`, `SoapFormatter`, `NetDataContractSerializer`, `LosFormatter`, `ObjectStateFormatter`) named
+  in the same statement as the deserialize call — a new **CWE-502** data-flow sink (rules
+  `CIA-TAINT-CSHARP-DESER` same-file, `CIA-TAINT-CSHARP-XF-DESER` cross-file), both within a file and across files.
+  Type-bound deserializers (`JsonConvert.DeserializeObject<T>`, `XmlSerializer(typeof(T))`,
+  `JavaScriptSerializer().Deserialize<T>`) are deliberately not treated as data-flow sinks (the configuration-
+  dependent cases stay with the `CIA-SEC-DESER-DOTNET` pattern rule). Fixed a shared-parser gap found while
+  building this: a C# method whose **return type is `object`** (common for deserializers) was misclassified as a
+  type rather than a function, so its body was never scanned — `object` is now treated as a type *reference*, not
+  a declaration keyword, for C#/Java/JS/Python. The benchmark corpus gained a C# `deserialization.cs` and a
+  `taint_flow.cs` (interpolation SQLi, EF raw vs `FromSqlInterpolated`, path traversal); the labelled corpus is
+  now 238 cases across 84 files at precision 100% / recall 100%. Coverage matrix records CWE-502 under the taint
+  detector. New unit tests for the sink, the `object`-return parser fix, and the cross-file flow.
+- **C# / .NET cross-file (project-level) taint analysis (roadmap: C# taint, second slice)** — extends the
+  `cia.security.taint_project` cross-file engine (already serving Java and JS/TS) to C#, following request input
+  **across files**: input read in one `.cs` file that is passed into a method defined in another file which
+  reaches an injection sink is reported on the caller side (rules `CIA-TAINT-CSHARP-XF-*`, low confidence, scanner
+  `cia-taint`, `basis = cross_file_data_flow`). The engine gained a per-language `code_only` hook so the C# group
+  uses the interpolation-aware `code_only_cs` (a value inside `$"... {x}"` is followed across files too); Java/JS
+  behaviour is unchanged. Wired into `cia/security/phase.py` (`_regex_project_taint`, respecting the
+  `analysis.interprocedural_taint` toggle); same-file flows stay per-file (no duplication). Coverage matrix
+  (`cia/coverage/reference.py`) now records the taint detector as covering C# (and the reflected-XSS / path CWEs
+  the engines actually assert). New unit + end-to-end pipeline tests in `tests/test_security_taint_project.py`.
+- **C# / .NET cross-function (same-file) taint analysis (roadmap: C# taint, first slice)** — brings CIA's
+  data-flow tracking to C#, the core of the Microsoft/.NET world and of D365 F&O extensions (previously C# was
+  pattern-only). A new `cia/security/taint_csharp.py` engine (mirroring `taint_java`, on the regex + brace
+  scanner — no Roslyn/parser runs) follows request input — `Request.*` / `Request["x"]` / `HttpContext.Request`
+  and ASP.NET Core `[FromQuery]`/`[FromRoute]`/`[FromBody]`/`[FromForm]`/`[FromHeader]` parameters — into SQL
+  (ADO.NET `new SqlCommand`/`cmd.CommandText=`, Dapper `Query`/`Execute`, EF Core `FromSqlRaw`/`ExecuteSqlRaw`),
+  OS command (`Process.Start`/`ProcessStartInfo`/`psi.Arguments=`), file path (`File.*`/`Directory.*`/`new
+  FileStream`), SSRF (`new Uri`/`WebRequest.Create`/`HttpClient.*Async`/`WebClient.Download*`) and reflected XSS
+  (`Response.Write`/`Html.Raw`/`new HtmlString`) sinks — intra- and cross-function within a file. Rules
+  `CIA-TAINT-CSHARP-*` (same-function, medium confidence) and `CIA-TAINT-CSHARP-IP-*` (cross-function, low);
+  `metadata.basis = data_flow` drives the dashboard confidence badge, and the shared categories/CWEs mean
+  suggested fixes, SARIF, triage, de-dup and calibration all apply automatically. A C#-aware `code_only_cs`
+  understands **string interpolation** (`$"SELECT ... {userInput}"`, the dominant C# SQLi shape) and **verbatim**
+  strings (`@"..."`); EF Core's parameterising APIs (`FromSqlInterpolated`/`FromSql`) are treated as safe (only
+  the `*Raw` variants are sinks); universal coercion sanitizers (`int.Parse`/`Convert.To*`/`Enum.Parse`/…) and
+  category-specific HTML encoders (`HttpUtility.HtmlEncode`/`HtmlEncoder.Default.Encode`/… — XSS sink only) are
+  modelled. Honest limits: same-file only (cross-file is a later slice), name-based resolution, expression-bodied
+  `=>` members not analysed, un-annotated parameters not treated as sources (favours precision), candidate not
+  proof. Wired into `cia/security/scanner.py`; 21 new unit tests (`tests/test_security_taint_csharp.py`).
 - **Native Microsoft Visio (`.vsdx`) architecture diagrams** — a new `vsdx` report format emits
   `CIA_Architecture_<RUN>.vsdx` alongside the `.drawio`, built from the same page model (`build_pages`:
   portfolio map + per-project component / ERD / DFD pages). Unlike exporting the diagram to SVG — which

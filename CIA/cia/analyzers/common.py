@@ -300,6 +300,10 @@ def classify_header(header: str, header_offset: int) -> dict:
         # ignore 'class' inside generic constraints like 'where T : class'
         if _bracket_depth_at(h, tm_.start()) <= 0:
             tm = tm_
+    # `object` is a type-DECLARATION keyword only in Object Pascal; in C#/Java/JS/Python it is a type REFERENCE
+    # (System.Object / base class), so `object Foo(...)` is a method returning object, not a type declaration.
+    if tm is not None and tm.group(1) == "object" and h[tm.end():].lstrip().startswith("("):
+        tm = None
     if tm is not None:
         before = h[: tm.start()]
         # 'new class' / 'return class' expressions are not declarations

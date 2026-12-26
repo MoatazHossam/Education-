@@ -59,6 +59,10 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                          "crossCompany select to the required companies (crossCompany : conCompanies), and never derive the "
                          "changeCompany() target from form, dialog, args or request values -- validate it against the "
                          "companies the user is granted."),
+    "XPP-SEC-QRANGE": ("security", "high", "static_risk_indicator", "User input placed in a Query range value without SysQuery::value / queryValue escaping (query range injection)",
+                       "The typed X++ query API is only safe when the range value is escaped. Wrap the value with "
+                       "queryValue() / SysQuery::value() (or pass a typed, non-string value) so range operators, "
+                       "wildcards and expression syntax in the input cannot widen or rewrite the query filter."),
     "XPP-BP-006": ("error_handling", "medium", "static_risk_indicator", "Empty catch block swallows exceptions",
                    "Log, handle or rethrow; never swallow exceptions silently."),
     "XPP-BP-007": ("error_handling", "medium", "static_risk_indicator", "UpdateConflict caught without retry",
@@ -927,13 +931,84 @@ def find_xpp_xcompany(text: str) -> list[dict[str, Any]]:
     return out
 
 
+# Query range injection (CWE-89): the typed X++ query API (`Query`/`QueryBuildRange`/`QueryFilter`) is the
+# recommended *safe* alternative to dynamic SQL, but it is only safe when the range value is escaped. A user
+# value placed straight into `queryBuildRange.value(...)` (or a `.value()` on an `addRange`/`findOrCreateRange`/
+# `addQueryFilter` result) lets the attacker inject range operators, wildcards and `((...))` expression syntax
+# that widen or rewrite the filter. The escaping helpers `queryValue()` / `SysQuery::value()` are the sanitizers;
+# `SysQuery::valueUnlimited()` deliberately does *not* escape, so it is not treated as one.
+_QRANGE_VALUE_RE = re.compile(r"\.value\s*\(")
+_QRANGE_FLUENT = ("addrange", "findorcreaterange", "addqueryfilter", "addrangeext")
+_QRANGE_SANITIZER_RE = re.compile(r"(?<!\.)\bqueryValue\s*\(|\bSysQuery::value\s*\(", re.IGNORECASE)
+
+
+def _open_paren(text: str, close_idx: int) -> int:
+    """Index of the ``(`` matching the ``)`` at ``close_idx`` (-1 if unbalanced)."""
+    depth = 0
+    for i in range(close_idx, -1, -1):
+        if text[i] == ")":
+            depth += 1
+        elif text[i] == "(":
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def _resolve_expr(code: str, expr: str, before: int) -> str:
+    """If ``expr`` is a bare variable, its nearest preceding assignment's right-hand side; else ``expr`` itself."""
+    bare = re.fullmatch(r"\s*([A-Za-z_]\w*)\s*", expr)
+    if bare:
+        pat = rf"\b{re.escape(bare.group(1))}\s*\+?=\s*([^;]*);"
+        assigns = [(a.start(), a.group(1)) for a in re.finditer(pat, code) if a.start() < before]
+        if assigns:
+            return max(assigns, key=lambda t: t[0])[1]
+    return expr
+
+
+def find_xpp_qrange(text: str) -> list[dict[str, Any]]:
+    """Query range injection candidates in one source block: user input reaching a Query range ``.value(...)``
+    (on an ``addRange`` / ``findOrCreateRange`` / ``addQueryFilter`` result, or a declared ``QueryBuildRange``
+    variable) without being wrapped in the escaping helpers ``queryValue()`` / ``SysQuery::value()``. Comment/
+    string-aware, element-scoped text analysis; a hit is a data-flow *candidate*, not proof of exploitability."""
+    code = _blank_xpp_comments(text)
+    range_vars = {m.group(1).lower() for m in re.finditer(r"\bQueryBuildRange\s+(\w+)", code)}
+    range_vars |= {m.group(1).lower() for m in
+                   re.finditer(r"\b(\w+)\s*=\s*[^;]*\b(?:addRange|findOrCreateRange|addQueryFilter)\w*\s*\(", code)}
+    out: list[dict[str, Any]] = []
+    for m in _QRANGE_VALUE_RE.finditer(code):
+        k = m.start() - 1
+        while k >= 0 and code[k].isspace():
+            k -= 1
+        if k < 0:
+            continue
+        is_range = False
+        if code[k] == ")":
+            op = _open_paren(code, k)
+            name = re.search(r"(\w+)\s*$", code[:op]) if op != -1 else None
+            is_range = bool(name and name.group(1).lower() in _QRANGE_FLUENT)
+        elif code[k].isalnum() or code[k] == "_":
+            name = re.search(r"(\w+)\s*$", code[:k + 1])
+            is_range = bool(name and name.group(1).lower() in range_vars)
+        if not is_range:
+            continue
+        arg = _first_arg(_xpp_arg(code, m.end() - 1))
+        eff = _resolve_expr(code, arg, m.start())
+        has_source = any(s in eff.lower() for s in _XPP_SOURCES)
+        if has_source and not _QRANGE_SANITIZER_RE.search(eff):
+            out.append({"line": code.count("\n", 0, m.start()) + 1, "tainted": True, "sink": "QueryBuildRange.value",
+                        "category": "query_injection", "cwe": "CWE-89", "rule_id": "XPP-SEC-QRANGE",
+                        "basis": "data_flow", "detection": True})
+    return out
+
+
 def find_xpp_security(text: str) -> list[dict[str, Any]]:
     """Every X++ security candidate in one source block: the five dynamic-code injection families
-    (SQL / code / command / path / SSRF), unsafe-XML (XXE) configuration, and cross-company (legal-entity
-    isolation) access. Each hit carries {line, tainted, sink, category, cwe, rule_id, basis, detection}. Used by
-    the D365 phase to raise `XPP-SEC-*` and by the benchmark harness (which scores the `detection` hits) against
-    the same shipping detectors."""
-    return find_xpp_injections(text) + find_xpp_xxe(text) + find_xpp_xcompany(text)
+    (SQL / code / command / path / SSRF), unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
+    access, and query range injection. Each hit carries {line, tainted, sink, category, cwe, rule_id, basis,
+    detection}. Used by the D365 phase to raise `XPP-SEC-*` and by the benchmark harness (which scores the
+    `detection` hits) against the same shipping detectors."""
+    return find_xpp_injections(text) + find_xpp_xxe(text) + find_xpp_xcompany(text) + find_xpp_qrange(text)
 
 
 # ------------------------------------------------------------------------ reporting audit

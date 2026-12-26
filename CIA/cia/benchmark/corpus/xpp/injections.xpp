@@ -1,9 +1,10 @@
-// Benchmark corpus - X++ / Dynamics 365 F&O injection, unsafe-XML (XXE) and cross-company (legal-entity
-// isolation) security candidates. VULN lines build the SQL / X++ / command / path / URL from a user-input getter
-// (form control, dialog, args), configure an XML parser to resolve DTDs / external entities, or access data
-// across legal entities without a company restriction / with an input-chosen company; SAFE look-alikes use a
-// literal, a value not derived from input, a hardened XML configuration, or a company-restricted access, so they
-// must not be flagged.
+// Benchmark corpus - X++ / Dynamics 365 F&O injection, unsafe-XML (XXE), cross-company (legal-entity isolation)
+// and query-range-injection security candidates. VULN lines build the SQL / X++ / command / path / URL from a
+// user-input getter (form control, dialog, args), configure an XML parser to resolve DTDs / external entities,
+// access data across legal entities without a company restriction / with an input-chosen company, or place user
+// input into a Query range value without queryValue()/SysQuery::value() escaping; SAFE look-alikes use a literal,
+// a value not derived from input, a hardened XML configuration, a company-restricted access, or an escaped range
+// value, so they must not be flagged.
 class CIABenchmarkInjections
 {
     public void vulnSqlInjection(Args _args)
@@ -123,5 +124,34 @@ class CIABenchmarkInjections
             CustTable custTable;
             select firstonly custTable;
         }
+    }
+
+    public void vulnQueryRangeInjection(Args _args)
+    {
+        Query query = new Query();
+        QueryBuildDataSource qbds = query.addDataSource(tableNum(CustTable));
+        qbds.addRange(fieldNum(CustTable, AccountNum)).value(_args.parm()); // BENCH-VULN: query_injection cwe=CWE-89
+    }
+
+    public void vulnQueryRangeFromForm(FormStringControl fsc)
+    {
+        Query query = new Query();
+        QueryBuildDataSource qbds = query.addDataSource(tableNum(CustTable));
+        QueryBuildRange qbr = qbds.addRange(fieldNum(CustTable, AccountNum));
+        qbr.value(fsc.valueStr()); // BENCH-VULN: query_injection cwe=CWE-89
+    }
+
+    public void safeQueryRangeEscaped(Args _args)
+    {
+        Query query = new Query();
+        QueryBuildDataSource qbds = query.addDataSource(tableNum(CustTable));
+        qbds.addRange(fieldNum(CustTable, AccountNum)).value(queryValue(_args.parm())); // BENCH-SAFE: query_injection
+    }
+
+    public void safeQueryRangeLiteral()
+    {
+        Query query = new Query();
+        QueryBuildDataSource qbds = query.addDataSource(tableNum(CustTable));
+        qbds.addRange(fieldNum(CustTable, Blocked)).value(SysQuery::value(NoYes::Yes)); // BENCH-SAFE: query_injection
     }
 }

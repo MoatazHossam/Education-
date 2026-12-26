@@ -1,8 +1,8 @@
 """X++ command-injection, path-traversal and SSRF taint, unsafe-XML (XXE) configuration, cross-company
-(legal-entity isolation) access, the unified X++ security finder and the string-aware comment stripping.
+(legal-entity isolation) access, query range injection, the unified X++ security finder and comment stripping.
 
 See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_xpp_xxe / find_xpp_xcompany /
-find_xpp_security and the d365 phase (XPP-SEC-CMDI / XPP-SEC-PATH / XPP-SEC-SSRF / XPP-SEC-XXE / XPP-SEC-XCOMPANY)."""
+find_xpp_qrange / find_xpp_security and the d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -XXE / -XCOMPANY / -QRANGE)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from cia.d365.rules import (
     find_dynamic_sql,
     find_dynamic_ssrf,
     find_xpp_injections,
+    find_xpp_qrange,
     find_xpp_security,
     find_xpp_xcompany,
     find_xpp_xxe,
@@ -170,6 +171,43 @@ def test_find_xpp_security_merges_xcompany():
     hits = {(h["rule_id"], h["sink"]): h for h in find_xpp_security(src)}
     assert hits[("XPP-SEC-XCOMPANY", "changeCompany")]["basis"] == "data_flow"
     assert hits[("XPP-SEC-XCOMPANY", "crossCompany")]["basis"] == "pattern"
+
+
+# ----------------------------------------------------------------- query range injection (CWE-89)
+def test_qrange_input_into_range_value_is_flagged():
+    r = find_xpp_qrange("void r(Args _args){ qbds.addRange(fieldNum(CustTable,AccountNum)).value(_args.parm()); }")
+    assert r == [{"line": 1, "tainted": True, "sink": "QueryBuildRange.value", "category": "query_injection",
+                  "cwe": "CWE-89", "rule_id": "XPP-SEC-QRANGE", "basis": "data_flow", "detection": True}]
+    # the same through a declared QueryBuildRange variable, and via findOrCreateRange / addQueryFilter
+    assert find_xpp_qrange("void r(FormStringControl fsc){ QueryBuildRange qbr; qbr = qbds.addRange(f); qbr.value(fsc.valueStr()); }")
+    assert find_xpp_qrange("void r(Args _args){ SysQuery::findOrCreateRange(qbds, f).value(_args.parm()); }")
+    assert find_xpp_qrange("void r(Args _args){ query.addQueryFilter(qbds, fs).value(_args.parm()); }")
+
+
+def test_qrange_escaped_value_is_safe():
+    # queryValue() / SysQuery::value() are the escaping sanitizers -- inline or laundered through a variable
+    assert find_xpp_qrange("void r(Args _args){ qbds.addRange(f).value(queryValue(_args.parm())); }") == []
+    assert find_xpp_qrange("void r(Args _args){ qbds.addRange(f).value(SysQuery::value(_args.parm())); }") == []
+    assert find_xpp_qrange(
+        "void r(Args _args){ QueryBuildRange qbr; str v; v = queryValue(_args.parm()); qbr = qbds.addRange(f); qbr.value(v); }") == []
+
+
+def test_qrange_literal_and_non_range_value_not_flagged():
+    assert find_xpp_qrange('void r(){ qbds.addRange(f).value("Open"); }') == []  # no user input
+    assert find_xpp_qrange("void r(Args _args){ myObj.value(_args.parm()); }") == []  # .value() not on a query range
+
+
+def test_qrange_http_getter_placed_raw_is_flagged():
+    # request.queryValue(...) is an HTTP getter (a source); placed raw into a range it is still injectable, and
+    # must not be mistaken for the escaping global queryValue()
+    assert find_xpp_qrange('void r(){ qbds.addRange(f).value(request.queryValue("id")); }')[0]["rule_id"] == "XPP-SEC-QRANGE"
+
+
+def test_find_xpp_security_merges_qrange():
+    src = 'void r(Args _args){ stmt.executeQuery("s" + _args.parm()); qbds.addRange(f).value(_args.parm()); }'
+    by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
+    assert by_rule["XPP-SEC-SQLI"]["category"] == "sql_injection"
+    assert by_rule["XPP-SEC-QRANGE"]["category"] == "query_injection" and by_rule["XPP-SEC-QRANGE"]["basis"] == "data_flow"
 
 
 # ----------------------------------------------------------------- unified finder

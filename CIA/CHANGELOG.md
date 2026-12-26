@@ -22,6 +22,20 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O query range injection detection (roadmap: "unrivalled" X++ security slice)** — adds
+  `XPP-SEC-QRANGE` (**CWE-89**), closing the "but I used the safe typed query API" gap. In D365 the
+  `Query`/`QueryBuildRange`/`QueryFilter` API is Microsoft's recommended alternative to dynamic SQL, but a range
+  is only safe when its value is escaped: user input placed straight into `queryBuildRange.value(...)` (on an
+  `addRange` / `findOrCreateRange` / `addQueryFilter` result or a declared `QueryBuildRange` variable) lets the
+  attacker inject range operators, wildcards and `((...))` expression syntax that widen or rewrite the filter.
+  The detector models `queryValue()` / `SysQuery::value()` as the escaping sanitizers (inline or laundered
+  through a variable) and `SysQuery::valueUnlimited()` as *not* one; it flags only an input-derived, unescaped
+  range value (pure data-flow, high precision) and keeps the X++ escaping global `queryValue()` distinct from the
+  HTTP getter `request.queryValue()`. `find_xpp_security` now aggregates eight families; the full corpus is
+  **261 labelled cases across 85 files at 100% precision/recall**. (`cia/d365/rules.py`, `cia/d365/phase.py`;
+  coverage catalogue `cia/coverage/reference.py`; tests in `tests/test_d365_xpp_cmd_path.py`,
+  `tests/test_benchmark.py`; docs in `BENCHMARK.md`, `LIMITATIONS.md`, `D365_FO.md`, `D365_POSITIONING.md`,
+  `ROADMAP.md`, `COVERAGE.md`, `MARKETING.md`.)
 - **X++ / Dynamics 365 F&O cross-company detection as a security concern (roadmap: "unrivalled" X++ security
   slice)** — adds `XPP-SEC-XCOMPANY` (**CWE-284**), reframing the legal-entity (DataAreaId) isolation boundary as
   a confidentiality concern rather than only a performance one. Flags an unrestricted `crossCompany` select

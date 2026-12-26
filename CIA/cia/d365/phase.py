@@ -469,6 +469,10 @@ def run_d365(ctx) -> None:
                              "{s} accesses data across legal entities without a company restriction",
                              "Confirm the user is authorised across these legal entities; restrict a crossCompany select "
                              "to the required companies and never derive the changeCompany() target from input."),
+        "XPP-SEC-QRANGE": ("user input reaches a query range value ({s}) without queryValue/SysQuery::value escaping",
+                           "a query range value ({s}) is built without queryValue/SysQuery::value escaping",
+                           "Wrap the range value with queryValue() / SysQuery::value() (or pass a typed value) so range "
+                           "operators and wildcards in the input cannot rewrite the query filter."),
     }
     for e, line, hit in xpp_inj_hits:
         rid, sink_name, tainted, basis = hit["rule_id"], hit["sink"], hit["tainted"], hit["basis"]

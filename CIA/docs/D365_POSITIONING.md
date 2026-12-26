@@ -54,9 +54,12 @@ Concrete, evidence-backed outputs that a D365 practice lead immediately recognis
   AOS data-security layer entirely — table/field permissions, record-level/XDS security and company partitioning
   — so even an injection-safe statement is a candidate to review. Plus **unsafe reflection** (CWE-470): a
   `SysDictClass` / `DictClass` whose class id comes from user input lets the caller choose which class
-  `makeObject()` instantiates and runs — object injection / code execution by class name. Element-scoped static
-  text analysis of the extracted X++ — never the compiler, never a runtime assertion. No mainstream SAST tool
-  analyses X++ at all.
+  `makeObject()` instantiates and runs — object injection / code execution by class name. Plus **insecure
+  deserialization** (CWE-502): a `.Deserialize()` / `.ReadObject()` on an unsafe .NET formatter
+  (`BinaryFormatter` / `NetDataContractSerializer` / `SoapFormatter` / `LosFormatter` / `ObjectStateFormatter`),
+  which reconstruct arbitrary payload types (gadget chains → code execution), as against a type-bound
+  deserializer. Element-scoped static text analysis of the extracted X++ — never the compiler, never a runtime
+  assertion. No mainstream SAST tool analyses X++ at all.
 - **Cross-company / legal-entity isolation in X++ (CWE-284)** — the DataAreaId isolation boundary read as a
   *security* concern, not just a performance one: an unrestricted `crossCompany` select reads across every legal
   entity the user can see, and a `changeCompany()` whose target comes from user input lets the caller choose whose

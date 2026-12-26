@@ -1,10 +1,10 @@
 """X++ command-injection, path-traversal and SSRF taint, unsafe-XML (XXE) configuration, cross-company
 (legal-entity isolation) access, query range injection, direct-SQL (AOS security bypass), unsafe reflection,
-the unified X++ security finder and comment stripping.
+insecure deserialization, the unified X++ security finder and comment stripping.
 
 See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_xpp_xxe / find_xpp_xcompany /
-find_xpp_qrange / find_xpp_directsql / find_xpp_reflection / find_xpp_security and the d365 phase (XPP-SEC-CMDI /
--PATH / -SSRF / -XXE / -XCOMPANY / -QRANGE / -DIRECTSQL / -REFLECT)."""
+find_xpp_qrange / find_xpp_directsql / find_xpp_reflection / find_xpp_deserialization / find_xpp_security and the
+d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -XXE / -XCOMPANY / -QRANGE / -DIRECTSQL / -REFLECT / -DESER)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from cia.d365.rules import (
     find_dynamic_path,
     find_dynamic_sql,
     find_dynamic_ssrf,
+    find_xpp_deserialization,
     find_xpp_directsql,
     find_xpp_injections,
     find_xpp_qrange,
@@ -275,6 +276,47 @@ def test_find_xpp_security_merges_reflection():
     by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
     assert by_rule["XPP-SEC-REFLECT"]["category"] == "unsafe_reflection"
     assert by_rule["XPP-SEC-REFLECT"]["cwe"] == "CWE-470" and by_rule["XPP-SEC-REFLECT"]["basis"] == "data_flow"
+
+
+# ----------------------------------------------------------------- insecure deserialization (CWE-502)
+def test_deser_unsafe_formatter_flagged_inline_and_via_variable():
+    # inline new BinaryFormatter().Deserialize(...) -- a pattern candidate (the formatter is unsafe by design)
+    r = find_xpp_deserialization("void r(System.IO.Stream s){ var o = new BinaryFormatter().Deserialize(s); }")
+    assert r == [{"line": 1, "tainted": False, "sink": "BinaryFormatter", "category": "deserialization",
+                  "cwe": "CWE-502", "rule_id": "XPP-SEC-DESER", "basis": "pattern", "detection": True}]
+    # the namespace-qualified form, a NetDataContractSerializer via a variable, and the other native formatters
+    assert find_xpp_deserialization(
+        "void r(X s){ new System.Runtime.Serialization.Formatters.Binary.BinaryFormatter().Deserialize(s); }")
+    assert find_xpp_deserialization("void r(X r){ NetDataContractSerializer ser = new NetDataContractSerializer(); ser.ReadObject(r); }")
+    assert find_xpp_deserialization("void r(X s){ new LosFormatter().Deserialize(s); }")
+
+
+def test_deser_type_bound_serializers_not_flagged():
+    # DataContractSerializer / XmlSerializer are bound to a fixed type -- not an arbitrary-type gadget sink
+    assert find_xpp_deserialization("void r(X r){ DataContractSerializer d = new DataContractSerializer(typeof(T)); d.ReadObject(r); }") == []
+    assert find_xpp_deserialization("void r(X r){ XmlSerializer xs = new XmlSerializer(typeof(T)); var o = xs.Deserialize(r); }") == []
+    assert find_xpp_deserialization("void r(str j){ var o = jsonSerializer.Deserialize(j); }") == []
+
+
+def test_deser_receiver_type_is_element_local():
+    # the same variable name used with an unsafe then a safe type in two methods: only the unsafe call is flagged
+    src = ("class C {\n"
+           "  void a(X r){ NetDataContractSerializer ser = new NetDataContractSerializer(); ser.ReadObject(r); }\n"
+           "  void b(X r){ DataContractSerializer ser = new DataContractSerializer(typeof(T)); ser.ReadObject(r); }\n"
+           "}")
+    r = find_xpp_deserialization(src)
+    assert [h["line"] for h in r] == [2] and r[0]["sink"] == "NetDataContractSerializer"
+
+
+def test_deser_in_comment_not_flagged():
+    assert find_xpp_deserialization('void r(X s){ /* new BinaryFormatter().Deserialize(s) */ info("x"); }') == []
+
+
+def test_find_xpp_security_merges_deserialization():
+    src = "void r(System.IO.Stream s){ new BinaryFormatter().Deserialize(s); }"
+    by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
+    assert by_rule["XPP-SEC-DESER"]["category"] == "deserialization"
+    assert by_rule["XPP-SEC-DESER"]["cwe"] == "CWE-502" and by_rule["XPP-SEC-DESER"]["basis"] == "pattern"
 
 
 # ----------------------------------------------------------------- unified finder

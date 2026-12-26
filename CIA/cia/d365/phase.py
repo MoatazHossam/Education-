@@ -481,6 +481,11 @@ def run_d365(ctx) -> None:
                             "a class is instantiated by reflection ({s}) from a dynamically built identifier",
                             "Do not build the class/method identifier for SysDictClass/DictClass from form, dialog, args "
                             "or request values; map the input through a strict allow-list or branch over fixed cases."),
+        "XPP-SEC-DESER": ("untrusted data is deserialized with an unsafe .NET formatter ({s})",
+                          "{s} deserializes with an unsafe .NET formatter (arbitrary type instantiation / code execution)",
+                          "Do not deserialize user-influenced data with BinaryFormatter / NetDataContractSerializer / "
+                          "SoapFormatter / LosFormatter / ObjectStateFormatter; use a type-bound deserializer "
+                          "(DataContractSerializer / XmlSerializer with a fixed type, or JSON into a known type)."),
     }
     for e, line, hit in xpp_inj_hits:
         rid, sink_name, tainted, basis = hit["rule_id"], hit["sink"], hit["tainted"], hit["basis"]

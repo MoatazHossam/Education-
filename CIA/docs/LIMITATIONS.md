@@ -120,6 +120,15 @@ tools or partially analysed files). This page lists the standing ones.
   deliberately left unflagged to keep precision high, so a genuine reflection issue reached only through such a
   path can be missed. It recognises reflection by the `SysDictClass` / `DictClass` constructor, so a different
   reflection primitive, or a class id laundered through a path CIA cannot see, may be mis-rated.
+- X++ insecure deserialization (`XPP-SEC-DESER`, CWE-502) flags a `.Deserialize()` / `.ReadObject()` call on an
+  unsafe .NET formatter (`BinaryFormatter`, `NetDataContractSerializer`, `SoapFormatter`, `LosFormatter`,
+  `ObjectStateFormatter`) — inline on `new <formatter>()` or through a variable whose nearest preceding
+  declaration is one. It is a *pattern* detector: the formatter type is unsafe by design, so a hit is a
+  static-risk candidate regardless of whether CIA can prove the data is attacker-controlled. It deliberately does
+  not flag type-bound deserializers (`DataContractSerializer` / `XmlSerializer` with a fixed type). The receiver's
+  type is resolved to its nearest preceding declaration (element-local), so a formatter obtained another way
+  (returned from a helper, read from a field) or reached across methods can be missed, and a custom class whose
+  name happens to end in one of the formatter names could be mis-flagged.
 - Overlayering is reported only with metadata evidence; otherwise "insufficient evidence".
 - Performance items are static risk indicators or runtime-verification requirements, never runtime facts.
 - Segregation of Duties is name-based *candidates* (SEC-D365-003) by default. With a supplied business SoD matrix

@@ -22,6 +22,20 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O insecure-deserialization detection (roadmap: "unrivalled" X++ security slice)** — adds
+  `XPP-SEC-DESER` (**CWE-502**). X++ reaches the .NET type-reconstructing formatters, which rebuild whatever types
+  a payload records: deserializing attacker-influenced data with one allows object injection / code execution via
+  gadget chains. The detector flags a `.Deserialize()` / `.ReadObject()` call on `BinaryFormatter`,
+  `NetDataContractSerializer`, `SoapFormatter`, `LosFormatter` or `ObjectStateFormatter` — called inline on
+  `new <formatter>(...)` or through a variable whose nearest preceding declaration is one of them — as a **pattern**
+  candidate (the formatter is unsafe by design, so the hit does not depend on proving the data is tainted). A
+  type-bound deserializer (`DataContractSerializer` / `XmlSerializer` with a fixed type) is deliberately not
+  flagged, the same native-vs-type-bound line the C# deserialization cases already draw; resolving the receiver to
+  its nearest preceding declaration keeps the check element-local, so the same variable name reused with different
+  types across two methods is scored correctly. Wired into `find_xpp_security`, the D365 phase (`XPP-SEC-DESER`
+  diagnostic), the coverage matrix (`cia-d365-xpp` now also maps CWE-502) and the benchmark (the existing
+  `deserialization` category, now covering X++, scores precision 100% / recall 100%; corpus at 274 labelled cases).
+  (`cia/d365/rules.py`, `cia/d365/phase.py`, `cia/coverage/reference.py`, corpus + tests.)
 - **X++ / Dynamics 365 F&O unsafe-reflection detection (roadmap: "unrivalled" X++ security slice)** — adds
   `XPP-SEC-REFLECT` (**CWE-470**). X++ reflects through `SysDictClass` / `DictClass`: `new SysDictClass(classId)
   .makeObject()` constructs and runs the logic of whatever class `classId` names. When that id is derived from

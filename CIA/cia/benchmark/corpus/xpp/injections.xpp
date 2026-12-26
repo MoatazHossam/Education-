@@ -1,13 +1,14 @@
 // Benchmark corpus - X++ / Dynamics 365 F&O injection, unsafe-XML (XXE), cross-company (legal-entity isolation),
-// query-range-injection, direct-SQL (AOS security bypass) and unsafe-reflection candidates. VULN lines build the
-// SQL / X++ / command / path / URL from a user-input getter (form control, dialog, args), configure an XML parser
-// to resolve DTDs / external entities, access data across legal entities without a company restriction / with an
-// input-chosen company, place user input into a Query range value without queryValue()/SysQuery::value() escaping,
-// open a direct Connection/UserConnection to the AX database (bypassing AOS table/field/record/company security),
-// or instantiate a SysDictClass/DictClass whose class id comes from input (unsafe reflection); SAFE look-alikes use
-// a literal, a value not derived from input, a hardened XML configuration, a company-restricted access, an escaped
-// range value, the typed query API / an external OdbcConnection, or a literal / record-typed class id, so they
-// must not be flagged.
+// query-range-injection, direct-SQL (AOS security bypass), unsafe-reflection and insecure-deserialization
+// candidates. VULN lines build the SQL / X++ / command / path / URL from a user-input getter (form control,
+// dialog, args), configure an XML parser to resolve DTDs / external entities, access data across legal entities
+// without a company restriction / with an input-chosen company, place user input into a Query range value without
+// queryValue()/SysQuery::value() escaping, open a direct Connection/UserConnection to the AX database (bypassing
+// AOS table/field/record/company security), instantiate a SysDictClass/DictClass whose class id comes from input
+// (unsafe reflection), or deserialize with an unsafe .NET formatter (BinaryFormatter / NetDataContractSerializer);
+// SAFE look-alikes use a literal, a value not derived from input, a hardened XML configuration, a company-restricted
+// access, an escaped range value, the typed query API / an external OdbcConnection, a literal / record-typed class
+// id, or a type-bound deserializer (DataContractSerializer / XmlSerializer), so they must not be flagged.
 class CIABenchmarkInjections
 {
     public void vulnSqlInjection(Args _args)
@@ -214,5 +215,30 @@ class CIABenchmarkInjections
         // The class id comes from an existing record's type, not from user input.
         SysDictClass dictClass = new SysDictClass(classIdGet(_common)); // BENCH-SAFE: unsafe_reflection
         Object obj = dictClass.makeObject();
+    }
+
+    public void vulnInsecureDeserialization(System.IO.Stream _stream)
+    {
+        // BinaryFormatter reconstructs arbitrary types from the payload -> object injection / code execution.
+        System.Object obj = new System.Runtime.Serialization.Formatters.Binary.BinaryFormatter().Deserialize(_stream); // BENCH-VULN: deserialization cwe=CWE-502
+    }
+
+    public void vulnInsecureDeserializationNetDc(System.Xml.XmlReader _reader)
+    {
+        NetDataContractSerializer serializer = new NetDataContractSerializer();
+        System.Object obj = serializer.ReadObject(_reader); // BENCH-VULN: deserialization cwe=CWE-502
+    }
+
+    public void safeTypeBoundDataContract(System.Xml.XmlReader _reader)
+    {
+        // DataContractSerializer is bound to a fixed, expected type -- it does not honour arbitrary payload types.
+        DataContractSerializer serializer = new DataContractSerializer(typeof(CustTable));
+        System.Object obj = serializer.ReadObject(_reader); // BENCH-SAFE: deserialization
+    }
+
+    public void safeTypeBoundXmlSerializer(System.Xml.XmlReader _reader)
+    {
+        XmlSerializer serializer = new XmlSerializer(typeof(CustTable));
+        System.Object obj = serializer.Deserialize(_reader); // BENCH-SAFE: deserialization
     }
 }

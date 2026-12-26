@@ -74,6 +74,11 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                         "attacker can instantiate (and run the logic of) an arbitrary class. Do not build the class or "
                         "method identifier from form, dialog, args or request values; map the input through a strict "
                         "allow-list of permitted classes, or branch over fixed typed cases instead of reflecting."),
+    "XPP-SEC-DESER": ("security", "high", "static_risk_indicator", "Deserialization with an unsafe .NET formatter (BinaryFormatter/NetDataContractSerializer/SoapFormatter/LosFormatter/ObjectStateFormatter)",
+                      "These .NET formatters reconstruct arbitrary types recorded in the payload, so deserializing "
+                      "untrusted data with them allows object injection and code execution via gadget chains. Do not "
+                      "use them on data that can be influenced by a user; prefer a type-bound deserializer "
+                      "(DataContractSerializer / XmlSerializer with a fixed type, or JSON into a known type)."),
     "XPP-BP-006": ("error_handling", "medium", "static_risk_indicator", "Empty catch block swallows exceptions",
                    "Log, handle or rethrow; never swallow exceptions silently."),
     "XPP-BP-007": ("error_handling", "medium", "static_risk_indicator", "UpdateConflict caught without retry",
@@ -1061,14 +1066,76 @@ def find_xpp_reflection(text: str) -> list[dict[str, Any]]:
     return out
 
 
+# Insecure deserialization: these .NET formatters record and reconstruct the concrete type of every object in
+# the payload, so deserializing attacker-influenced data with them allows object injection / code execution via
+# gadget chains (CWE-502). They are flagged whenever a .Deserialize() / .ReadObject() call is made on one -- the
+# unsafe formatter *type*, not input provenance, is the risk, so this is a pattern detector (like XXE). A
+# type-bound deserializer (DataContractSerializer / XmlSerializer bound to a fixed type) is not flagged.
+_DESER_UNSAFE = ("binaryformatter", "netdatacontractserializer", "soapformatter", "losformatter",
+                 "objectstateformatter")
+_DESER_CALL_RE = re.compile(r"\.(?:Deserialize|ReadObject)\s*\(", re.IGNORECASE)
+
+
+def _deser_unsafe_name(name: str) -> bool:
+    """True when a (possibly namespace-qualified) type name ends in one of the unsafe formatter classes."""
+    low = name.lower()
+    return any(low == f or low.endswith("." + f) for f in _DESER_UNSAFE)
+
+
+def _deser_receiver_type(code: str, var: str, before: int) -> str:
+    """Type of the nearest declaration/assignment of ``var`` *before* ``before`` (so a later same-named variable in
+    another method/block does not leak across), or '' if none. Keeps the receiver check element-local."""
+    v = re.escape(var)
+    best_pos, best_type = -1, ""
+    for mm in re.finditer(rf"\b([\w.]+)\s+{v}\s*[;=]", code):          # <type> var ;  /  <type> var =
+        if mm.start() < before and mm.start() > best_pos:
+            best_pos, best_type = mm.start(), mm.group(1)
+    for mm in re.finditer(rf"\b{v}\s*=\s*new\s+([\w.]+)\s*\(", code):  # var = new <type>(
+        if mm.start() < before and mm.start() > best_pos:
+            best_pos, best_type = mm.start(), mm.group(1)
+    return best_type
+
+
+def find_xpp_deserialization(text: str) -> list[dict[str, Any]]:
+    """Insecure-deserialization candidates in one source block: a ``.Deserialize()`` / ``.ReadObject()`` call on an
+    unsafe .NET formatter (``BinaryFormatter`` / ``NetDataContractSerializer`` / ``SoapFormatter`` / ``LosFormatter``
+    / ``ObjectStateFormatter``), whether called inline on ``new <formatter>(...)`` or through a variable whose
+    nearest preceding declaration is one. Comment-aware, element-scoped text analysis; a hit is a static-risk
+    *candidate* (the formatter is unsafe by design), not proof the data is attacker-controlled."""
+    code = _blank_xpp_comments(text)
+    out: list[dict[str, Any]] = []
+    for m in _DESER_CALL_RE.finditer(code):
+        k = m.start() - 1
+        while k >= 0 and code[k].isspace():
+            k -= 1
+        if k < 0:
+            continue
+        sink = None
+        if code[k] == ")":  # inline: new <formatter>(...).Deserialize(...)
+            op = _open_paren(code, k)
+            name = re.search(r"([\w.]+)\s*$", code[:op]) if op != -1 else None
+            if name and _deser_unsafe_name(name.group(1)):
+                sink = name.group(1).rsplit(".", 1)[-1]
+        elif code[k].isalnum() or code[k] == "_":  # variable: resolve to its nearest preceding declared type
+            name = re.search(r"(\w+)\s*$", code[:k + 1])
+            if name and _deser_unsafe_name(_deser_receiver_type(code, name.group(1), m.start())):
+                sink = _deser_receiver_type(code, name.group(1), m.start()).rsplit(".", 1)[-1]
+        if sink:
+            out.append({"line": code.count("\n", 0, m.start()) + 1, "tainted": False, "sink": sink,
+                        "category": "deserialization", "cwe": "CWE-502", "rule_id": "XPP-SEC-DESER",
+                        "basis": "pattern", "detection": True})
+    return out
+
+
 def find_xpp_security(text: str) -> list[dict[str, Any]]:
     """Every X++ security candidate in one source block: the five dynamic-code injection families
     (SQL / code / command / path / SSRF), unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
-    access, query range injection, direct-SQL AOS-security bypass, and unsafe reflection. Each hit carries
-    {line, tainted, sink, category, cwe, rule_id, basis, detection}. Used by the D365 phase to raise `XPP-SEC-*`
-    and by the benchmark harness (which scores the `detection` hits) against the same shipping detectors."""
-    return (find_xpp_injections(text) + find_xpp_xxe(text) + find_xpp_xcompany(text)
-            + find_xpp_qrange(text) + find_xpp_directsql(text) + find_xpp_reflection(text))
+    access, query range injection, direct-SQL AOS-security bypass, unsafe reflection, and insecure
+    deserialization. Each hit carries {line, tainted, sink, category, cwe, rule_id, basis, detection}. Used by the
+    D365 phase to raise `XPP-SEC-*` and by the benchmark harness (which scores the `detection` hits) against the
+    same shipping detectors."""
+    return (find_xpp_injections(text) + find_xpp_xxe(text) + find_xpp_xcompany(text) + find_xpp_qrange(text)
+            + find_xpp_directsql(text) + find_xpp_reflection(text) + find_xpp_deserialization(text))
 
 
 # ------------------------------------------------------------------------ reporting audit

@@ -95,7 +95,8 @@ def test_run_benchmark_on_default_corpus():
     assert m["by_category"]["format_string"]["recall"] == 1.0
     assert m["by_category"]["format_string"]["precision"] == 1.0
     assert m["by_category"]["dangerous_function"]["recall"] == 1.0
-    # Insecure deserialization (CWE-502): native .NET formatters flagged, type-bound deserializers not.
+    # Insecure deserialization (CWE-502): native .NET formatters flagged, type-bound deserializers not -- across
+    # C# and X++ (BinaryFormatter / NetDataContractSerializer flagged; DataContractSerializer / XmlSerializer not).
     assert m["by_category"]["deserialization"]["recall"] == 1.0
     assert m["by_category"]["deserialization"]["precision"] == 1.0
     # X++ / D365 injection (SQL/code/command/path/SSRF) + unsafe-XML (XXE) are scored from the shipping D365

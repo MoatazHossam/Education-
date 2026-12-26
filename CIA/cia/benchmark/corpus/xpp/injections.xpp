@@ -1,20 +1,22 @@
 // Benchmark corpus - X++ / Dynamics 365 F&O injection, unsafe-XML (XXE), cross-company (legal-entity isolation),
 // query-range-injection, direct-SQL (AOS security bypass), unsafe-reflection, insecure-deserialization,
-// weak-cryptography, hard-coded-credential and insecure-randomness (weak-PRNG) candidates. VULN lines build the SQL / X++ / command / path / URL
+// weak-cryptography, hard-coded-credential, insecure-randomness (weak-PRNG) and LDAP/AD-injection candidates. VULN
+// lines build the SQL / X++ / command / path / URL / LDAP filter
 // from a user-input getter (form control, dialog, args), configure an XML parser to resolve DTDs / external
 // entities, access data across legal entities without a company restriction / with an input-chosen company, place
 // user input into a Query range value without queryValue()/SysQuery::value() escaping, open a direct
 // Connection/UserConnection to the AX database (bypassing AOS table/field/record/company security), instantiate a
 // SysDictClass/DictClass whose class id comes from input (unsafe reflection), deserialize with an unsafe .NET
 // formatter (BinaryFormatter / NetDataContractSerializer), use a broken hash / weak cipher / ECB mode (MD5, SHA-1,
-// DES, RC4, ...), pass a password string literal to a .NET credential sink (set_Password / NetworkCredential), or
-// build a security value (token / salt / otp) from a non-cryptographic PRNG (System.Random / RandomGenerate);
+// DES, RC4, ...), pass a password string literal to a .NET credential sink (set_Password / NetworkCredential),
+// build a security value (token / salt / otp) from a non-cryptographic PRNG (System.Random / RandomGenerate), or
+// concatenate input into a .NET DirectorySearcher LDAP/AD filter (new DirectorySearcher(...) / set_Filter(...));
 // SAFE look-alikes use a literal, a value not derived from input, a hardened XML configuration, a company-restricted
 // access, an escaped range value, the typed query API / an external OdbcConnection, a literal / record-typed class
 // id, a type-bound deserializer (DataContractSerializer / XmlSerializer), a strong algorithm (SHA-256+, AES,
-// CBC/GCM), a credential read from a store / config / placeholder, or a CSPRNG / non-security randomness, so they
-// must not be flagged. (Connection strings and `password = "..."` assignments are covered by the generic secrets
-// scanner, not the X++ engine.)
+// CBC/GCM), a credential read from a store / config / placeholder, a CSPRNG / non-security randomness, or a static /
+// non-input LDAP filter, so they must not be flagged. (Connection strings and `password = "..."` assignments are
+// covered by the generic secrets scanner, not the X++ engine.)
 class CIABenchmarkInjections
 {
     public void vulnSqlInjection(Args _args)
@@ -359,5 +361,40 @@ class CIABenchmarkInjections
     {
         RandomGenerate rg = RandomGenerate::construct();
         return rg.randomInt(1, _itemCount); // BENCH-SAFE: insecure_crypto
+    }
+
+    public System.DirectoryServices.SearchResult vulnLdapFilterFromControl()
+    {
+        // The user-supplied account name is concatenated straight into the AD search filter.
+        return new System.DirectoryServices.DirectorySearcher("(&(objectClass=user)(sAMAccountName=" + _userNameControl.valueStr() + "))").FindOne(); // BENCH-VULN: ldap_injection cwe=CWE-90
+    }
+
+    public void vulnLdapFilterFromArgs(System.DirectoryServices.DirectorySearcher _searcher, Args _args)
+    {
+        _searcher.set_Filter("(uid=" + _args.parm() + ")"); // BENCH-VULN: ldap_injection cwe=CWE-90
+    }
+
+    public void vulnLdapFilterVarFromArgs(System.DirectoryServices.DirectorySearcher _searcher, Args _args)
+    {
+        str ldapFilter = strFmt("(sAMAccountName=%1)", _args.parm());
+        _searcher.set_Filter(ldapFilter); // BENCH-VULN: ldap_injection cwe=CWE-90
+    }
+
+    public System.DirectoryServices.SearchResult safeLdapStaticFilter()
+    {
+        // A fixed filter with no input concatenated in.
+        return new System.DirectoryServices.DirectorySearcher("(&(objectClass=user)(objectCategory=person))").FindOne(); // BENCH-SAFE: ldap_injection
+    }
+
+    public void safeLdapStaticSetFilter(System.DirectoryServices.DirectorySearcher _searcher)
+    {
+        _searcher.set_Filter("(objectClass=group)"); // BENCH-SAFE: ldap_injection
+    }
+
+    public void safeLdapFilterFromConstant(System.DirectoryServices.DirectorySearcher _searcher)
+    {
+        // The filter is built from a fixed internal code, not from user input.
+        str ldapFilter = "(department=" + this.fixedDepartmentCode() + ")";
+        _searcher.set_Filter(ldapFilter); // BENCH-SAFE: ldap_injection
     }
 }

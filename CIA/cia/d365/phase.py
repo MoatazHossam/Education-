@@ -462,6 +462,10 @@ def run_d365(ctx) -> None:
                          "a dynamically built URL is requested by {s}()",
                          "Validate the target URL against a strict allow-list of hosts and reject internal/metadata "
                          "addresses before calling System.Net.WebRequest/WebClient/HttpClient."),
+        "XPP-SEC-LDAP": ("user input reaches the LDAP/AD search filter built for {s}()",
+                         "a dynamically built LDAP/AD search filter is passed to {s}()",
+                         "Escape each value for an LDAP filter (RFC 4515: '*', '(', ')', '\\\\', NUL) or map the input "
+                         "through a strict allow-list before building a DirectorySearcher filter."),
         "XPP-SEC-XXE": ("an XML reader with external entities enabled ({s}) is used on untrusted XML",
                         "{s} is set to resolve DTDs / external entities (XML external entity risk)",
                         "Set DtdProcessing to Prohibit (or Ignore) and XmlResolver to null before loading untrusted XML."),

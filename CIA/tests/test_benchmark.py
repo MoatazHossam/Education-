@@ -99,13 +99,17 @@ def test_run_benchmark_on_default_corpus():
     # C# and X++ (BinaryFormatter / NetDataContractSerializer flagged; DataContractSerializer / XmlSerializer not).
     assert m["by_category"]["deserialization"]["recall"] == 1.0
     assert m["by_category"]["deserialization"]["precision"] == 1.0
-    # X++ / D365 injection (SQL/code/command/path/SSRF) + unsafe-XML (XXE) are scored from the shipping D365
-    # detectors. ssrf and xxe precision additionally exercises the X++ safe look-alikes.
+    # X++ / D365 injection (SQL/code/command/path/SSRF/LDAP) + unsafe-XML (XXE) are scored from the shipping D365
+    # detectors. ssrf, ldap and xxe precision additionally exercises the X++ safe look-alikes.
     assert m["by_category"]["code_injection"]["precision"] == 1.0
     assert m["by_category"]["path_traversal"]["recall"] == 1.0
     assert m["by_category"]["path_traversal"]["precision"] == 1.0
     assert m["by_category"]["ssrf"]["recall"] == 1.0
     assert m["by_category"]["ssrf"]["precision"] == 1.0
+    # LDAP/AD injection (CWE-90): a DirectorySearcher filter built from a user-input getter flagged (data-flow),
+    # a static / non-input filter not.
+    assert m["by_category"]["ldap_injection"]["recall"] == 1.0
+    assert m["by_category"]["ldap_injection"]["precision"] == 1.0
     assert m["by_category"]["xxe"]["precision"] == 1.0
     # X++ cross-company / legal-entity isolation (CWE-284): unrestricted crossCompany + input-chosen changeCompany
     # flagged, company-restricted / literal-company look-alikes not.

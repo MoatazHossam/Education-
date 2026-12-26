@@ -106,6 +106,10 @@ def test_run_benchmark_on_default_corpus():
     assert m["by_category"]["ssrf"]["recall"] == 1.0
     assert m["by_category"]["ssrf"]["precision"] == 1.0
     assert m["by_category"]["xxe"]["precision"] == 1.0
+    # X++ cross-company / legal-entity isolation (CWE-284): unrestricted crossCompany + input-chosen changeCompany
+    # flagged, company-restricted / literal-company look-alikes not.
+    assert m["by_category"]["cross_company"]["recall"] == 1.0
+    assert m["by_category"]["cross_company"]["precision"] == 1.0
     o = m["overall"]
     # Overall counts are internally consistent and no safe case is mis-flagged in these stable categories.
     assert o["tp"] + o["fn"] >= 10            # at least the labelled vulnerabilities

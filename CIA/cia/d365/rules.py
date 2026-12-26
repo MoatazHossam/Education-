@@ -54,6 +54,11 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
     "XPP-SEC-XXE": ("security", "high", "static_risk_indicator", "XML parser configured to resolve DTDs / external entities (XML external entity risk)",
                     "Harden the XML reader/document before loading untrusted XML: set DtdProcessing to Prohibit (or "
                     "Ignore) and XmlResolver to null, so external entities and DTDs are not resolved."),
+    "XPP-SEC-XCOMPANY": ("security", "medium", "static_risk_indicator", "Cross-company data access crosses the legal-entity (DataAreaId) isolation boundary",
+                         "Confirm the running user is authorised to read/write across these legal entities. Restrict a "
+                         "crossCompany select to the required companies (crossCompany : conCompanies), and never derive the "
+                         "changeCompany() target from form, dialog, args or request values -- validate it against the "
+                         "companies the user is granted."),
     "XPP-BP-006": ("error_handling", "medium", "static_risk_indicator", "Empty catch block swallows exceptions",
                    "Log, handle or rethrow; never swallow exceptions silently."),
     "XPP-BP-007": ("error_handling", "medium", "static_risk_indicator", "UpdateConflict caught without retry",
@@ -869,12 +874,66 @@ def find_xpp_xxe(text: str) -> list[dict[str, Any]]:
     return out
 
 
+# Cross-company access crosses the D365 legal-entity (DataAreaId) isolation boundary. Two shapes are flagged:
+#  - a ``crossCompany`` select not restricted to a specific company set reads every legal entity the running user
+#    can see (an isolation *pattern* candidate -- cross-company access is sometimes authorised);
+#  - ``changeCompany(x)`` switches the data partition, and when ``x`` derives from a user-input getter the caller
+#    chooses which company's data is read/written (a stronger, data-flow isolation bypass).
+# A ``crossCompany : <container>`` restriction, or a ``dataAreaId`` filter in the statement, is treated as safe;
+# a literal ``changeCompany("USMF")`` is a hardcoded-company smell (XPP-BP-004), not a dynamic bypass, so it is
+# left to that rule.
+_XCOMPANY_SELECT_RE = re.compile(r"\bcrossCompany\b", re.IGNORECASE)
+_XCOMPANY_CHANGE_RE = re.compile(r"\bchangeCompany\s*\(", re.IGNORECASE)
+_XCOMPANY_LITERAL_RE = re.compile(r"\s*(\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*')\s*")
+
+
+def _expr_has_source(code: str, expr: str, before: int) -> bool:
+    """True when ``expr`` is a user-input getter, or is a bare variable whose nearest preceding assignment is."""
+    if any(s in expr.lower() for s in _XPP_SOURCES):
+        return True
+    bare = re.fullmatch(r"\s*([A-Za-z_]\w*)\s*", expr)
+    if bare:
+        pat = rf"\b{re.escape(bare.group(1))}\s*\+?=\s*([^;]*);"
+        assigns = [(a.start(), a.group(1)) for a in re.finditer(pat, code) if a.start() < before]
+        if assigns:
+            return any(s in max(assigns, key=lambda t: t[0])[1].lower() for s in _XPP_SOURCES)
+    return False
+
+
+def find_xpp_xcompany(text: str) -> list[dict[str, Any]]:
+    """Cross-company (legal-entity isolation) candidates in one source block: an unrestricted ``crossCompany``
+    select (pattern), and a ``changeCompany(x)`` whose target derives from user input (data-flow). Comment-aware,
+    element-scoped text analysis; each hit is a static-risk *candidate*, not proof of a real cross-entity leak.
+    Enriched shape matching the other finders (detection=True so the benchmark scores it)."""
+    code = _blank_xpp_comments(text)
+    out: list[dict[str, Any]] = []
+
+    def _add(pos: int, sink: str, tainted: bool) -> None:
+        out.append({"line": code.count("\n", 0, pos) + 1, "tainted": tainted, "sink": sink,
+                    "category": "cross_company", "cwe": "CWE-284", "rule_id": "XPP-SEC-XCOMPANY",
+                    "basis": "data_flow" if tainted else "pattern", "detection": True})
+
+    for m in _XCOMPANY_SELECT_RE.finditer(code):
+        semi = code.find(";", m.end())
+        stmt = code[m.end():semi if semi != -1 else len(code)]
+        if not (re.match(r"\s*:", stmt) or "dataareaid" in stmt.lower()):
+            _add(m.start(), "crossCompany", False)
+    for m in _XCOMPANY_CHANGE_RE.finditer(code):
+        arg = _xpp_arg(code, m.end() - 1)
+        if _XCOMPANY_LITERAL_RE.fullmatch(arg):
+            continue  # hardcoded company -> XPP-BP-004, not a dynamic isolation bypass
+        if _expr_has_source(code, arg, m.start()):
+            _add(m.start(), "changeCompany", True)
+    return out
+
+
 def find_xpp_security(text: str) -> list[dict[str, Any]]:
     """Every X++ security candidate in one source block: the five dynamic-code injection families
-    (SQL / code / command / path / SSRF) plus unsafe-XML (XXE) configuration. Each hit carries
-    {line, tainted, sink, category, cwe, rule_id, basis, detection}. Used by the D365 phase to raise `XPP-SEC-*`
-    and by the benchmark harness (which scores the `detection` hits) against the same shipping detectors."""
-    return find_xpp_injections(text) + find_xpp_xxe(text)
+    (SQL / code / command / path / SSRF), unsafe-XML (XXE) configuration, and cross-company (legal-entity
+    isolation) access. Each hit carries {line, tainted, sink, category, cwe, rule_id, basis, detection}. Used by
+    the D365 phase to raise `XPP-SEC-*` and by the benchmark harness (which scores the `detection` hits) against
+    the same shipping detectors."""
+    return find_xpp_injections(text) + find_xpp_xxe(text) + find_xpp_xcompany(text)
 
 
 # ------------------------------------------------------------------------ reporting audit

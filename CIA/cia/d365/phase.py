@@ -465,6 +465,10 @@ def run_d365(ctx) -> None:
         "XPP-SEC-XXE": ("an XML reader with external entities enabled ({s}) is used on untrusted XML",
                         "{s} is set to resolve DTDs / external entities (XML external entity risk)",
                         "Set DtdProcessing to Prohibit (or Ignore) and XmlResolver to null before loading untrusted XML."),
+        "XPP-SEC-XCOMPANY": ("user input selects the company ({s}) whose data is read/written",
+                             "{s} accesses data across legal entities without a company restriction",
+                             "Confirm the user is authorised across these legal entities; restrict a crossCompany select "
+                             "to the required companies and never derive the changeCompany() target from input."),
     }
     for e, line, hit in xpp_inj_hits:
         rid, sink_name, tainted, basis = hit["rule_id"], hit["sink"], hit["tainted"], hit["basis"]

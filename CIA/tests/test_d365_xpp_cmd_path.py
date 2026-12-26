@@ -1,8 +1,8 @@
-"""X++ command-injection, path-traversal and SSRF taint, unsafe-XML (XXE) configuration, the unified X++
-security finder and the string-aware comment stripping they rely on.
+"""X++ command-injection, path-traversal and SSRF taint, unsafe-XML (XXE) configuration, cross-company
+(legal-entity isolation) access, the unified X++ security finder and the string-aware comment stripping.
 
-See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_xpp_xxe / find_xpp_security
-and the d365 phase (XPP-SEC-CMDI / XPP-SEC-PATH / XPP-SEC-SSRF / XPP-SEC-XXE)."""
+See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_xpp_xxe / find_xpp_xcompany /
+find_xpp_security and the d365 phase (XPP-SEC-CMDI / XPP-SEC-PATH / XPP-SEC-SSRF / XPP-SEC-XXE / XPP-SEC-XCOMPANY)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from cia.d365.rules import (
     find_dynamic_ssrf,
     find_xpp_injections,
     find_xpp_security,
+    find_xpp_xcompany,
     find_xpp_xxe,
 )
 
@@ -134,6 +135,41 @@ def test_find_xpp_security_merges_injection_and_xxe():
     assert by_rule["XPP-SEC-SQLI"]["basis"] == "data_flow" and by_rule["XPP-SEC-SQLI"]["detection"] is True
     assert by_rule["XPP-SEC-XXE"]["basis"] == "pattern" and by_rule["XPP-SEC-XXE"]["tainted"] is False
     assert by_rule["XPP-SEC-XXE"]["detection"] is True  # XXE is a config finding, counted even though not tainted
+
+
+# ----------------------------------------------------------------- cross-company isolation (CWE-284)
+def test_xcompany_unrestricted_select_is_a_pattern_candidate():
+    r = find_xpp_xcompany("void r(){ while select crossCompany custTable where custTable.Balance > 0 {} }")
+    assert r == [{"line": 1, "tainted": False, "sink": "crossCompany", "category": "cross_company", "cwe": "CWE-284",
+                  "rule_id": "XPP-SEC-XCOMPANY", "basis": "pattern", "detection": True}]
+
+
+def test_xcompany_restricted_select_is_safe():
+    # a crossCompany : <container> restriction, or an explicit dataAreaId filter, is the hardened form
+    assert find_xpp_xcompany("void r(){ container c; while select crossCompany : c custTable {} }") == []
+    assert find_xpp_xcompany('void r(){ while select crossCompany custTable where custTable.DataAreaId == "usmf" {} }') == []
+
+
+def test_xcompany_changecompany_from_input_is_data_flow():
+    direct = find_xpp_xcompany("void r(Args _args){ changeCompany(_args.parm()){} }")
+    assert direct[0]["sink"] == "changeCompany" and direct[0]["tainted"] is True and direct[0]["basis"] == "data_flow"
+    # input laundered through a local variable is still traced to the getter
+    via_var = find_xpp_xcompany("void r(FormStringControl fsc){ str co; co = fsc.valueStr(); changeCompany(co){} }")
+    assert via_var and via_var[0]["rule_id"] == "XPP-SEC-XCOMPANY"
+
+
+def test_xcompany_changecompany_literal_or_noninput_is_not_flagged():
+    # a hardcoded company is a BP smell (XPP-BP-004), not a dynamic isolation bypass
+    assert find_xpp_xcompany('void r(){ changeCompany("USMF"){} }') == []
+    # a dynamic but non-input company (e.g. iterating a record's dataAreaId) is left alone to keep precision high
+    assert find_xpp_xcompany("void r(){ changeCompany(custTable.DataAreaId){} }") == []
+
+
+def test_find_xpp_security_merges_xcompany():
+    src = "void r(Args _args){ changeCompany(_args.parm()){} while select crossCompany custTable {} }"
+    hits = {(h["rule_id"], h["sink"]): h for h in find_xpp_security(src)}
+    assert hits[("XPP-SEC-XCOMPANY", "changeCompany")]["basis"] == "data_flow"
+    assert hits[("XPP-SEC-XCOMPANY", "crossCompany")]["basis"] == "pattern"
 
 
 # ----------------------------------------------------------------- unified finder

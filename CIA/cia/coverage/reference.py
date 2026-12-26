@@ -187,10 +187,11 @@ EXTRA_DETECTORS: tuple[ExtraDetector, ...] = (
     ),
     ExtraDetector(
         "data-flow", "cia-d365-xpp",
-        cwes=frozenset({"CWE-89", "CWE-94", "CWE-78", "CWE-22"}),
+        cwes=frozenset({"CWE-89", "CWE-94", "CWE-78", "CWE-22", "CWE-918"}),
         note="X++ (Dynamics 365 F&O) dynamic-code injection: user input / dynamically built strings reaching "
-        "executeQuery/executeUpdate (SQL), runBuf/evalBuf (code), WinAPI::createProcess/Process::Start (command) "
-        "and TextIo/BinaryIo/System.IO (path). Element-scoped, comment/string-aware text analysis.",
+        "executeQuery/executeUpdate (SQL), runBuf/evalBuf (code), WinAPI::createProcess/Process::Start (command), "
+        "TextIo/BinaryIo/System.IO (path) and System.Net WebRequest/WebClient/HttpClient (SSRF). Element-scoped, "
+        "comment/string-aware text analysis.",
         languages=frozenset({"xpp"}),
     ),
     ExtraDetector(

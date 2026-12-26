@@ -47,6 +47,10 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                      "Do not build the file path for TextIo/BinaryIo/System.IO from form, dialog, args or request values. "
                      "Resolve against a fixed base directory and reject path separators / '..' segments, or map the input "
                      "through an allow-list of permitted file identifiers."),
+    "XPP-SEC-SSRF": ("security", "high", "static_risk_indicator", "URL built from input passed to a .NET HTTP client call (server-side request forgery risk)",
+                     "Do not send a request to a URL taken from form, dialog, args or request values. Validate the target "
+                     "against a strict allow-list of hosts, and reject internal/metadata addresses, before calling "
+                     "System.Net.WebRequest/WebClient/HttpClient."),
     "XPP-BP-006": ("error_handling", "medium", "static_risk_indicator", "Empty catch block swallows exceptions",
                    "Log, handle or rethrow; never swallow exceptions silently."),
     "XPP-BP-007": ("error_handling", "medium", "static_risk_indicator", "UpdateConflict caught without retry",
@@ -635,6 +639,14 @@ _PATH_SINK_RE = re.compile(
     r"\bnew\s+(TextIo|BinaryIo|CommaTextIo|CommaIo|AsciiIo)\s*\(|"
     r"\bSystem\.IO\.(File|Directory|StreamReader|StreamWriter|FileStream)\s*::\s*\w+\s*\(|"
     r"\bnew\s+System\.IO\.(StreamReader|StreamWriter|FileStream)\s*\(", re.IGNORECASE)
+# Outbound HTTP from X++ via the .NET networking surface: System.Net.(Http)WebRequest::Create, the WebClient
+# download/upload methods, and the HttpClient async methods. The URL is the first argument, so a URL built from
+# (or directly supplied as) user input is a server-side request forgery candidate.
+_SSRF_SINK_RE = re.compile(
+    r"\bSystem\.Net\.(?:Http)?WebRequest\s*::\s*Create\s*\(|"
+    r"\.\s*(DownloadString|DownloadData|DownloadFile|OpenRead|UploadString|UploadData|UploadFile)\s*\(|"
+    r"\.\s*(GetAsync|GetStringAsync|GetByteArrayAsync|GetStreamAsync|PostAsync|PutAsync|DeleteAsync|SendAsync)\s*\(",
+    re.IGNORECASE)
 # High-precision X++ user-input getters (form controls, dialogs, args, web/OData requests); their presence in
 # the dynamic chain marks a data-flow (tainted) hit rather than a bare dynamic-code pattern.
 _XPP_SOURCES = ("valuestr(", "args.parm(", "args.parmobject(", "args().parm", ".parmstring(", "webrequest",
@@ -642,9 +654,23 @@ _XPP_SOURCES = ("valuestr(", "args.parm(", "args.parmobject(", "args().parm", ".
                 "dialogfield", ".parmrequest")
 
 
+# A string literal (kept verbatim) OR a // or /* */ comment (blanked). Ordering the string alternative first makes
+# the scan string-aware: a // or /* that falls inside a string literal (e.g. the `//` of a http:// URL) is consumed
+# as part of the string and never mistaken for the start of a comment.
+_XPP_STR_OR_COMMENT_RE = re.compile(
+    r"(\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*')"  # group 1: a string literal
+    r"|(//[^\n]*|/\*.*?\*/)",                     # group 2: a line or block comment
+    re.S)
+
+
 def _blank_xpp_comments(t: str) -> str:
-    t = re.sub(r"//[^\n]*", lambda m: " " * len(m.group()), t)
-    return re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group()), t, flags=re.S)
+    """Blank // and /* */ comments (keeping length and newlines) so they cannot trip the dynamic-code scan.
+    String-aware: a // or /* inside a string literal (such as a ``http://`` URL) is left intact."""
+    def repl(m: re.Match[str]) -> str:
+        if m.group(1) is not None:
+            return m.group(1)  # string literal: keep verbatim
+        return re.sub(r"[^\n]", " ", m.group(2))  # comment: blank, preserve newlines
+    return _XPP_STR_OR_COMMENT_RE.sub(repl, t)
 
 
 def _blank_xpp_strings(t: str) -> str:
@@ -693,12 +719,31 @@ def _sink_name(m: re.Match[str]) -> str:
     return groups[0] if groups else m.group(0).strip("( ")
 
 
-def _find_dynamic_calls(text: str, sink_re: re.Pattern[str], all_args: bool = False) -> list[dict[str, Any]]:
-    """Find X++ calls whose code/SQL/command/path argument is built dynamically, within one source block
+def _eval_expr(raw: str, blanked: str, direct_source: bool) -> tuple[bool, bool]:
+    """Classify one candidate sink-argument expression as ``(flagged, tainted)``.
+
+    ``blanked`` has string contents removed (so concatenation of non-literals is visible); ``raw`` keeps them (so
+    a user-input getter is still detectable). A value is *flagged* when it is dynamically built (concat / strFmt)
+    or, with ``direct_source``, when a user-input getter is passed directly as the whole argument -- the SSRF
+    shape, where the entire URL is attacker-controlled without any concatenation. It is *tainted* (higher,
+    data-flow confidence) when a known getter feeds it; a flagged-but-not-tainted value is a dynamic-code pattern."""
+    has_source = any(s in raw.lower() for s in _XPP_SOURCES)
+    if _xpp_dynamic(blanked):
+        return True, has_source
+    if direct_source and has_source:
+        return True, True
+    return False, False
+
+
+def _find_dynamic_calls(text: str, sink_re: re.Pattern[str], all_args: bool = False,
+                        direct_source: bool = False) -> list[dict[str, Any]]:
+    """Find X++ calls whose code/SQL/command/path/URL argument is built dynamically, within one source block
     (intra-method, text-based). Returns one dict per sink: {line, tainted, sink}. `tainted` is True when a known
-    user-input getter (form control, dialog, args, web/OData request) feeds the dynamic argument (data-flow);
-    otherwise it is a dynamic-code pattern (still a risk). With ``all_args`` the whole argument list is scanned
-    (for process-start sinks, where the injected value is often the *arguments* parameter, not the first)."""
+    user-input getter (form control, dialog, args, web/OData request) feeds the argument (data-flow); otherwise it
+    is a dynamic-code pattern (still a risk). With ``all_args`` the whole argument list is scanned (for
+    process-start sinks, where the injected value is often the *arguments* parameter, not the first). With
+    ``direct_source`` a getter passed directly as the argument is also a hit (for SSRF, a fully input-controlled
+    URL)."""
     out: list[dict[str, Any]] = []
     code = _blank_xpp_comments(text)
     sstr = _blank_xpp_strings(code)
@@ -707,10 +752,8 @@ def _find_dynamic_calls(text: str, sink_re: re.Pattern[str], all_args: bool = Fa
         method = _sink_name(m)
         arg_raw = pick(_xpp_arg(code, m.end() - 1))
         arg_str = pick(_xpp_arg(sstr, m.end() - 1))
-        dynamic = tainted = False
-        if _xpp_dynamic(arg_str):
-            dynamic, tainted = True, any(s in arg_raw.lower() for s in _XPP_SOURCES)
-        else:
+        flagged, tainted = _eval_expr(arg_raw, arg_str, direct_source)
+        if not flagged:
             bare = re.fullmatch(r"\s*([A-Za-z_]\w*)\s*", arg_str)
             if bare:
                 var = re.escape(bare.group(1))
@@ -722,10 +765,8 @@ def _find_dynamic_calls(text: str, sink_re: re.Pattern[str], all_args: bool = Fa
                 assigns_raw = {a.start(): a.group(1) for a in re.finditer(pat, code)}
                 if assigns:
                     pos, rhs = max(assigns, key=lambda t: t[0])
-                    if _xpp_dynamic(rhs):
-                        dynamic = True
-                        tainted = any(s in assigns_raw.get(pos, rhs).lower() for s in _XPP_SOURCES)
-        if dynamic:
+                    flagged, tainted = _eval_expr(assigns_raw.get(pos, rhs), rhs, direct_source)
+        if flagged:
             out.append({"line": code.count("\n", 0, m.start()) + 1, "tainted": tainted, "sink": method})
     return out
 
@@ -754,18 +795,27 @@ def find_dynamic_path(text: str) -> list[dict[str, Any]]:
     return _find_dynamic_calls(text, _PATH_SINK_RE)
 
 
+def find_dynamic_ssrf(text: str) -> list[dict[str, Any]]:
+    """A URL built from (or supplied directly as) user input reaching a .NET HTTP client call from X++
+    (System.Net.WebRequest::Create, WebClient download/upload, HttpClient GetAsync/PostAsync/...) -> server-side
+    request forgery. ``direct_source`` is set because an entirely input-controlled URL is the classic SSRF shape.
+    See `_find_dynamic_calls`."""
+    return _find_dynamic_calls(text, _SSRF_SINK_RE, direct_source=True)
+
+
 # (finder, category, CWE, rule_id) for every X++ dynamic-code injection family, in report order.
 _XPP_INJECTION_SPECS: tuple[tuple[Any, str, str, str], ...] = (
     (find_dynamic_sql, "sql_injection", "CWE-89", "XPP-SEC-SQLI"),
     (find_dynamic_exec, "code_injection", "CWE-94", "XPP-SEC-EXEC"),
     (find_dynamic_cmd, "command_injection", "CWE-78", "XPP-SEC-CMDI"),
     (find_dynamic_path, "path_traversal", "CWE-22", "XPP-SEC-PATH"),
+    (find_dynamic_ssrf, "ssrf", "CWE-918", "XPP-SEC-SSRF"),
 )
 
 
 def find_xpp_injections(text: str) -> list[dict[str, Any]]:
-    """Every X++ dynamic-code injection candidate (SQL / code / command / path) in one source block, each as
-    {line, tainted, sink, category, cwe, rule_id}. Used by the D365 phase to raise `XPP-SEC-*` and by the
+    """Every X++ dynamic-code injection candidate (SQL / code / command / path / SSRF) in one source block, each
+    as {line, tainted, sink, category, cwe, rule_id}. Used by the D365 phase to raise `XPP-SEC-*` and by the
     benchmark harness to score `.xpp` corpus files against the same shipping detectors."""
     out: list[dict[str, Any]] = []
     for finder, category, cwe, rule_id in _XPP_INJECTION_SPECS:

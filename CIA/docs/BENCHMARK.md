@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (246 labelled cases across 85 files; 18 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (249 labelled cases across 85 files; 18 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -154,11 +154,21 @@ That took several find → fix → re-measure loops, which is exactly what this 
     build. X++ scores precision 100% / recall 100% across sql/code/command/path, each with a parameterised or
     literal safe look-alike not flagged.
 
-The corpus now also covers SSRF, authentication/authorization, privilege management and insecure permissions —
+14. **X++ SSRF (CWE-918)** extended the X++ injection engine with a fifth sink family: a URL built from, or
+    passed directly as, user input reaching `System.Net.WebRequest::Create`, a `WebClient` download/upload
+    method or an `HttpClient` async method. It needed two engine changes. First, the "direct-source" shape —
+    the *whole* URL being an input value (`WebRequest::Create(fsc.valueStr())`), not a concatenation — is the
+    classic SSRF, so the taint check now also fires on a getter passed straight into the sink. Second, SSRF URLs
+    almost always contain `http://`, and the line-based comment stripping treated the `//` inside the string
+    literal as the start of a comment, truncating the rest of the line (and hiding the concatenation). Comment
+    stripping is now string-aware, which also closed the same blind spot for `shellExecute` command URLs. X++
+    scores precision 100% / recall 100% across sql/code/command/path/ssrf.
+
+The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 246 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 249 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

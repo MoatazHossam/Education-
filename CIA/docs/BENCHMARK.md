@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (249 labelled cases across 85 files; 18 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (253 labelled cases across 85 files; 18 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -164,11 +164,20 @@ That took several find → fix → re-measure loops, which is exactly what this 
     stripping is now string-aware, which also closed the same blind spot for `shellExecute` command URLs. X++
     scores precision 100% / recall 100% across sql/code/command/path/ssrf.
 
+15. **X++ unsafe-XML / XXE (CWE-611)** moved beyond the taint model. XXE is a *configuration* weakness, not a
+    data-flow: an XML reader/document that resolves DTDs or external entities (`DtdProcessing::Parse`, or a
+    non-null `XmlResolver`) will expand external entities in any XML it loads. The detector flags those explicit
+    unsafe settings and treats the hardened forms (`DtdProcessing::Prohibit`/`Ignore`, `XmlResolver = null`) as
+    safe look-alikes. Because it is not taint, the hit carries `basis = pattern` (honest about the method) but is
+    still scored, so the benchmark counts it; the `tainted`/`detection` split in the X++ finder keeps that
+    distinction explicit. An `==` comparison and a bare property read are deliberately not flagged. X++ scores
+    precision 100% / recall 100% across sql/code/command/path/ssrf/xxe.
+
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 249 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 253 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

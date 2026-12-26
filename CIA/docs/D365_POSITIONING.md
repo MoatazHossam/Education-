@@ -40,13 +40,15 @@ Concrete, evidence-backed outputs that a D365 practice lead immediately recognis
 - **Security architecture** — the role → duty → privilege → entry-point graph, excessive grants, unprotected
   entry points, and segregation-of-duties **candidates** (honestly: a full SoD finding needs the client's
   business rules and user-role assignments).
-- **Injection risk in X++** — the four main injection shapes plus SSRF, each flagged **data-flow** when a
-  user-input getter (form / dialog / args / web / OData request) feeds the sink, otherwise as a pattern:
+- **Injection & unsafe-XML risk in X++** — the four main injection shapes plus SSRF, each flagged **data-flow**
+  when a user-input getter (form / dialog / args / web / OData request) feeds the sink, otherwise as a pattern:
   dynamically built SQL reaching `executeQuery` / `executeUpdate` (CWE-89); dynamically built X++ reaching
   `runBuf` / `evalBuf` (code injection, CWE-94); OS commands reaching `WinAPI::createProcess` / `Process::Start`
   (CWE-78); file paths reaching `TextIo` / `BinaryIo` / `System.IO` (path traversal, CWE-22); and URLs reaching
-  `System.Net` `WebRequest` / `WebClient` / `HttpClient` (SSRF, CWE-918). Element-scoped static text analysis of
-  the extracted X++ — never the compiler, never a runtime assertion. No mainstream SAST tool analyses X++ at all.
+  `System.Net` `WebRequest` / `WebClient` / `HttpClient` (SSRF, CWE-918). Plus **XXE** (CWE-611): an XML reader
+  or document configured to resolve DTDs / external entities (`DtdProcessing::Parse`, non-null `XmlResolver`).
+  Element-scoped static text analysis of the extracted X++ — never the compiler, never a runtime assertion. No
+  mainstream SAST tool analyses X++ at all.
 - **Best Practice suppressions** — every `<Model>_BPSuppressions.xml` entry the previous team chose to hide,
   listed with its rule and justification (and a count of those with no justification). This slide alone often
   sells the engagement.

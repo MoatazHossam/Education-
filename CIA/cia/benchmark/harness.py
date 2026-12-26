@@ -65,12 +65,12 @@ def run_file(rel_path: str, text: str, settings: CIASettings) -> list[Finding]:
             continue  # informational "scan was limited" record, not a detection
         findings.append(Finding(path=rel_path, line=rec.line, category=rec.category, cwe=rec.cwe))
     if lang == "X++":
-        # X++ injection detection lives in the D365 phase, not scan_text; score the same shipping functions here
-        # so the X++ corpus measures the real detectors. Only the data-flow (tainted) hits are treated as a
-        # detection, matching how a benchmark labels request-input-reaches-a-sink vulnerabilities.
-        from cia.d365.rules import find_xpp_injections
-        for hit in find_xpp_injections(text):
-            if hit["tainted"]:
+        # X++ security detection lives in the D365 phase, not scan_text; score the same shipping functions here
+        # so the X++ corpus measures the real detectors. Each hit carries `detection` (the data-flow/tainted
+        # injection hits and the unsafe-XML config hits), which is what a benchmark labels as a real finding.
+        from cia.d365.rules import find_xpp_security
+        for hit in find_xpp_security(text):
+            if hit["detection"]:
                 findings.append(Finding(path=rel_path, line=hit["line"], category=hit["category"], cwe=hit["cwe"]))
     return findings
 

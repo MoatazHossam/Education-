@@ -22,6 +22,18 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O unsafe-XML (XXE) detection (roadmap: "unrivalled" X++ security slice)** — adds
+  `XPP-SEC-XXE` (**CWE-611**): an XML reader or document configured to resolve DTDs / external entities —
+  `DtdProcessing` set to `Parse` (setter or property assignment) or a non-null `XmlResolver` — is flagged, while
+  the hardened forms (`DtdProcessing::Prohibit`/`Ignore`, `XmlResolver = null`) are not. Unlike the injection
+  sinks this is a *configuration* check, not data-flow, so the hit carries `basis = pattern` and a new
+  `tainted`/`detection` split in the X++ finder keeps it countable without pretending it was traced from a
+  source; an `==` comparison and a bare property read are deliberately not flagged. A new `find_xpp_security`
+  aggregates the five injection families plus XXE for the D365 phase and the benchmark. The X++ corpus gains XXE
+  cases; the full corpus is now **253 labelled cases across 85 files at 100% precision/recall**.
+  (`cia/d365/rules.py`, `cia/d365/phase.py`, `cia/benchmark/harness.py`; coverage catalogue
+  `cia/coverage/reference.py`; tests in `tests/test_d365_xpp_cmd_path.py`, `tests/test_benchmark.py`; docs in
+  `BENCHMARK.md`, `LIMITATIONS.md`, `D365_POSITIONING.md`.)
 - **X++ / Dynamics 365 F&O SSRF taint + string-aware comment stripping (roadmap: "unrivalled" X++ security
   slice)** — adds a fifth X++ injection sink family: a URL built from, or passed directly as, user input reaching
   `System.Net.WebRequest::Create`, a `WebClient` download/upload method (`DownloadString`/`DownloadData`/...) or an

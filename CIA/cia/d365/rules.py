@@ -51,6 +51,9 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                      "Do not send a request to a URL taken from form, dialog, args or request values. Validate the target "
                      "against a strict allow-list of hosts, and reject internal/metadata addresses, before calling "
                      "System.Net.WebRequest/WebClient/HttpClient."),
+    "XPP-SEC-XXE": ("security", "high", "static_risk_indicator", "XML parser configured to resolve DTDs / external entities (XML external entity risk)",
+                    "Harden the XML reader/document before loading untrusted XML: set DtdProcessing to Prohibit (or "
+                    "Ignore) and XmlResolver to null, so external entities and DTDs are not resolved."),
     "XPP-BP-006": ("error_handling", "medium", "static_risk_indicator", "Empty catch block swallows exceptions",
                    "Log, handle or rethrow; never swallow exceptions silently."),
     "XPP-BP-007": ("error_handling", "medium", "static_risk_indicator", "UpdateConflict caught without retry",
@@ -815,13 +818,63 @@ _XPP_INJECTION_SPECS: tuple[tuple[Any, str, str, str], ...] = (
 
 def find_xpp_injections(text: str) -> list[dict[str, Any]]:
     """Every X++ dynamic-code injection candidate (SQL / code / command / path / SSRF) in one source block, each
-    as {line, tainted, sink, category, cwe, rule_id}. Used by the D365 phase to raise `XPP-SEC-*` and by the
-    benchmark harness to score `.xpp` corpus files against the same shipping detectors."""
+    as {line, tainted, sink, category, cwe, rule_id, basis, detection}. `basis` is ``data_flow`` for a tainted
+    (user-input) hit and ``pattern`` otherwise; `detection` (= tainted here) marks the high-confidence hits the
+    benchmark scores. Used by the D365 phase to raise `XPP-SEC-*`."""
     out: list[dict[str, Any]] = []
     for finder, category, cwe, rule_id in _XPP_INJECTION_SPECS:
         for hit in finder(text):
-            out.append({**hit, "category": category, "cwe": cwe, "rule_id": rule_id})
+            out.append({**hit, "category": category, "cwe": cwe, "rule_id": rule_id,
+                        "basis": "data_flow" if hit["tainted"] else "pattern", "detection": hit["tainted"]})
     return out
+
+
+# Unsafe XML parser configuration (XXE, CWE-611): DTD processing set to Parse, or an XmlResolver left non-null,
+# enables external-entity / DTD resolution. The hardened form is DtdProcessing::Prohibit/Ignore and
+# XmlResolver = null. `=(?!=)` matches an assignment but not an `==` comparison; `set_...(` matches the setter.
+_XXE_DTD_RE = re.compile(r"\b(?:set_)?DtdProcessing\s*(?:\(|=(?!=))", re.IGNORECASE)
+_XXE_RESOLVER_RE = re.compile(r"\b(?:set_)?XmlResolver\s*(?:\(|=(?!=))", re.IGNORECASE)
+
+
+def _config_value(text: str, idx: int) -> str:
+    """The configured value at a setter/assignment: the balanced ``(...)`` argument when ``text[idx]`` is ``(``,
+    otherwise the right-hand side from the ``=`` up to the next ``;``."""
+    if idx < len(text) and text[idx] == "(":
+        return _xpp_arg(text, idx)
+    semi = text.find(";", idx)
+    return text[idx + 1:semi if semi != -1 else len(text)]
+
+
+def find_xpp_xxe(text: str) -> list[dict[str, Any]]:
+    """Unsafe XML parser configuration in one source block (XXE candidates): a reader/document whose DTD
+    processing is set to Parse, or whose XmlResolver is set to a non-null resolver -- either enables external
+    entity resolution. Comment/string-aware, element-scoped text analysis; each hit is a static-risk *candidate*,
+    not proof untrusted XML is parsed. Returned in the same enriched shape as the injection finders
+    (basis=``pattern``, detection=True) so the D365 phase and benchmark treat it uniformly."""
+    code = _blank_xpp_comments(text)
+    out: list[dict[str, Any]] = []
+
+    def _add(line: int, sink: str) -> None:
+        out.append({"line": line, "tainted": False, "sink": sink, "category": "xxe", "cwe": "CWE-611",
+                    "rule_id": "XPP-SEC-XXE", "basis": "pattern", "detection": True})
+
+    for m in _XXE_DTD_RE.finditer(code):
+        low = _config_value(code, m.end() - 1).lower()
+        if "parse" in low and "prohibit" not in low and "ignore" not in low:
+            _add(code.count("\n", 0, m.start()) + 1, "DtdProcessing")
+    for m in _XXE_RESOLVER_RE.finditer(code):
+        low = _config_value(code, m.end() - 1).strip().lower()
+        if low and low != "null":
+            _add(code.count("\n", 0, m.start()) + 1, "XmlResolver")
+    return out
+
+
+def find_xpp_security(text: str) -> list[dict[str, Any]]:
+    """Every X++ security candidate in one source block: the five dynamic-code injection families
+    (SQL / code / command / path / SSRF) plus unsafe-XML (XXE) configuration. Each hit carries
+    {line, tainted, sink, category, cwe, rule_id, basis, detection}. Used by the D365 phase to raise `XPP-SEC-*`
+    and by the benchmark harness (which scores the `detection` hits) against the same shipping detectors."""
+    return find_xpp_injections(text) + find_xpp_xxe(text)
 
 
 # ------------------------------------------------------------------------ reporting audit

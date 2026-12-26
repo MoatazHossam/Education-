@@ -82,6 +82,12 @@ tools or partially analysed files). This page lists the standing ones.
   getter, not only a concatenated one; otherwise it is a dynamic-code *pattern*. The analysis is intraprocedural
   text matching, so a value laundered through a sanitiser/validator CIA does not model, or through control flow it
   cannot see, may be mis-rated.
+- X++ unsafe-XML (XXE, `XPP-SEC-XXE`, CWE-611) is a *configuration* check, not taint: it flags an XML reader or
+  document explicitly set to resolve DTDs/external entities (`DtdProcessing::Parse`, or an `XmlResolver` left
+  non-null) and treats the hardened forms (`Prohibit`/`Ignore`, `XmlResolver = null`) as safe. It reasons about the
+  parser configuration, not about whether untrusted XML actually reaches that parser, so a finding is a
+  static-risk *candidate*; it does not track the XML source, and a parser hardened in a different method or through
+  a shared helper than the one that loads the XML may be mis-rated.
 - Overlayering is reported only with metadata evidence; otherwise "insufficient evidence".
 - Performance items are static risk indicators or runtime-verification requirements, never runtime facts.
 - Segregation of Duties is name-based *candidates* (SEC-D365-003) by default. With a supplied business SoD matrix

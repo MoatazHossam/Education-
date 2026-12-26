@@ -1,8 +1,8 @@
-"""X++ command-injection, path-traversal and SSRF taint, plus the unified X++ injection finder and the
-string-aware comment stripping they rely on.
+"""X++ command-injection, path-traversal and SSRF taint, unsafe-XML (XXE) configuration, the unified X++
+security finder and the string-aware comment stripping they rely on.
 
-See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_xpp_injections and the
-d365 phase (XPP-SEC-CMDI / XPP-SEC-PATH / XPP-SEC-SSRF)."""
+See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_xpp_xxe / find_xpp_security
+and the d365 phase (XPP-SEC-CMDI / XPP-SEC-PATH / XPP-SEC-SSRF / XPP-SEC-XXE)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ from cia.d365.rules import (
     find_dynamic_sql,
     find_dynamic_ssrf,
     find_xpp_injections,
+    find_xpp_security,
+    find_xpp_xxe,
 )
 
 
@@ -98,6 +100,40 @@ def test_double_slash_inside_string_does_not_truncate_analysis():
     assert find_dynamic_sql('void r(Args _args){ stmt.executeQuery("select * from T where k=" + _args.parm()); // note\n}') == [
         {"line": 1, "tainted": True, "sink": "executeQuery"}
     ]
+
+
+# ----------------------------------------------------------------- unsafe XML / XXE (CWE-611)
+def test_xxe_dtd_processing_parse_is_flagged():
+    r = find_xpp_xxe('void r(){ settings.set_DtdProcessing(System.Xml.DtdProcessing::Parse); }')
+    assert r == [{"line": 1, "tainted": False, "sink": "DtdProcessing", "category": "xxe", "cwe": "CWE-611",
+                  "rule_id": "XPP-SEC-XXE", "basis": "pattern", "detection": True}]
+    # property-assignment form is equivalent
+    assert find_xpp_xxe('void r(){ settings.DtdProcessing = System.Xml.DtdProcessing::Parse; }')[0]["sink"] == "DtdProcessing"
+
+
+def test_xxe_nonnull_resolver_is_flagged():
+    assert find_xpp_xxe('void r(){ doc.set_XmlResolver(new System.Xml.XmlUrlResolver()); }')[0]["rule_id"] == "XPP-SEC-XXE"
+
+
+def test_xxe_hardened_config_is_safe():
+    # DtdProcessing Prohibit/Ignore and XmlResolver null are the hardened forms -> not flagged
+    assert find_xpp_xxe('void r(){ settings.set_DtdProcessing(System.Xml.DtdProcessing::Prohibit); }') == []
+    assert find_xpp_xxe('void r(){ doc.set_XmlResolver(null); }') == []
+    assert find_xpp_xxe('void r(){ doc.XmlResolver = null; }') == []
+
+
+def test_xxe_comparison_and_read_are_not_flagged():
+    # an == comparison is not an assignment, and a bare property read sets nothing
+    assert find_xpp_xxe('void r(){ if (settings.DtdProcessing == System.Xml.DtdProcessing::Parse) {} }') == []
+    assert find_xpp_xxe('void r(){ x = settings.DtdProcessing; }') == []
+
+
+def test_find_xpp_security_merges_injection_and_xxe():
+    src = 'void r(Args _args){ stmt.executeQuery("s" + _args.parm()); doc.set_XmlResolver(new System.Xml.XmlUrlResolver()); }'
+    by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
+    assert by_rule["XPP-SEC-SQLI"]["basis"] == "data_flow" and by_rule["XPP-SEC-SQLI"]["detection"] is True
+    assert by_rule["XPP-SEC-XXE"]["basis"] == "pattern" and by_rule["XPP-SEC-XXE"]["tainted"] is False
+    assert by_rule["XPP-SEC-XXE"]["detection"] is True  # XXE is a config finding, counted even though not tainted
 
 
 # ----------------------------------------------------------------- unified finder

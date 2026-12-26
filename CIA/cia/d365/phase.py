@@ -65,7 +65,7 @@ from cia.d365.rules import (
     evaluate_reports,
     evaluate_odata_exposure,
     evaluate_security,
-    find_xpp_injections,
+    find_xpp_security,
     security_graph,
 )
 from cia.d365.xpp import extension_target, extract_source_blocks, extract_xpo_blocks, handler_targets, parse_code, shift_unit_lines
@@ -397,7 +397,7 @@ def run_d365(ctx) -> None:
             if not xpp_segs and info.element_type in CODE_ELEMENT_TYPES and "<![CDATA[" in text:
                 xpp_segs = [(b.text, b.base_line) for b in extract_source_blocks(text)]
             for seg_text, base in xpp_segs:
-                for hit in find_xpp_injections(seg_text):
+                for hit in find_xpp_security(seg_text):
                     xpp_inj_hits.append((elem, base + hit["line"] - 1, hit))
         elems.append(elem)
     ctx.progress(done=done, message="cross-referencing", force=True)
@@ -437,8 +437,10 @@ def run_d365(ctx) -> None:
     evaluate_custom_rules(custom.rules, elems, sink)
     for e, hits in code_hits:
         report_code_hits(sink, e, hits)
-    # X++ dynamic-code injection (SQL / code / command / path); `tainted` means a user-input getter feeds the
-    # dynamically built argument (data-flow), otherwise it is a dynamic-code pattern.
+    # X++ security candidates (SQL / code / command / path / SSRF injection + unsafe-XML/XXE). For injection,
+    # `tainted` means a user-input getter feeds the argument (data-flow), otherwise it is a dynamic-code pattern;
+    # XXE is a configuration pattern (never tainted). Each hit carries its own `basis` so the reported confidence
+    # matches how it was found rather than being inferred here.
     _XPP_INJ_MSG = {
         "XPP-SEC-SQLI": ("user input reaches dynamic SQL executed by {s}()",
                          "a dynamically built SQL string is executed by {s}()",
@@ -460,14 +462,17 @@ def run_d365(ctx) -> None:
                          "a dynamically built URL is requested by {s}()",
                          "Validate the target URL against a strict allow-list of hosts and reject internal/metadata "
                          "addresses before calling System.Net.WebRequest/WebClient/HttpClient."),
+        "XPP-SEC-XXE": ("an XML reader with external entities enabled ({s}) is used on untrusted XML",
+                        "{s} is set to resolve DTDs / external entities (XML external entity risk)",
+                        "Set DtdProcessing to Prohibit (or Ignore) and XmlResolver to null before loading untrusted XML."),
     }
     for e, line, hit in xpp_inj_hits:
-        rid, sink_name, tainted = hit["rule_id"], hit["sink"], hit["tainted"]
+        rid, sink_name, tainted, basis = hit["rule_id"], hit["sink"], hit["tainted"], hit["basis"]
         vuln_msg, patt_msg, note = _XPP_INJ_MSG[rid]
         sink.add(e, rid, (vuln_msg if tainted else patt_msg).format(s=sink_name), line=line,
                  meta={"tainted": tainted, "sink": sink_name, "cwe": hit["cwe"],
-                       "analysis_basis": "dataflow" if tainted else "pattern",
-                       "basis": "data_flow" if tainted else "pattern", "note": note})
+                       "analysis_basis": "dataflow" if basis == "data_flow" else basis,
+                       "basis": basis, "note": note})
     org_findings: dict[str, int] = defaultdict(int)
     for row in sink.rows:
         if row["source"] == "org_rule":

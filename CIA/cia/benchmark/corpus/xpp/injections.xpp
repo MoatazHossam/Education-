@@ -1,6 +1,7 @@
-// Benchmark corpus - X++ / Dynamics 365 F&O dynamic-code injection.
-// VULN lines build the SQL / X++ / command / path from a user-input getter (form control, dialog, args);
-// SAFE look-alikes use a literal or a value not derived from input, so they must not be flagged.
+// Benchmark corpus - X++ / Dynamics 365 F&O injection and unsafe-XML (XXE) security candidates.
+// VULN lines build the SQL / X++ / command / path / URL from a user-input getter (form control, dialog, args),
+// or configure an XML parser to resolve DTDs / external entities; SAFE look-alikes use a literal, a value not
+// derived from input, or a hardened XML configuration, so they must not be flagged.
 class CIABenchmarkInjections
 {
     public void vulnSqlInjection(Args _args)
@@ -63,5 +64,25 @@ class CIABenchmarkInjections
     {
         System.Net.WebClient wc = new System.Net.WebClient();
         str body = wc.DownloadString("https://api.example.com/health"); // BENCH-SAFE: ssrf
+    }
+
+    public void vulnXxeDtdParse()
+    {
+        System.Xml.XmlReaderSettings settings = new System.Xml.XmlReaderSettings();
+        settings.set_DtdProcessing(System.Xml.DtdProcessing::Parse); // BENCH-VULN: xxe cwe=CWE-611
+    }
+
+    public void vulnXxeResolver()
+    {
+        System.Xml.XmlDocument doc = new System.Xml.XmlDocument();
+        doc.set_XmlResolver(new System.Xml.XmlUrlResolver()); // BENCH-VULN: xxe cwe=CWE-611
+    }
+
+    public void safeXmlHardened()
+    {
+        System.Xml.XmlReaderSettings settings = new System.Xml.XmlReaderSettings();
+        settings.set_DtdProcessing(System.Xml.DtdProcessing::Prohibit); // BENCH-SAFE: xxe
+        System.Xml.XmlDocument doc = new System.Xml.XmlDocument();
+        doc.set_XmlResolver(null); // BENCH-SAFE: xxe
     }
 }

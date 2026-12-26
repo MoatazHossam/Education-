@@ -86,7 +86,8 @@ def test_run_benchmark_on_default_corpus():
     assert m["by_category"]["privilege_management"]["precision"] == 1.0
     assert m["by_category"]["insecure_permissions"]["recall"] == 1.0
     assert m["by_category"]["insecure_permissions"]["precision"] == 1.0
-    # XSS (incl. PHP reflected echo), XXE and debug exposure.
+    # XSS (CWE-79): generic JS/PHP/Python reflected + DOM sinks, plus X++ input written as HTML without encoding
+    # (a FormHtmlControl setHtml()/set_Html()/set_InnerHtml() setter or a raw Response.Write), from the D365 engine.
     assert m["by_category"]["xss"]["recall"] == 1.0
     assert m["by_category"]["xss"]["precision"] == 1.0
     assert m["by_category"]["xxe"]["recall"] == 1.0
@@ -99,8 +100,8 @@ def test_run_benchmark_on_default_corpus():
     # C# and X++ (BinaryFormatter / NetDataContractSerializer flagged; DataContractSerializer / XmlSerializer not).
     assert m["by_category"]["deserialization"]["recall"] == 1.0
     assert m["by_category"]["deserialization"]["precision"] == 1.0
-    # X++ / D365 injection (SQL/code/command/path/SSRF/LDAP) + unsafe-XML (XXE) are scored from the shipping D365
-    # detectors. ssrf, ldap and xxe precision additionally exercises the X++ safe look-alikes.
+    # X++ / D365 injection (SQL/code/command/path/SSRF/LDAP/XSS) + unsafe-XML (XXE) are scored from the shipping
+    # D365 detectors. ssrf, ldap, xss and xxe precision additionally exercises the X++ safe look-alikes.
     assert m["by_category"]["code_injection"]["precision"] == 1.0
     assert m["by_category"]["path_traversal"]["recall"] == 1.0
     assert m["by_category"]["path_traversal"]["precision"] == 1.0

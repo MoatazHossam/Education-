@@ -22,6 +22,18 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O cross-site-scripting detection (roadmap: "unrivalled" X++ security slice)** — adds
+  `XPP-SEC-XSS` (**CWE-79**), a seventh X++ dynamic-code injection family. X++ renders HTML through a
+  `FormHtmlControl` / `HtmlControl` setter (`setHtml` / `set_Html` / `set_InnerHtml`) or a raw `Response.Write`, so
+  user input written to one of those without HTML-encoding is an XSS candidate. It reuses the injection data-flow
+  machinery: a value fed by (or passed directly as) a known user-input getter (form control, dialog, args, request)
+  is a **data-flow** (tainted, scored) hit; a dynamically built but non-input value is a **pattern** hit (reported,
+  not scored); static / non-input HTML is not flagged. The generic `xss` rules are scoped to JS / C# / PHP /
+  Python / template languages (not X++), so the X++ cases are additive. Wired into `find_xpp_security` via
+  `_XPP_INJECTION_SPECS`, the D365 phase (`XPP-SEC-XSS` diagnostic) and the coverage matrix (`cia-d365-xpp` now also
+  maps CWE-79; the first X++ contribution to the existing `xss` benchmark category). Corpus at 307 labelled cases
+  (23 categories); `xss` and overall both precision 100% / recall 100%. Unit tests, a benchmark assertion and docs
+  updated (16 families). (`cia/d365/rules.py`, `cia/d365/phase.py`, `cia/coverage/reference.py`, corpus + tests.)
 - **X++ / Dynamics 365 F&O LDAP/AD-injection detection (roadmap: "unrivalled" X++ security slice)** — adds
   `XPP-SEC-LDAP` (**CWE-90**), a sixth X++ dynamic-code injection family. X++ reaches Active Directory through the
   .NET `System.DirectoryServices` surface, so a search filter built by concatenating / `strFmt`-ing user input into

@@ -1,13 +1,13 @@
-"""X++ command-injection, path-traversal, SSRF and LDAP/AD-injection taint, unsafe-XML (XXE) configuration,
+"""X++ command-injection, path-traversal, SSRF, LDAP/AD-injection and XSS taint, unsafe-XML (XXE) configuration,
 cross-company (legal-entity isolation) access, query range injection, direct-SQL (AOS security bypass), unsafe
 reflection, insecure deserialization, weak cryptography, hard-coded credentials, insecure randomness (weak PRNG),
 the unified X++ security finder and comment stripping.
 
-See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_dynamic_ldap / find_xpp_xxe /
-find_xpp_xcompany / find_xpp_qrange / find_xpp_directsql / find_xpp_reflection / find_xpp_deserialization /
-find_xpp_weakcrypto / find_xpp_hardcred / find_xpp_weakrand / find_xpp_security and the d365 phase (XPP-SEC-CMDI /
--PATH / -SSRF / -LDAP / -XXE / -XCOMPANY / -QRANGE / -DIRECTSQL / -REFLECT / -DESER / -WEAKCRYPTO / -HARDCRED /
--WEAKRAND)."""
+See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_dynamic_ldap / find_dynamic_xss /
+find_xpp_xxe / find_xpp_xcompany / find_xpp_qrange / find_xpp_directsql / find_xpp_reflection /
+find_xpp_deserialization / find_xpp_weakcrypto / find_xpp_hardcred / find_xpp_weakrand / find_xpp_security and the
+d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -LDAP / -XSS / -XXE / -XCOMPANY / -QRANGE / -DIRECTSQL / -REFLECT /
+-DESER / -WEAKCRYPTO / -HARDCRED / -WEAKRAND)."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from cia.d365.rules import (
     find_dynamic_path,
     find_dynamic_sql,
     find_dynamic_ssrf,
+    find_dynamic_xss,
     find_xpp_deserialization,
     find_xpp_directsql,
     find_xpp_hardcred,
@@ -500,6 +501,46 @@ def test_find_xpp_security_merges_ldap():
     assert by_rule["XPP-SEC-LDAP"]["category"] == "ldap_injection"
     assert by_rule["XPP-SEC-LDAP"]["cwe"] == "CWE-90"
     assert by_rule["XPP-SEC-LDAP"]["basis"] == "data_flow" and by_rule["XPP-SEC-LDAP"]["detection"] is True
+
+
+# ----------------------------------------------------------------- XSS / unencoded HTML output (CWE-79)
+def test_xss_user_input_in_html_sink_is_tainted():
+    # a FormHtmlControl setHtml() fed by concatenated user input -> data-flow (tainted) hit
+    set_html = find_dynamic_xss('_htmlControl.setHtml("<b>" + _nameControl.valueStr() + "</b>");')
+    assert len(set_html) == 1 and set_html[0]["tainted"] is True and set_html[0]["sink"] == "setHtml"
+    # a getter written directly as HTML (no concatenation) is itself reflected XSS (direct_source)
+    direct = find_dynamic_xss("_ctrl.set_Html(_args.parm());")
+    assert len(direct) == 1 and direct[0]["tainted"] is True and direct[0]["sink"] == "set_Html"
+    # a raw write to an HTTP response is caught whatever identifier ends in "Response"
+    resp = find_dynamic_xss('httpResponse.Write("<p>" + _request.queryValue("q") + "</p>");')
+    assert len(resp) == 1 and resp[0]["tainted"] is True and resp[0]["sink"] == "httpResponse.Write"
+    # markup built in a local then written to the DOM resolves back to the tainted assignment
+    via_var = find_dynamic_xss('str h = "<i>" + _ctrl.valueStr() + "</i>"; _div.set_InnerHtml(h);')
+    assert len(via_var) == 1 and via_var[0]["tainted"] is True
+
+
+def test_xss_dynamic_without_source_is_pattern_not_detection():
+    # dynamically built markup not derived from an input getter -> flagged, but a pattern (not a scored detection)
+    r = find_dynamic_xss('_htmlControl.setHtml("<b>" + _localLabel + "</b>");')
+    assert len(r) == 1 and r[0]["tainted"] is False
+
+
+def test_xss_static_or_non_response_sink_not_flagged():
+    for src in (
+        '_htmlControl.setHtml("<div>Welcome</div>");',                 # static literal HTML
+        'httpResponse.Write("<p>ok</p>");',                            # static literal response
+        '_textIo.write("<b>" + _args.parm() + "</b>");',              # a file/stream write, not an HTML sink
+        '// _htmlControl.setHtml("<b>" + _args.parm() + "</b>");',    # commented out
+    ):
+        assert find_dynamic_xss(src) == []
+
+
+def test_find_xpp_security_merges_xss():
+    src = 'void a(){ _htmlControl.setHtml("<b>" + _args.parm() + "</b>"); }'
+    by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
+    assert by_rule["XPP-SEC-XSS"]["category"] == "xss"
+    assert by_rule["XPP-SEC-XSS"]["cwe"] == "CWE-79"
+    assert by_rule["XPP-SEC-XSS"]["basis"] == "data_flow" and by_rule["XPP-SEC-XSS"]["detection"] is True
 
 
 # ----------------------------------------------------------------- unified finder

@@ -188,12 +188,14 @@ EXTRA_DETECTORS: tuple[ExtraDetector, ...] = (
     ),
     ExtraDetector(
         "data-flow", "cia-d365-xpp",
-        cwes=frozenset({"CWE-89", "CWE-94", "CWE-78", "CWE-22", "CWE-918", "CWE-90", "CWE-611", "CWE-284", "CWE-285",
-                        "CWE-470", "CWE-502", "CWE-327", "CWE-328", "CWE-798", "CWE-338"}),
+        cwes=frozenset({"CWE-89", "CWE-94", "CWE-78", "CWE-22", "CWE-918", "CWE-90", "CWE-79", "CWE-611", "CWE-284",
+                        "CWE-285", "CWE-470", "CWE-502", "CWE-327", "CWE-328", "CWE-798", "CWE-338"}),
         note="X++ (Dynamics 365 F&O) security candidates: dynamic-code injection reaching "
         "executeQuery/executeUpdate (SQL), runBuf/evalBuf (code), WinAPI::createProcess/Process::Start (command), "
-        "TextIo/BinaryIo/System.IO (path), System.Net WebRequest/WebClient/HttpClient (SSRF) and a .NET "
-        "DirectorySearcher filter (LDAP/AD injection -- new DirectorySearcher(...) / set_Filter(...)); query range "
+        "TextIo/BinaryIo/System.IO (path), System.Net WebRequest/WebClient/HttpClient (SSRF), a .NET "
+        "DirectorySearcher filter (LDAP/AD injection -- new DirectorySearcher(...) / set_Filter(...)) and an "
+        "unencoded HTML sink (cross-site scripting -- a FormHtmlControl setHtml()/set_Html() setter or a raw "
+        "Response.Write); query range "
         "injection (user input in a QueryBuildRange/QueryFilter value() without queryValue/SysQuery::value "
         "escaping); direct SQL via Connection/UserConnection that bypasses the AOS data-security layer "
         "(table/field/record/company); unsafe reflection (SysDictClass/DictClass instantiating an input-chosen "

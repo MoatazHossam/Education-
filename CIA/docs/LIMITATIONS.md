@@ -73,17 +73,21 @@ tools or partially analysed files). This page lists the standing ones.
   semantic analysis and does not replace the Microsoft X++ compiler or Best Practice checks.
 - X++ dynamic-code injection detection (SQL `executeQuery`/`executeUpdate`, code `runBuf`/`evalBuf`, command
   `WinAPI::createProcess`/`Process::Start`, path `TextIo`/`BinaryIo`/`System.IO`, SSRF `System.Net`
-  `WebRequest`/`WebClient`/`HttpClient`, LDAP/AD `DirectorySearcher`/`set_Filter`) is comment- and string-aware
-  text analysis scoped to one AOT element (`XPP-SEC-SQLI`/`-EXEC`/`-CMDI`/`-PATH`/`-SSRF`/`-LDAP`). Variable
+  `WebRequest`/`WebClient`/`HttpClient`, LDAP/AD `DirectorySearcher`/`set_Filter`, XSS `setHtml`/`set_Html`/
+  `set_InnerHtml`/`Response.Write`) is comment- and string-aware
+  text analysis scoped to one AOT element (`XPP-SEC-SQLI`/`-EXEC`/`-CMDI`/`-PATH`/`-SSRF`/`-LDAP`/`-XSS`). Variable
   tracking follows the assignment nearest *before* the
   sink; it does not resolve values passed across methods, through fields/tables, or returned from helper functions,
   and a flagged finding is a *candidate*, not proof the input is attacker-controlled. A finding is raised at higher
   confidence (`tainted`, data-flow) only when a known D365 user-input getter (form control, dialog field,
-  `args`/`parm`, web/OData request) feeds the argument — for SSRF, this includes a URL taken wholly from an input
-  getter, not only a concatenated one; otherwise it is a dynamic-code *pattern*. For LDAP the detector does not
-  model an LDAP-filter escaper, so an input value escaped for RFC 4515 before reaching the filter is still rated
-  `tainted` (a candidate to review, not proof); and a filter set through a variable assigned in another method is
-  missed. The analysis is intraprocedural
+  `args`/`parm`, web/OData request) feeds the argument — for SSRF and XSS, this includes a value taken wholly from
+  an input getter, not only a concatenated one; otherwise it is a dynamic-code *pattern*. For LDAP the detector
+  does not model an LDAP-filter escaper, so an input value escaped for RFC 4515 before reaching the filter is still
+  rated `tainted` (a candidate to review, not proof); and a filter set through a variable assigned in another
+  method is missed. For XSS the detector does not model an HTML encoder either, so a value HTML-encoded before it
+  reaches the sink is still rated `tainted`; and the response-write sink is matched only on a receiver whose name
+  ends in `Response` (e.g. `httpResponse.Write`), so a response reached through a chained getter such as
+  `get_Response().Write` is missed. The analysis is intraprocedural
   text matching, so a value laundered through a sanitiser/validator CIA does not model, or through control flow it
   cannot see, may be mis-rated.
 - X++ unsafe-XML (XXE, `XPP-SEC-XXE`, CWE-611) is a *configuration* check, not taint: it flags an XML reader or

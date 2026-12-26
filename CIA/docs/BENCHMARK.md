@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (301 labelled cases across 85 files; 23 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (307 labelled cases across 85 files; 23 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -265,12 +265,23 @@ That took several find → fix → re-measure loops, which is exactly what this 
     scanner at all, so it is additive. X++ now scores precision 100% / recall 100% across
     sql/query/code/command/path/ssrf/ldap/xxe/cross_company/direct_sql/unsafe_reflection/deserialization/
     insecure_crypto/hardcoded_secret.
+25. **X++ cross-site scripting (CWE-79)** added a seventh dynamic-code injection family to the X++ engine, and the
+    first X++ contribution to the existing `xss` category (which already scores the generic JS / PHP / Python DOM
+    and reflected-echo sinks). X++ renders HTML through a `FormHtmlControl` / `HtmlControl` setter
+    (`setHtml` / `set_Html` / `set_InnerHtml`) or a raw `Response.Write`, so user input written to one of those
+    without HTML-encoding is an XSS candidate. It reuses the injection data-flow machinery: a value fed by (or
+    passed directly as) a known user-input getter is a **data-flow** (tainted, scored) hit; a dynamically built
+    but non-input value is a **pattern** hit (reported, not scored); static / non-input HTML is not flagged. The
+    generic `xss` rules are scoped to JS / C# / PHP / Python / template languages (not X++), so the X++ cases are
+    additive — the `xss` category stays precision 100% / recall 100% with the X++ cases added. X++ now scores 100%
+    across sql/query/code/command/path/ssrf/ldap/xss/xxe/cross_company/direct_sql/unsafe_reflection/
+    deserialization/insecure_crypto/hardcoded_secret.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 301 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 307 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

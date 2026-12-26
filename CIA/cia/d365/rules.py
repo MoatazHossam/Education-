@@ -51,6 +51,10 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                      "Do not send a request to a URL taken from form, dialog, args or request values. Validate the target "
                      "against a strict allow-list of hosts, and reject internal/metadata addresses, before calling "
                      "System.Net.WebRequest/WebClient/HttpClient."),
+    "XPP-SEC-LDAP": ("security", "high", "static_risk_indicator", "LDAP/AD search filter built from input passed to a .NET DirectorySearcher (LDAP injection risk)",
+                     "Do not concatenate or strFmt form, dialog, args or request values into a DirectorySearcher filter "
+                     "(new DirectorySearcher(...) or set_Filter(...)). Escape each value for an LDAP filter (RFC 4515: "
+                     "'*', '(', ')', '\\\\', NUL) or map the input through a strict allow-list before building the filter."),
     "XPP-SEC-XXE": ("security", "high", "static_risk_indicator", "XML parser configured to resolve DTDs / external entities (XML external entity risk)",
                     "Harden the XML reader/document before loading untrusted XML: set DtdProcessing to Prohibit (or "
                     "Ignore) and XmlResolver to null, so external entities and DTDs are not resolved."),
@@ -695,6 +699,12 @@ _SSRF_SINK_RE = re.compile(
     r"\.\s*(DownloadString|DownloadData|DownloadFile|OpenRead|UploadString|UploadData|UploadFile)\s*\(|"
     r"\.\s*(GetAsync|GetStringAsync|GetByteArrayAsync|GetStreamAsync|PostAsync|PutAsync|DeleteAsync|SendAsync)\s*\(",
     re.IGNORECASE)
+# LDAP / Active Directory search filter from X++ via the .NET DirectoryServices surface: the DirectorySearcher
+# constructor (the filter is a constructor argument) and the set_Filter(...) property setter. A filter built by
+# concatenating / strFmt-ing user input is an LDAP-injection candidate. The whole argument list is scanned (for the
+# two-arg `new DirectorySearcher(entry, filter)` shape the filter is the second argument).
+_LDAP_SINK_RE = re.compile(
+    r"\bnew\s+(?:System\.DirectoryServices\.)?(DirectorySearcher)\s*\(|\.\s*(set_Filter)\s*\(", re.IGNORECASE)
 # High-precision X++ user-input getters (form controls, dialogs, args, web/OData requests); their presence in
 # the dynamic chain marks a data-flow (tainted) hit rather than a bare dynamic-code pattern.
 _XPP_SOURCES = ("valuestr(", "args.parm(", "args.parmobject(", "args().parm", ".parmstring(", "webrequest",
@@ -851,6 +861,14 @@ def find_dynamic_ssrf(text: str) -> list[dict[str, Any]]:
     return _find_dynamic_calls(text, _SSRF_SINK_RE, direct_source=True)
 
 
+def find_dynamic_ldap(text: str) -> list[dict[str, Any]]:
+    """An LDAP/AD search filter built from user input reaching a .NET DirectorySearcher from X++ (the
+    DirectorySearcher constructor or the set_Filter(...) setter) -> LDAP injection. The whole argument list is
+    scanned (``all_args``) so the filter is caught whether it is the sole argument, the second constructor argument
+    (`new DirectorySearcher(entry, filter)`), or the setter argument. See `_find_dynamic_calls`."""
+    return _find_dynamic_calls(text, _LDAP_SINK_RE, all_args=True)
+
+
 # (finder, category, CWE, rule_id) for every X++ dynamic-code injection family, in report order.
 _XPP_INJECTION_SPECS: tuple[tuple[Any, str, str, str], ...] = (
     (find_dynamic_sql, "sql_injection", "CWE-89", "XPP-SEC-SQLI"),
@@ -858,11 +876,12 @@ _XPP_INJECTION_SPECS: tuple[tuple[Any, str, str, str], ...] = (
     (find_dynamic_cmd, "command_injection", "CWE-78", "XPP-SEC-CMDI"),
     (find_dynamic_path, "path_traversal", "CWE-22", "XPP-SEC-PATH"),
     (find_dynamic_ssrf, "ssrf", "CWE-918", "XPP-SEC-SSRF"),
+    (find_dynamic_ldap, "ldap_injection", "CWE-90", "XPP-SEC-LDAP"),
 )
 
 
 def find_xpp_injections(text: str) -> list[dict[str, Any]]:
-    """Every X++ dynamic-code injection candidate (SQL / code / command / path / SSRF) in one source block, each
+    """Every X++ dynamic-code injection candidate (SQL / code / command / path / SSRF / LDAP) in one source block, each
     as {line, tainted, sink, category, cwe, rule_id, basis, detection}. `basis` is ``data_flow`` for a tainted
     (user-input) hit and ``pattern`` otherwise; `detection` (= tainted here) marks the high-confidence hits the
     benchmark scores. Used by the D365 phase to raise `XPP-SEC-*`."""
@@ -1259,8 +1278,8 @@ def find_xpp_weakrand(text: str) -> list[dict[str, Any]]:
 
 
 def find_xpp_security(text: str) -> list[dict[str, Any]]:
-    """Every X++ security candidate in one source block: the five dynamic-code injection families
-    (SQL / code / command / path / SSRF), unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
+    """Every X++ security candidate in one source block: the six dynamic-code injection families
+    (SQL / code / command / path / SSRF / LDAP), unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
     access, query range injection, direct-SQL AOS-security bypass, unsafe reflection, insecure deserialization,
     weak cryptography, hard-coded credentials, and insecure randomness (weak PRNG). Each hit carries {line, tainted,
     sink, category, cwe, rule_id, basis, detection}. Used by the D365 phase to raise `XPP-SEC-*` and by the

@@ -22,6 +22,18 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O LDAP/AD-injection detection (roadmap: "unrivalled" X++ security slice)** — adds
+  `XPP-SEC-LDAP` (**CWE-90**), a sixth X++ dynamic-code injection family. X++ reaches Active Directory through the
+  .NET `System.DirectoryServices` surface, so a search filter built by concatenating / `strFmt`-ing user input into
+  a `DirectorySearcher` (the constructor, or the `set_Filter(...)` setter) is an LDAP-injection candidate. It reuses
+  the same data-flow machinery as the other injection families: a filter fed by a known user-input getter (form
+  control, dialog, args, request) is a **data-flow** (tainted, scored) hit; a dynamically built filter with no such
+  source is a **pattern** hit (reported, not scored); a static or non-input filter is not flagged. There is no LDAP
+  rule in the generic scanner at all, so it is additive. Wired into `find_xpp_security` via `_XPP_INJECTION_SPECS`,
+  the D365 phase (`XPP-SEC-LDAP` diagnostic) and the coverage matrix (`cia-d365-xpp` now also maps CWE-90, a new
+  `ldap_injection` benchmark category). Corpus at 301 labelled cases (23 categories); `ldap_injection` and overall
+  both precision 100% / recall 100%. Unit tests, a benchmark assertion and docs updated (15 families).
+  (`cia/d365/rules.py`, `cia/d365/phase.py`, `cia/coverage/reference.py`, corpus + tests.)
 - **X++ / Dynamics 365 F&O insecure-randomness detection (roadmap: "unrivalled" X++ security slice)** — adds
   `XPP-SEC-WEAKRAND` (**CWE-338**). X++ reaches two predictable, clock-seeded generators — the .NET `System.Random`
   and the native X++ `RandomGenerate` class — and the generic weak-random rule is scoped to `CODE` (which does not

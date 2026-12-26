@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (295 labelled cases across 85 files; 22 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (301 labelled cases across 85 files; 23 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -255,12 +255,22 @@ That took several find → fix → re-measure loops, which is exactly what this 
     `SecureRandom`) is suppressed. X++ now scores precision 100% / recall 100% across
     sql/query/code/command/path/ssrf/xxe/cross_company/direct_sql/unsafe_reflection/deserialization/insecure_crypto/
     hardcoded_secret (insecure_crypto now spans weak crypto and weak PRNG).
+24. **X++ LDAP / Active Directory injection (CWE-90)** added a sixth dynamic-code injection family to the X++
+    engine. X++ reaches Active Directory through the .NET `System.DirectoryServices` surface, so a search filter
+    built by concatenating / `strFmt`-ing user input into a `DirectorySearcher` (the constructor, or the
+    `set_Filter(...)` setter) is an LDAP-injection candidate. It reuses the same data-flow machinery as the other
+    injection families: a filter fed by a known user-input getter (form control, dialog, args, request) is a
+    **data-flow** (tainted, scored) hit; a dynamically built filter with no such source is a **pattern** hit
+    (reported, not scored); a static or non-input filter is not flagged. There is no LDAP rule in the generic
+    scanner at all, so it is additive. X++ now scores precision 100% / recall 100% across
+    sql/query/code/command/path/ssrf/ldap/xxe/cross_company/direct_sql/unsafe_reflection/deserialization/
+    insecure_crypto/hardcoded_secret.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 295 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 301 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

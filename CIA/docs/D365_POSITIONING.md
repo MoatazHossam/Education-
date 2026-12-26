@@ -52,8 +52,11 @@ Concrete, evidence-backed outputs that a D365 practice lead immediately recognis
   recommends as the safe alternative to dynamic SQL. Plus **direct SQL / AOS security bypass** (CWE-285): the
   kernel `Connection` / `UserConnection` classes open a direct ADO connection to the AX database, skipping the
   AOS data-security layer entirely — table/field permissions, record-level/XDS security and company partitioning
-  — so even an injection-safe statement is a candidate to review. Element-scoped static text analysis of the
-  extracted X++ — never the compiler, never a runtime assertion. No mainstream SAST tool analyses X++ at all.
+  — so even an injection-safe statement is a candidate to review. Plus **unsafe reflection** (CWE-470): a
+  `SysDictClass` / `DictClass` whose class id comes from user input lets the caller choose which class
+  `makeObject()` instantiates and runs — object injection / code execution by class name. Element-scoped static
+  text analysis of the extracted X++ — never the compiler, never a runtime assertion. No mainstream SAST tool
+  analyses X++ at all.
 - **Cross-company / legal-entity isolation in X++ (CWE-284)** — the DataAreaId isolation boundary read as a
   *security* concern, not just a performance one: an unrestricted `crossCompany` select reads across every legal
   entity the user can see, and a `changeCompany()` whose target comes from user input lets the caller choose whose

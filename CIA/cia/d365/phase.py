@@ -477,6 +477,10 @@ def run_d365(ctx) -> None:
                               "{s} opens a direct database connection, bypassing AOS table/field/record security",
                               "Use the typed X++ query API (select / Query / QueryRun) so the AOS enforces table, field, "
                               "record-level (XDS) and company security; reserve a direct Connection for reviewed cases."),
+        "XPP-SEC-REFLECT": ("user input selects the class instantiated by reflection ({s})",
+                            "a class is instantiated by reflection ({s}) from a dynamically built identifier",
+                            "Do not build the class/method identifier for SysDictClass/DictClass from form, dialog, args "
+                            "or request values; map the input through a strict allow-list or branch over fixed cases."),
     }
     for e, line, hit in xpp_inj_hits:
         rid, sink_name, tainted, basis = hit["rule_id"], hit["sink"], hit["tainted"], hit["basis"]

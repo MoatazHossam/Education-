@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (266 labelled cases across 85 files; 21 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (270 labelled cases across 85 files; 22 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -204,12 +204,20 @@ That took several find → fix → re-measure loops, which is exactly what this 
     `direct_sql` candidate. The detector leaves the typed query API (`new Query` / `QueryRun`) alone and does not
     flag `OdbcConnection` (an *external* database, where the AOS model does not apply). X++ now scores precision
     100% / recall 100% across sql/query/code/command/path/ssrf/xxe/cross_company/direct_sql.
+19. **X++ unsafe reflection (CWE-470)** added the "arbitrary class instantiated by name" dimension. X++ reflects
+    through `SysDictClass` / `DictClass`: `new SysDictClass(classId).makeObject()` constructs and runs the logic
+    of whatever class `classId` names. When that id comes from user input — directly, via `className2Id` /
+    `classIdGet` wrapping input, or a variable assigned from input — the caller chooses which class runs, which is
+    object injection / code execution. The detector flags only the input-derived case (pure data-flow): a literal
+    `classNum(MyClass)` and a class id taken from an existing record's type (`classIdGet(record)`) are left alone,
+    so a safe dynamic dispatch over known types is not mis-flagged. X++ now scores precision 100% / recall 100%
+    across sql/query/code/command/path/ssrf/xxe/cross_company/direct_sql/unsafe_reflection.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 266 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 270 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

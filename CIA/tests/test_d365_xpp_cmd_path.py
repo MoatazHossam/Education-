@@ -1,10 +1,10 @@
 """X++ command-injection, path-traversal and SSRF taint, unsafe-XML (XXE) configuration, cross-company
-(legal-entity isolation) access, query range injection, direct-SQL (AOS security bypass), the unified X++
-security finder and comment stripping.
+(legal-entity isolation) access, query range injection, direct-SQL (AOS security bypass), unsafe reflection,
+the unified X++ security finder and comment stripping.
 
 See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_xpp_xxe / find_xpp_xcompany /
-find_xpp_qrange / find_xpp_directsql / find_xpp_security and the d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -XXE /
--XCOMPANY / -QRANGE / -DIRECTSQL)."""
+find_xpp_qrange / find_xpp_directsql / find_xpp_reflection / find_xpp_security and the d365 phase (XPP-SEC-CMDI /
+-PATH / -SSRF / -XXE / -XCOMPANY / -QRANGE / -DIRECTSQL / -REFLECT)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from cia.d365.rules import (
     find_xpp_directsql,
     find_xpp_injections,
     find_xpp_qrange,
+    find_xpp_reflection,
     find_xpp_security,
     find_xpp_xcompany,
     find_xpp_xxe,
@@ -243,6 +244,37 @@ def test_find_xpp_security_merges_directsql():
     assert by_rule["XPP-SEC-DIRECTSQL"]["category"] == "direct_sql"
     assert by_rule["XPP-SEC-DIRECTSQL"]["cwe"] == "CWE-285" and by_rule["XPP-SEC-DIRECTSQL"]["basis"] == "pattern"
     assert "XPP-SEC-SQLI" in by_rule  # the injection dimension is still reported independently
+
+
+# ----------------------------------------------------------------- unsafe reflection (CWE-470)
+def test_reflection_input_chosen_class_is_flagged():
+    # the class to instantiate is chosen from args -> an attacker can construct an arbitrary class
+    r = find_xpp_reflection("void r(Args _args){ Object o = new SysDictClass(className2Id(_args.parm())).makeObject(); }")
+    assert r == [{"line": 1, "tainted": True, "sink": "SysDictClass", "category": "unsafe_reflection",
+                  "cwe": "CWE-470", "rule_id": "XPP-SEC-REFLECT", "basis": "data_flow", "detection": True}]
+    # input laundered through a variable, and the DictClass kernel class, and an HTTP getter, are all caught
+    assert find_xpp_reflection(
+        "void r(FormStringControl fsc){ int cid = className2Id(fsc.valueStr()); SysDictClass dc = new SysDictClass(cid); }")
+    assert find_xpp_reflection('void r(){ new DictClass(className2Id(request.queryValue("c"))); }')
+
+
+def test_reflection_literal_and_record_type_class_not_flagged():
+    # a compile-time class literal is not input-chosen
+    assert find_xpp_reflection("void r(){ new SysDictClass(classNum(CustTable)).makeObject(); }") == []
+    assert find_xpp_reflection('void r(){ new SysDictClass(className2Id("CustTable")); }') == []
+    # a class id taken from an existing record's type is dynamic but not user input
+    assert find_xpp_reflection("void r(Common _common){ new SysDictClass(classIdGet(_common)); }") == []
+
+
+def test_reflection_in_comment_not_flagged():
+    assert find_xpp_reflection('void r(Args _args){ /* new SysDictClass(className2Id(_args.parm())) */ info("x"); }') == []
+
+
+def test_find_xpp_security_merges_reflection():
+    src = 'void r(Args _args){ new SysDictClass(className2Id(_args.parm())).makeObject(); }'
+    by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
+    assert by_rule["XPP-SEC-REFLECT"]["category"] == "unsafe_reflection"
+    assert by_rule["XPP-SEC-REFLECT"]["cwe"] == "CWE-470" and by_rule["XPP-SEC-REFLECT"]["basis"] == "data_flow"
 
 
 # ----------------------------------------------------------------- unified finder

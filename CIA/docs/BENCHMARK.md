@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (289 labelled cases across 85 files; 22 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (295 labelled cases across 85 files; 22 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -245,12 +245,22 @@ That took several find → fix → re-measure loops, which is exactly what this 
     alongside `weak_authentication`) so it scores as a TP rather than an unmatched finding. X++ now scores
     precision 100% / recall 100% across sql/query/code/command/path/ssrf/xxe/cross_company/direct_sql/
     unsafe_reflection/deserialization/insecure_crypto/hardcoded_secret.
+23. **X++ insecure randomness / weak PRNG (CWE-338)** extended the existing `insecure_crypto` category to X++
+    randomness. X++ reaches two predictable, clock-seeded generators — the .NET `System.Random` and the native X++
+    `RandomGenerate` class — and the generic `CIA-SEC-CRYPTO-WEAK-RANDOM` rule is scoped to `CODE` (which does not
+    include X++), so it never runs here; this detector is additive. Like that generic rule, it is a *pattern*
+    detector that fires only when a weak-PRNG sink shares a statement with a security-value keyword (token / secret
+    / password / salt / nonce / otp / session / ...), which keeps it off the many benign uses (sampling, jitter,
+    test data). A line that also names a CSPRNG (`RandomNumberGenerator` / `RNGCryptoServiceProvider` /
+    `SecureRandom`) is suppressed. X++ now scores precision 100% / recall 100% across
+    sql/query/code/command/path/ssrf/xxe/cross_company/direct_sql/unsafe_reflection/deserialization/insecure_crypto/
+    hardcoded_secret (insecure_crypto now spans weak crypto and weak PRNG).
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 289 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 295 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

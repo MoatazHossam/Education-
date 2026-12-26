@@ -1,18 +1,20 @@
 // Benchmark corpus - X++ / Dynamics 365 F&O injection, unsafe-XML (XXE), cross-company (legal-entity isolation),
-// query-range-injection, direct-SQL (AOS security bypass), unsafe-reflection, insecure-deserialization and
-// weak-cryptography and hard-coded-credential candidates. VULN lines build the SQL / X++ / command / path / URL
+// query-range-injection, direct-SQL (AOS security bypass), unsafe-reflection, insecure-deserialization,
+// weak-cryptography, hard-coded-credential and insecure-randomness (weak-PRNG) candidates. VULN lines build the SQL / X++ / command / path / URL
 // from a user-input getter (form control, dialog, args), configure an XML parser to resolve DTDs / external
 // entities, access data across legal entities without a company restriction / with an input-chosen company, place
 // user input into a Query range value without queryValue()/SysQuery::value() escaping, open a direct
 // Connection/UserConnection to the AX database (bypassing AOS table/field/record/company security), instantiate a
 // SysDictClass/DictClass whose class id comes from input (unsafe reflection), deserialize with an unsafe .NET
 // formatter (BinaryFormatter / NetDataContractSerializer), use a broken hash / weak cipher / ECB mode (MD5, SHA-1,
-// DES, RC4, ...), or pass a password string literal to a .NET credential sink (set_Password / NetworkCredential);
+// DES, RC4, ...), pass a password string literal to a .NET credential sink (set_Password / NetworkCredential), or
+// build a security value (token / salt / otp) from a non-cryptographic PRNG (System.Random / RandomGenerate);
 // SAFE look-alikes use a literal, a value not derived from input, a hardened XML configuration, a company-restricted
 // access, an escaped range value, the typed query API / an external OdbcConnection, a literal / record-typed class
 // id, a type-bound deserializer (DataContractSerializer / XmlSerializer), a strong algorithm (SHA-256+, AES,
-// CBC/GCM), or a credential read from a store / config / placeholder, so they must not be flagged. (Connection
-// strings and `password = "..."` assignments are covered by the generic secrets scanner, not the X++ engine.)
+// CBC/GCM), a credential read from a store / config / placeholder, or a CSPRNG / non-security randomness, so they
+// must not be flagged. (Connection strings and `password = "..."` assignments are covered by the generic secrets
+// scanner, not the X++ engine.)
 class CIABenchmarkInjections
 {
     public void vulnSqlInjection(Args _args)
@@ -319,5 +321,43 @@ class CIABenchmarkInjections
     public void safeCredentialPlaceholder(System.Net.NetworkCredential _cred)
     {
         _cred.set_Password("<set-in-deployment>"); // BENCH-SAFE: hardcoded_secret
+    }
+
+    public str vulnWeakRandomResetToken()
+    {
+        // A password-reset token from System.Random (clock-seeded, predictable) can be guessed.
+        str resetToken = int2str(new System.Random().Next(100000, 999999)); // BENCH-VULN: insecure_crypto cwe=CWE-338
+        return resetToken;
+    }
+
+    public str vulnWeakRandomOtp()
+    {
+        RandomGenerate rg = RandomGenerate::construct();
+        str otp = int2str(rg.randomInt(100000, 999999)); // BENCH-VULN: insecure_crypto cwe=CWE-338
+        return otp;
+    }
+
+    public str vulnWeakRandomSalt()
+    {
+        str salt = int2str(RandomGenerate::construct().randomInt(1, 1000000)); // BENCH-VULN: insecure_crypto cwe=CWE-338
+        return salt;
+    }
+
+    public str safeSecureRandomToken()
+    {
+        // A CSPRNG (RandomNumberGenerator) produces the token, so it is not flagged.
+        return System.Convert::ToBase64String(System.Security.Cryptography.RandomNumberGenerator::GetBytes(32)); // BENCH-SAFE: insecure_crypto
+    }
+
+    public int safeBusinessRandomSample(int _count)
+    {
+        // Non-security randomness (picking a sample row); System.Random is appropriate here.
+        return new System.Random().Next(0, _count); // BENCH-SAFE: insecure_crypto
+    }
+
+    public int safeRandomGeneratePick(int _itemCount)
+    {
+        RandomGenerate rg = RandomGenerate::construct();
+        return rg.randomInt(1, _itemCount); // BENCH-SAFE: insecure_crypto
     }
 }

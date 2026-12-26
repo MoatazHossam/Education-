@@ -145,6 +145,14 @@ tools or partially analysed files). This page lists the standing ones.
   an empty string or a `<placeholder>` / `${...}` template is not flagged. A password reached through a computed
   username argument, a differently-named setter, or built by concatenation beyond the leading literal can be
   missed, and a literal that is a genuine non-secret can be a false positive.
+- X++ insecure randomness (`XPP-SEC-WEAKRAND`, CWE-338) flags a non-cryptographic PRNG — .NET `System.Random` or
+  the X++ `RandomGenerate` class — used *on the same statement* as a security-value keyword (token / password /
+  salt / nonce / otp / session / ...). It is a *pattern* detector: the same-statement requirement mirrors CIA's
+  generic weak-random rule and keeps false positives low on the many benign uses (sampling, jitter, test data),
+  but it means a weak PRNG whose output flows into a security value only on a *later* line (constructed here, used
+  there through a variable) is missed. It does not trace the value's use, so it cannot confirm the randomness is
+  actually security-relevant; and a non-security value that merely happens to share a line with one of those
+  keywords could be a false positive. A CSPRNG named on the line suppresses it.
 - Overlayering is reported only with metadata evidence; otherwise "insufficient evidence".
 - Performance items are static risk indicators or runtime-verification requirements, never runtime facts.
 - Segregation of Duties is name-based *candidates* (SEC-D365-003) by default. With a supplied business SoD matrix

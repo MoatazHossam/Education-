@@ -1,12 +1,12 @@
 """X++ command-injection, path-traversal and SSRF taint, unsafe-XML (XXE) configuration, cross-company
 (legal-entity isolation) access, query range injection, direct-SQL (AOS security bypass), unsafe reflection,
-insecure deserialization, weak cryptography, hard-coded credentials, the unified X++ security finder and comment
-stripping.
+insecure deserialization, weak cryptography, hard-coded credentials, insecure randomness (weak PRNG), the unified
+X++ security finder and comment stripping.
 
 See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_xpp_xxe / find_xpp_xcompany /
 find_xpp_qrange / find_xpp_directsql / find_xpp_reflection / find_xpp_deserialization / find_xpp_weakcrypto /
-find_xpp_hardcred / find_xpp_security and the d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -XXE / -XCOMPANY /
--QRANGE / -DIRECTSQL / -REFLECT / -DESER / -WEAKCRYPTO / -HARDCRED)."""
+find_xpp_hardcred / find_xpp_weakrand / find_xpp_security and the d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -XXE /
+-XCOMPANY / -QRANGE / -DIRECTSQL / -REFLECT / -DESER / -WEAKCRYPTO / -HARDCRED / -WEAKRAND)."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from cia.d365.rules import (
     find_xpp_reflection,
     find_xpp_security,
     find_xpp_weakcrypto,
+    find_xpp_weakrand,
     find_xpp_xcompany,
     find_xpp_xxe,
 )
@@ -417,6 +418,47 @@ def test_find_xpp_security_merges_hardcred():
     by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
     assert by_rule["XPP-SEC-HARDCRED"]["category"] == "hardcoded_secret"
     assert by_rule["XPP-SEC-HARDCRED"]["cwe"] == "CWE-798" and by_rule["XPP-SEC-HARDCRED"]["basis"] == "pattern"
+
+
+# ----------------------------------------------------------------- insecure randomness / weak PRNG (CWE-338)
+def test_weakrand_security_value_from_weak_prng_flagged():
+    # a security value built on the same statement as System.Random or the X++ RandomGenerate class
+    net = find_xpp_weakrand('str token = int2str(new System.Random().Next(100000, 999999));')
+    assert net == [{"line": 1, "tainted": False, "sink": "System.Random", "category": "insecure_crypto",
+                    "cwe": "CWE-338", "rule_id": "XPP-SEC-WEAKRAND", "basis": "pattern", "detection": True}]
+    rg = find_xpp_weakrand('str otp = int2str(rg.randomInt(100000, 999999));')
+    assert len(rg) == 1 and rg[0]["sink"] == "RandomGenerate" and rg[0]["cwe"] == "CWE-338"
+    # a plain `new Random(` (no System. prefix) and a same-statement RandomGenerate::construct() are both caught
+    assert find_xpp_weakrand('salt = int2str(new Random().Next());')[0]["sink"] == "System.Random"
+    assert find_xpp_weakrand('str nonce = int2str(RandomGenerate::construct().randomInt(1, 9));')[0]["sink"] == "RandomGenerate"
+
+
+def test_weakrand_non_security_or_csprng_not_flagged():
+    for src in (
+        'int jitterMs = new System.Random().Next(0, 500);',                 # no security keyword -> benign
+        'int pick = rg.randomInt(1, itemCount);',                           # business randomness, no keyword
+        'str token = Base64(System.Security.Cryptography.RandomNumberGenerator::GetBytes(32));',  # CSPRNG on line
+        'int x = new System.Random().Next(); str token = store.get();',     # keyword is after the sink
+        'RandomGenerate rg = RandomGenerate::construct();',                 # construct with no security keyword
+    ):
+        assert find_xpp_weakrand(src) == []
+
+
+def test_weakrand_in_comment_or_string_not_flagged():
+    assert find_xpp_weakrand('// str token = int2str(new System.Random().Next());') == []
+    assert find_xpp_weakrand('info("token via new System.Random");') == []
+
+
+def test_weakrand_one_hit_per_line():
+    src = 'str token = int2str(new System.Random().Next()); str otp = int2str(new System.Random().Next());'
+    assert len(find_xpp_weakrand(src)) == 1
+
+
+def test_find_xpp_security_merges_weakrand():
+    src = 'void a(){ str token = int2str(new System.Random().Next(1, 9)); }'
+    by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
+    assert by_rule["XPP-SEC-WEAKRAND"]["category"] == "insecure_crypto"
+    assert by_rule["XPP-SEC-WEAKRAND"]["cwe"] == "CWE-338" and by_rule["XPP-SEC-WEAKRAND"]["basis"] == "pattern"
 
 
 # ----------------------------------------------------------------- unified finder

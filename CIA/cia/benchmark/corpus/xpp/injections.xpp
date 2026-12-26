@@ -1,6 +1,7 @@
 // Benchmark corpus - X++ / Dynamics 365 F&O injection, unsafe-XML (XXE), cross-company (legal-entity isolation),
 // query-range-injection, direct-SQL (AOS security bypass), unsafe-reflection, insecure-deserialization,
-// weak-cryptography, hard-coded-credential, insecure-randomness (weak-PRNG) and LDAP/AD-injection candidates. VULN
+// weak-cryptography, hard-coded-credential, insecure-randomness (weak-PRNG), LDAP/AD-injection and
+// cross-site-scripting (XSS) candidates. VULN
 // lines build the SQL / X++ / command / path / URL / LDAP filter
 // from a user-input getter (form control, dialog, args), configure an XML parser to resolve DTDs / external
 // entities, access data across legal entities without a company restriction / with an input-chosen company, place
@@ -9,14 +10,16 @@
 // SysDictClass/DictClass whose class id comes from input (unsafe reflection), deserialize with an unsafe .NET
 // formatter (BinaryFormatter / NetDataContractSerializer), use a broken hash / weak cipher / ECB mode (MD5, SHA-1,
 // DES, RC4, ...), pass a password string literal to a .NET credential sink (set_Password / NetworkCredential),
-// build a security value (token / salt / otp) from a non-cryptographic PRNG (System.Random / RandomGenerate), or
-// concatenate input into a .NET DirectorySearcher LDAP/AD filter (new DirectorySearcher(...) / set_Filter(...));
+// build a security value (token / salt / otp) from a non-cryptographic PRNG (System.Random / RandomGenerate),
+// concatenate input into a .NET DirectorySearcher LDAP/AD filter (new DirectorySearcher(...) / set_Filter(...)), or
+// write input as HTML without encoding (a FormHtmlControl setHtml()/set_Html()/set_InnerHtml() setter or a raw
+// Response.Write) -- cross-site scripting;
 // SAFE look-alikes use a literal, a value not derived from input, a hardened XML configuration, a company-restricted
 // access, an escaped range value, the typed query API / an external OdbcConnection, a literal / record-typed class
 // id, a type-bound deserializer (DataContractSerializer / XmlSerializer), a strong algorithm (SHA-256+, AES,
-// CBC/GCM), a credential read from a store / config / placeholder, a CSPRNG / non-security randomness, or a static /
-// non-input LDAP filter, so they must not be flagged. (Connection strings and `password = "..."` assignments are
-// covered by the generic secrets scanner, not the X++ engine.)
+// CBC/GCM), a credential read from a store / config / placeholder, a CSPRNG / non-security randomness, a static /
+// non-input LDAP filter, or static / non-input HTML, so they must not be flagged. (Connection strings and
+// `password = "..."` assignments are covered by the generic secrets scanner, not the X++ engine.)
 class CIABenchmarkInjections
 {
     public void vulnSqlInjection(Args _args)
@@ -396,5 +399,40 @@ class CIABenchmarkInjections
         // The filter is built from a fixed internal code, not from user input.
         str ldapFilter = "(department=" + this.fixedDepartmentCode() + ")";
         _searcher.set_Filter(ldapFilter); // BENCH-SAFE: ldap_injection
+    }
+
+    public void vulnXssSetHtmlFromControl(FormHtmlControl _htmlControl, FormStringControl _nameControl)
+    {
+        // User input concatenated into markup and written to an HTML control without encoding.
+        _htmlControl.setHtml("<div class='greeting'>Hello " + _nameControl.valueStr() + "</div>"); // BENCH-VULN: xss cwe=CWE-79
+    }
+
+    public void vulnXssResponseWriteFromArgs(System.Web.HttpResponse _httpResponse, Args _args)
+    {
+        _httpResponse.Write("<p>Search results for: " + _args.parm() + "</p>"); // BENCH-VULN: xss cwe=CWE-79
+    }
+
+    public void vulnXssInnerHtmlVarFromRequest(System.Web.UI.HtmlControls.HtmlGenericControl _div)
+    {
+        // The HTML is built from a request value in a local, then written to the DOM without encoding.
+        str markup = "<span>" + this.webRequest().queryValue("comment") + "</span>";
+        _div.set_InnerHtml(markup); // BENCH-VULN: xss cwe=CWE-79
+    }
+
+    public void safeXssStaticHtml(FormHtmlControl _htmlControl)
+    {
+        _htmlControl.setHtml("<div class='greeting'>Welcome</div>"); // BENCH-SAFE: xss
+    }
+
+    public void safeXssResponseStaticHtml(System.Web.HttpResponse _httpResponse)
+    {
+        _httpResponse.Write("<p>Search results</p>"); // BENCH-SAFE: xss
+    }
+
+    public void safeXssHtmlFromConstant(FormHtmlControl _htmlControl)
+    {
+        // The markup is built from a fixed internal label, not from user input.
+        str markup = "<div class='dept'>" + this.fixedDepartmentName() + "</div>";
+        _htmlControl.setHtml(markup); // BENCH-SAFE: xss
     }
 }

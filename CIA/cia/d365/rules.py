@@ -55,6 +55,10 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                      "Do not concatenate or strFmt form, dialog, args or request values into a DirectorySearcher filter "
                      "(new DirectorySearcher(...) or set_Filter(...)). Escape each value for an LDAP filter (RFC 4515: "
                      "'*', '(', ')', '\\\\', NUL) or map the input through a strict allow-list before building the filter."),
+    "XPP-SEC-XSS": ("security", "high", "static_risk_indicator", "Input written as HTML to a control/response without encoding (cross-site scripting risk)",
+                    "Do not build the HTML for a FormHtmlControl setHtml()/set_Html() (or a raw Response.Write) from form, "
+                    "dialog, args or request values. HTML-encode each value before it reaches the markup, or render it "
+                    "through a text (non-HTML) control, so script in the input cannot execute in the browser."),
     "XPP-SEC-XXE": ("security", "high", "static_risk_indicator", "XML parser configured to resolve DTDs / external entities (XML external entity risk)",
                     "Harden the XML reader/document before loading untrusted XML: set DtdProcessing to Prohibit (or "
                     "Ignore) and XmlResolver to null, so external entities and DTDs are not resolved."),
@@ -705,6 +709,15 @@ _SSRF_SINK_RE = re.compile(
 # two-arg `new DirectorySearcher(entry, filter)` shape the filter is the second argument).
 _LDAP_SINK_RE = re.compile(
     r"\bnew\s+(?:System\.DirectoryServices\.)?(DirectorySearcher)\s*\(|\.\s*(set_Filter)\s*\(", re.IGNORECASE)
+# HTML output sinks reachable from X++: a FormHtmlControl / HtmlControl HTML setter (setHtml / set_Html) or a
+# managed DOM HTML setter (set_InnerHtml), and a raw write to a .NET HTTP response (Response.Write / BinaryWrite).
+# User input written as HTML through one of these without encoding is a cross-site-scripting candidate. The single
+# argument carries the markup, and a getter passed directly (not only a concatenated one) is itself XSS, so
+# ``direct_source`` is set -- the whole value being attacker-controlled is the classic reflected-XSS shape.
+_XSS_SINK_RE = re.compile(
+    r"\.\s*(set_?Html|set_?InnerHtml)\s*\("                           # X++/.NET HTML-control / DOM HTML setter
+    r"|\b([A-Za-z_]*Response\s*\.\s*(?:Write|BinaryWrite))\s*\(",     # raw write to an HTTP response
+    re.IGNORECASE)
 # High-precision X++ user-input getters (form controls, dialogs, args, web/OData requests); their presence in
 # the dynamic chain marks a data-flow (tainted) hit rather than a bare dynamic-code pattern.
 _XPP_SOURCES = ("valuestr(", "args.parm(", "args.parmobject(", "args().parm", ".parmstring(", "webrequest",
@@ -869,6 +882,14 @@ def find_dynamic_ldap(text: str) -> list[dict[str, Any]]:
     return _find_dynamic_calls(text, _LDAP_SINK_RE, all_args=True)
 
 
+def find_dynamic_xss(text: str) -> list[dict[str, Any]]:
+    """User input written as HTML without encoding from X++ (a FormHtmlControl / HtmlControl setHtml()/set_Html()
+    or set_InnerHtml() setter, or a raw Response.Write/BinaryWrite) -> cross-site scripting. ``direct_source`` is
+    set because a user-input getter written directly as HTML (not only a concatenated string) is itself reflected
+    XSS. See `_find_dynamic_calls`."""
+    return _find_dynamic_calls(text, _XSS_SINK_RE, direct_source=True)
+
+
 # (finder, category, CWE, rule_id) for every X++ dynamic-code injection family, in report order.
 _XPP_INJECTION_SPECS: tuple[tuple[Any, str, str, str], ...] = (
     (find_dynamic_sql, "sql_injection", "CWE-89", "XPP-SEC-SQLI"),
@@ -877,11 +898,12 @@ _XPP_INJECTION_SPECS: tuple[tuple[Any, str, str, str], ...] = (
     (find_dynamic_path, "path_traversal", "CWE-22", "XPP-SEC-PATH"),
     (find_dynamic_ssrf, "ssrf", "CWE-918", "XPP-SEC-SSRF"),
     (find_dynamic_ldap, "ldap_injection", "CWE-90", "XPP-SEC-LDAP"),
+    (find_dynamic_xss, "xss", "CWE-79", "XPP-SEC-XSS"),
 )
 
 
 def find_xpp_injections(text: str) -> list[dict[str, Any]]:
-    """Every X++ dynamic-code injection candidate (SQL / code / command / path / SSRF / LDAP) in one source block, each
+    """Every X++ dynamic-code injection candidate (SQL / code / command / path / SSRF / LDAP / XSS) in one source block, each
     as {line, tainted, sink, category, cwe, rule_id, basis, detection}. `basis` is ``data_flow`` for a tainted
     (user-input) hit and ``pattern`` otherwise; `detection` (= tainted here) marks the high-confidence hits the
     benchmark scores. Used by the D365 phase to raise `XPP-SEC-*`."""
@@ -1278,8 +1300,8 @@ def find_xpp_weakrand(text: str) -> list[dict[str, Any]]:
 
 
 def find_xpp_security(text: str) -> list[dict[str, Any]]:
-    """Every X++ security candidate in one source block: the six dynamic-code injection families
-    (SQL / code / command / path / SSRF / LDAP), unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
+    """Every X++ security candidate in one source block: the seven dynamic-code injection families
+    (SQL / code / command / path / SSRF / LDAP / XSS), unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
     access, query range injection, direct-SQL AOS-security bypass, unsafe reflection, insecure deserialization,
     weak cryptography, hard-coded credentials, and insecure randomness (weak PRNG). Each hit carries {line, tainted,
     sink, category, cwe, rule_id, basis, detection}. Used by the D365 phase to raise `XPP-SEC-*` and by the

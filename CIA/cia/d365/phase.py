@@ -466,6 +466,10 @@ def run_d365(ctx) -> None:
                          "a dynamically built LDAP/AD search filter is passed to {s}()",
                          "Escape each value for an LDAP filter (RFC 4515: '*', '(', ')', '\\\\', NUL) or map the input "
                          "through a strict allow-list before building a DirectorySearcher filter."),
+        "XPP-SEC-XSS": ("user input is written as HTML by {s}() without encoding",
+                        "input-derived HTML is written by {s}() without encoding (cross-site scripting risk)",
+                        "HTML-encode each value before it reaches {s}(), or render it through a text (non-HTML) control, "
+                        "so script in the input cannot execute in the browser."),
         "XPP-SEC-XXE": ("an XML reader with external entities enabled ({s}) is used on untrusted XML",
                         "{s} is set to resolve DTDs / external entities (XML external entity risk)",
                         "Set DtdProcessing to Prohibit (or Ignore) and XmlResolver to null before loading untrusted XML."),

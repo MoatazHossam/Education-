@@ -1,8 +1,8 @@
 // Benchmark corpus - X++ / Dynamics 365 F&O injection, unsafe-XML (XXE), cross-company (legal-entity isolation),
 // query-range-injection, direct-SQL (AOS security bypass), unsafe-reflection, insecure-deserialization,
-// weak-cryptography, hard-coded-credential, insecure-randomness (weak-PRNG), LDAP/AD-injection and
-// cross-site-scripting (XSS) candidates. VULN
-// lines build the SQL / X++ / command / path / URL / LDAP filter
+// weak-cryptography, hard-coded-credential, insecure-randomness (weak-PRNG), LDAP/AD-injection,
+// cross-site-scripting (XSS), XPath-injection, open-redirect and e-mail/SMTP-header-injection candidates. VULN
+// lines build the SQL / X++ / command / path / URL / LDAP filter / XPath / redirect target / e-mail header
 // from a user-input getter (form control, dialog, args), configure an XML parser to resolve DTDs / external
 // entities, access data across legal entities without a company restriction / with an input-chosen company, place
 // user input into a Query range value without queryValue()/SysQuery::value() escaping, open a direct
@@ -11,14 +11,17 @@
 // formatter (BinaryFormatter / NetDataContractSerializer), use a broken hash / weak cipher / ECB mode (MD5, SHA-1,
 // DES, RC4, ...), pass a password string literal to a .NET credential sink (set_Password / NetworkCredential),
 // build a security value (token / salt / otp) from a non-cryptographic PRNG (System.Random / RandomGenerate),
-// concatenate input into a .NET DirectorySearcher LDAP/AD filter (new DirectorySearcher(...) / set_Filter(...)), or
+// concatenate input into a .NET DirectorySearcher LDAP/AD filter (new DirectorySearcher(...) / set_Filter(...)),
 // write input as HTML without encoding (a FormHtmlControl setHtml()/set_Html()/set_InnerHtml() setter or a raw
-// Response.Write) -- cross-site scripting;
+// Response.Write) -- cross-site scripting, build an XPath expression from input for SelectNodes()/SelectSingleNode()
+// (XPath injection), send a redirect to an input-controlled target (Response.Redirect / set_RedirectLocation --
+// open redirect), or place input into an e-mail header (addTo / setSubject / set_Subject -- SMTP header injection);
 // SAFE look-alikes use a literal, a value not derived from input, a hardened XML configuration, a company-restricted
 // access, an escaped range value, the typed query API / an external OdbcConnection, a literal / record-typed class
 // id, a type-bound deserializer (DataContractSerializer / XmlSerializer), a strong algorithm (SHA-256+, AES,
 // CBC/GCM), a credential read from a store / config / placeholder, a CSPRNG / non-security randomness, a static /
-// non-input LDAP filter, or static / non-input HTML, so they must not be flagged. (Connection strings and
+// non-input LDAP filter, static / non-input HTML, a static / non-input XPath, an allow-listed / fixed redirect
+// target, or a static / non-input e-mail header, so they must not be flagged. (Connection strings and
 // `password = "..."` assignments are covered by the generic secrets scanner, not the X++ engine.)
 class CIABenchmarkInjections
 {
@@ -434,5 +437,107 @@ class CIABenchmarkInjections
         // The markup is built from a fixed internal label, not from user input.
         str markup = "<div class='dept'>" + this.fixedDepartmentName() + "</div>";
         _htmlControl.setHtml(markup); // BENCH-SAFE: xss
+    }
+
+    public System.Xml.XmlNodeList vulnXpathFromControl(System.Xml.XmlDocument _doc, FormStringControl _nameControl)
+    {
+        // User input concatenated into an XPath expression without escaping.
+        return _doc.SelectNodes("//user[@name='" + _nameControl.valueStr() + "']"); // BENCH-VULN: xpath_injection cwe=CWE-643
+    }
+
+    public System.Xml.XmlNode vulnXpathSingleFromArgs(System.Xml.XmlDocument _doc, Args _args)
+    {
+        return _doc.SelectSingleNode("//customer[@id='" + _args.parm() + "']"); // BENCH-VULN: xpath_injection cwe=CWE-643
+    }
+
+    public System.Xml.XmlNodeList vulnXpathVarFromRequest(System.Xml.XmlDocument _doc)
+    {
+        // The XPath is built from a request value in a local, then evaluated.
+        str xpath = strFmt("//order[@ref='%1']", this.webRequest().queryValue("ref"));
+        return _doc.SelectNodes(xpath); // BENCH-VULN: xpath_injection cwe=CWE-643
+    }
+
+    public System.Xml.XmlNodeList safeXpathStatic(System.Xml.XmlDocument _doc)
+    {
+        return _doc.SelectNodes("//user[@active='true']"); // BENCH-SAFE: xpath_injection
+    }
+
+    public System.Xml.XmlNode safeXpathStaticSingle(System.Xml.XmlDocument _doc)
+    {
+        return _doc.SelectSingleNode("/config/server"); // BENCH-SAFE: xpath_injection
+    }
+
+    public System.Xml.XmlNodeList safeXpathFromConstant(System.Xml.XmlDocument _doc)
+    {
+        // The predicate is built from a fixed internal code, not from user input.
+        str xpath = "//department[@code='" + this.fixedDepartmentCode() + "']";
+        return _doc.SelectNodes(xpath); // BENCH-SAFE: xpath_injection
+    }
+
+    public void vulnRedirectFromArgs(System.Web.HttpResponse _httpResponse, Args _args)
+    {
+        _httpResponse.Redirect(_args.parm()); // BENCH-VULN: open_redirect cwe=CWE-601
+    }
+
+    public void vulnRedirectLocationFromControl(System.Web.HttpResponse _httpResponse, FormStringControl _returnUrl)
+    {
+        _httpResponse.set_RedirectLocation("/go?to=" + _returnUrl.valueStr()); // BENCH-VULN: open_redirect cwe=CWE-601
+    }
+
+    public void vulnRedirectVarFromRequest(System.Web.HttpResponse _httpResponse)
+    {
+        str target = this.webRequest().queryValue("returnUrl");
+        _httpResponse.Redirect(target); // BENCH-VULN: open_redirect cwe=CWE-601
+    }
+
+    public void safeRedirectStatic(System.Web.HttpResponse _httpResponse)
+    {
+        _httpResponse.Redirect("/Default.aspx"); // BENCH-SAFE: open_redirect
+    }
+
+    public void safeRedirectFromAllowList(System.Web.HttpResponse _httpResponse, Args _args)
+    {
+        // The input only chooses a key; the actual destination comes from a fixed internal allow-list map.
+        str key = _args.parm();
+        str target = this.allowedDestination(key);
+        _httpResponse.Redirect(target); // BENCH-SAFE: open_redirect
+    }
+
+    public void safeRedirectFromConstant(System.Web.HttpResponse _httpResponse)
+    {
+        str target = "/" + this.fixedLandingPage();
+        _httpResponse.Redirect(target); // BENCH-SAFE: open_redirect
+    }
+
+    public void vulnMailHeaderToFromArgs(SysMailerMessageBuilder _builder, Args _args)
+    {
+        _builder.addTo(_args.parm()); // BENCH-VULN: email_injection cwe=CWE-93
+    }
+
+    public void vulnMailHeaderSubjectFromControl(SysMailerMessageBuilder _builder, FormStringControl _subjectControl)
+    {
+        _builder.setSubject("Case update: " + _subjectControl.valueStr()); // BENCH-VULN: email_injection cwe=CWE-93
+    }
+
+    public void vulnMailHeaderDotNetFromRequest(System.Net.Mail.MailMessage _mail)
+    {
+        _mail.set_Subject(this.webRequest().queryValue("subject")); // BENCH-VULN: email_injection cwe=CWE-93
+    }
+
+    public void safeMailHeaderStatic(SysMailerMessageBuilder _builder)
+    {
+        _builder.setSubject("Your order has shipped"); // BENCH-SAFE: email_injection
+    }
+
+    public void safeMailHeaderFromConstant(SysMailerMessageBuilder _builder)
+    {
+        // The recipient is a fixed internal distribution list, not user input.
+        _builder.addTo(this.supportMailbox()); // BENCH-SAFE: email_injection
+    }
+
+    public void safeMailHeaderSubjectFromConstant(SysMailerMessageBuilder _builder)
+    {
+        str subject = "Invoice " + this.fixedInvoicePrefix();
+        _builder.setSubject(subject); // BENCH-SAFE: email_injection
     }
 }

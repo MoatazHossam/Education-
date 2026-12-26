@@ -59,6 +59,18 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                     "Do not build the HTML for a FormHtmlControl setHtml()/set_Html() (or a raw Response.Write) from form, "
                     "dialog, args or request values. HTML-encode each value before it reaches the markup, or render it "
                     "through a text (non-HTML) control, so script in the input cannot execute in the browser."),
+    "XPP-SEC-XPATH": ("security", "high", "static_risk_indicator", "XPath query built from input passed to SelectNodes/SelectSingleNode (XPath injection risk)",
+                      "Do not concatenate or strFmt form, dialog, args or request values into an XPath expression for "
+                      "SelectNodes()/SelectSingleNode(). Pass the input as an XPath variable (XsltContext / "
+                      "XPathExpression.SetContext) or map it through a strict allow-list before building the query."),
+    "XPP-SEC-REDIRECT": ("security", "medium", "static_risk_indicator", "Redirect target built from input (open redirect risk)",
+                         "Do not pass a form, dialog, args or request value straight to Response.Redirect() / "
+                         "set_RedirectLocation(). Validate the target against a strict allow-list of internal paths / "
+                         "hosts, or use a fixed mapping from an input key to a known destination."),
+    "XPP-SEC-MAILHEADER": ("security", "medium", "static_risk_indicator", "E-mail header (to/subject/from) built from input (SMTP header injection risk)",
+                           "Do not place form, dialog, args or request values into an e-mail header (addTo / setSubject / "
+                           "setFrom / MailMessage headers) without stripping CR/LF first. Reject or encode newline "
+                           "characters in the value, so extra headers cannot be injected into the message."),
     "XPP-SEC-XXE": ("security", "high", "static_risk_indicator", "XML parser configured to resolve DTDs / external entities (XML external entity risk)",
                     "Harden the XML reader/document before loading untrusted XML: set DtdProcessing to Prohibit (or "
                     "Ignore) and XmlResolver to null, so external entities and DTDs are not resolved."),
@@ -718,6 +730,20 @@ _XSS_SINK_RE = re.compile(
     r"\.\s*(set_?Html|set_?InnerHtml)\s*\("                           # X++/.NET HTML-control / DOM HTML setter
     r"|\b([A-Za-z_]*Response\s*\.\s*(?:Write|BinaryWrite))\s*\(",     # raw write to an HTTP response
     re.IGNORECASE)
+# XPath query evaluated from X++ via the System.Xml surface: XmlNode/XmlDocument/XPathNavigator SelectNodes() /
+# SelectSingleNode(). The XPath expression is the first argument; an expression built from (or supplied directly
+# as) user input is an XPath-injection candidate.
+_XPATH_SINK_RE = re.compile(r"\.\s*(SelectNodes|SelectSingleNode)\s*\(", re.IGNORECASE)
+# Open-redirect sinks reachable from X++: a raw HTTP redirect (Response.Redirect) or the RedirectLocation setter.
+# A redirect target taken from user input lets an attacker choose the destination (phishing / token leakage).
+_REDIRECT_SINK_RE = re.compile(
+    r"\.\s*(set_RedirectLocation)\s*\(|\b([A-Za-z_]*Response\s*\.\s*Redirect)\s*\(", re.IGNORECASE)
+# E-mail header sinks: SysMailerMessageBuilder (addTo / addCc / addBcc / setSubject / setFrom / setReplyTo) and the
+# .NET MailMessage header setters (set_Subject / set_To / set_From / set_Cc / set_Bcc). A header value taken from
+# user input can carry CR/LF that injects extra SMTP headers into the message.
+_MAILHEADER_SINK_RE = re.compile(
+    r"\.\s*(addTo|addCc|addBcc|setSubject|setFrom|setReplyTo|set_Subject|set_To|set_From|set_Cc|set_Bcc)\s*\(",
+    re.IGNORECASE)
 # High-precision X++ user-input getters (form controls, dialogs, args, web/OData requests); their presence in
 # the dynamic chain marks a data-flow (tainted) hit rather than a bare dynamic-code pattern.
 _XPP_SOURCES = ("valuestr(", "args.parm(", "args.parmobject(", "args().parm", ".parmstring(", "webrequest",
@@ -890,6 +916,28 @@ def find_dynamic_xss(text: str) -> list[dict[str, Any]]:
     return _find_dynamic_calls(text, _XSS_SINK_RE, direct_source=True)
 
 
+def find_dynamic_xpath(text: str) -> list[dict[str, Any]]:
+    """An XPath expression built from user input reaching SelectNodes()/SelectSingleNode() from X++ (the System.Xml
+    surface) -> XPath injection. ``direct_source`` is set because an XPath taken wholly from an input getter (not
+    only a concatenated one) is itself injection. See `_find_dynamic_calls`."""
+    return _find_dynamic_calls(text, _XPATH_SINK_RE, direct_source=True)
+
+
+def find_dynamic_redirect(text: str) -> list[dict[str, Any]]:
+    """A redirect target built from (or supplied directly as) user input reaching Response.Redirect() /
+    set_RedirectLocation() from X++ -> open redirect. ``direct_source`` is set because an open redirect is
+    classically a URL taken wholly from input. See `_find_dynamic_calls`."""
+    return _find_dynamic_calls(text, _REDIRECT_SINK_RE, direct_source=True)
+
+
+def find_dynamic_mailheader(text: str) -> list[dict[str, Any]]:
+    """A user-input value placed into an e-mail header (SysMailerMessageBuilder addTo/addCc/addBcc/setSubject/
+    setFrom/setReplyTo or a .NET MailMessage header setter) from X++ -> SMTP header injection. ``direct_source`` is
+    set because a getter passed directly as a header value (carrying CR/LF) is the classic header-injection shape.
+    See `_find_dynamic_calls`."""
+    return _find_dynamic_calls(text, _MAILHEADER_SINK_RE, direct_source=True)
+
+
 # (finder, category, CWE, rule_id) for every X++ dynamic-code injection family, in report order.
 _XPP_INJECTION_SPECS: tuple[tuple[Any, str, str, str], ...] = (
     (find_dynamic_sql, "sql_injection", "CWE-89", "XPP-SEC-SQLI"),
@@ -899,11 +947,15 @@ _XPP_INJECTION_SPECS: tuple[tuple[Any, str, str, str], ...] = (
     (find_dynamic_ssrf, "ssrf", "CWE-918", "XPP-SEC-SSRF"),
     (find_dynamic_ldap, "ldap_injection", "CWE-90", "XPP-SEC-LDAP"),
     (find_dynamic_xss, "xss", "CWE-79", "XPP-SEC-XSS"),
+    (find_dynamic_xpath, "xpath_injection", "CWE-643", "XPP-SEC-XPATH"),
+    (find_dynamic_redirect, "open_redirect", "CWE-601", "XPP-SEC-REDIRECT"),
+    (find_dynamic_mailheader, "email_injection", "CWE-93", "XPP-SEC-MAILHEADER"),
 )
 
 
 def find_xpp_injections(text: str) -> list[dict[str, Any]]:
-    """Every X++ dynamic-code injection candidate (SQL / code / command / path / SSRF / LDAP / XSS) in one source block, each
+    """Every X++ dynamic-code injection candidate (SQL / code / command / path / SSRF / LDAP / XSS / XPath /
+    open-redirect / e-mail-header) in one source block, each
     as {line, tainted, sink, category, cwe, rule_id, basis, detection}. `basis` is ``data_flow`` for a tainted
     (user-input) hit and ``pattern`` otherwise; `detection` (= tainted here) marks the high-confidence hits the
     benchmark scores. Used by the D365 phase to raise `XPP-SEC-*`."""
@@ -1300,8 +1352,8 @@ def find_xpp_weakrand(text: str) -> list[dict[str, Any]]:
 
 
 def find_xpp_security(text: str) -> list[dict[str, Any]]:
-    """Every X++ security candidate in one source block: the seven dynamic-code injection families
-    (SQL / code / command / path / SSRF / LDAP / XSS), unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
+    """Every X++ security candidate in one source block: the ten dynamic-code injection families
+    (SQL / code / command / path / SSRF / LDAP / XSS / XPath / open-redirect / e-mail-header), unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
     access, query range injection, direct-SQL AOS-security bypass, unsafe reflection, insecure deserialization,
     weak cryptography, hard-coded credentials, and insecure randomness (weak PRNG). Each hit carries {line, tainted,
     sink, category, cwe, rule_id, basis, detection}. Used by the D365 phase to raise `XPP-SEC-*` and by the

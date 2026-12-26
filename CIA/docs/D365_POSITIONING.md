@@ -40,15 +40,19 @@ Concrete, evidence-backed outputs that a D365 practice lead immediately recognis
 - **Security architecture** — the role → duty → privilege → entry-point graph, excessive grants, unprotected
   entry points, and segregation-of-duties **candidates** (honestly: a full SoD finding needs the client's
   business rules and user-role assignments).
-- **Injection & unsafe-XML risk in X++** — the four main injection shapes plus SSRF, LDAP/AD and XSS, each flagged
+- **Injection & unsafe-XML risk in X++** — the four main injection shapes plus SSRF, LDAP/AD, XSS, XPath,
+  open-redirect and e-mail-header, each flagged
   **data-flow** when a user-input getter (form / dialog / args / web / OData request) feeds the sink, otherwise as
   a pattern: dynamically built SQL reaching `executeQuery` / `executeUpdate` (CWE-89); dynamically built X++
   reaching `runBuf` / `evalBuf` (code injection, CWE-94); OS commands reaching `WinAPI::createProcess` /
   `Process::Start` (CWE-78); file paths reaching `TextIo` / `BinaryIo` / `System.IO` (path traversal, CWE-22); URLs
   reaching `System.Net` `WebRequest` / `WebClient` / `HttpClient` (SSRF, CWE-918); search filters reaching a
-  `.NET` `DirectorySearcher` (LDAP/AD injection, CWE-90); and user input written as HTML without encoding through a
+  `.NET` `DirectorySearcher` (LDAP/AD injection, CWE-90); user input written as HTML without encoding through a
   `FormHtmlControl` `setHtml` / `set_Html` / `set_InnerHtml` setter or a raw `Response.Write` (cross-site
-  scripting, CWE-79). Plus **XXE** (CWE-611): an XML reader
+  scripting, CWE-79); XPath expressions reaching `SelectNodes` / `SelectSingleNode` (XPath injection, CWE-643);
+  redirect targets reaching `Response.Redirect` / `set_RedirectLocation` (open redirect, CWE-601); and user input
+  placed into an e-mail header via `SysMailerMessageBuilder` (`addTo` / `setSubject` / `setFrom`) or a `.NET`
+  `MailMessage` setter (SMTP header injection, CWE-93). Plus **XXE** (CWE-611): an XML reader
   or document configured to resolve DTDs / external entities (`DtdProcessing::Parse`, non-null `XmlResolver`).
   Plus **query range injection** (CWE-89): user input placed into a `QueryBuildRange` / `QueryFilter` `.value()`
   **without** `queryValue()` / `SysQuery::value()` escaping — the gap in the *typed query API* Microsoft

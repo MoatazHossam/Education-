@@ -470,6 +470,18 @@ def run_d365(ctx) -> None:
                         "input-derived HTML is written by {s}() without encoding (cross-site scripting risk)",
                         "HTML-encode each value before it reaches {s}(), or render it through a text (non-HTML) control, "
                         "so script in the input cannot execute in the browser."),
+        "XPP-SEC-XPATH": ("user input reaches the XPath expression evaluated by {s}()",
+                          "a dynamically built XPath expression is passed to {s}()",
+                          "Pass the input as an XPath variable (XsltContext / XPathExpression.SetContext) or map it "
+                          "through a strict allow-list before building the {s}() query."),
+        "XPP-SEC-REDIRECT": ("user input sets the redirect target passed to {s}()",
+                             "a dynamically built redirect target is passed to {s}()",
+                             "Validate the target against a strict allow-list of internal paths / hosts, or map an "
+                             "input key to a known destination, before calling {s}()."),
+        "XPP-SEC-MAILHEADER": ("user input reaches the e-mail header set by {s}()",
+                               "a dynamically built e-mail header is passed to {s}()",
+                               "Strip CR/LF from the value (or reject newlines) before it reaches {s}(), so extra "
+                               "headers cannot be injected into the message."),
         "XPP-SEC-XXE": ("an XML reader with external entities enabled ({s}) is used on untrusted XML",
                         "{s} is set to resolve DTDs / external entities (XML external entity risk)",
                         "Set DtdProcessing to Prohibit (or Ignore) and XmlResolver to null before loading untrusted XML."),

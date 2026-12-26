@@ -1,22 +1,27 @@
-"""X++ command-injection, path-traversal, SSRF, LDAP/AD-injection and XSS taint, unsafe-XML (XXE) configuration,
+"""X++ command-injection, path-traversal, SSRF, LDAP/AD-injection, XSS, XPath-injection, open-redirect and
+e-mail/SMTP-header-injection taint, unsafe-XML (XXE) configuration,
 cross-company (legal-entity isolation) access, query range injection, direct-SQL (AOS security bypass), unsafe
 reflection, insecure deserialization, weak cryptography, hard-coded credentials, insecure randomness (weak PRNG),
 the unified X++ security finder and comment stripping.
 
 See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_dynamic_ldap / find_dynamic_xss /
-find_xpp_xxe / find_xpp_xcompany / find_xpp_qrange / find_xpp_directsql / find_xpp_reflection /
+find_dynamic_xpath / find_dynamic_redirect / find_dynamic_mailheader / find_xpp_xxe / find_xpp_xcompany /
+find_xpp_qrange / find_xpp_directsql / find_xpp_reflection /
 find_xpp_deserialization / find_xpp_weakcrypto / find_xpp_hardcred / find_xpp_weakrand / find_xpp_security and the
-d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -LDAP / -XSS / -XXE / -XCOMPANY / -QRANGE / -DIRECTSQL / -REFLECT /
--DESER / -WEAKCRYPTO / -HARDCRED / -WEAKRAND)."""
+d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -LDAP / -XSS / -XPATH / -REDIRECT / -MAILHEADER / -XXE / -XCOMPANY /
+-QRANGE / -DIRECTSQL / -REFLECT / -DESER / -WEAKCRYPTO / -HARDCRED / -WEAKRAND)."""
 
 from __future__ import annotations
 
 from cia.d365.rules import (
     find_dynamic_cmd,
     find_dynamic_ldap,
+    find_dynamic_mailheader,
     find_dynamic_path,
+    find_dynamic_redirect,
     find_dynamic_sql,
     find_dynamic_ssrf,
+    find_dynamic_xpath,
     find_dynamic_xss,
     find_xpp_deserialization,
     find_xpp_directsql,
@@ -541,6 +546,90 @@ def test_find_xpp_security_merges_xss():
     assert by_rule["XPP-SEC-XSS"]["category"] == "xss"
     assert by_rule["XPP-SEC-XSS"]["cwe"] == "CWE-79"
     assert by_rule["XPP-SEC-XSS"]["basis"] == "data_flow" and by_rule["XPP-SEC-XSS"]["detection"] is True
+
+
+# ----------------------------------------------------------------- XPath injection (CWE-643)
+def test_xpath_user_input_in_query_is_tainted():
+    concat = find_dynamic_xpath('_doc.SelectNodes("//user[@name=\'" + _nameControl.valueStr() + "\']");')
+    assert len(concat) == 1 and concat[0]["tainted"] is True and concat[0]["sink"] == "SelectNodes"
+    # an XPath taken wholly from an input getter (no concatenation) is itself injection (direct_source)
+    direct = find_dynamic_xpath("_doc.SelectSingleNode(_args.parm());")
+    assert len(direct) == 1 and direct[0]["tainted"] is True and direct[0]["sink"] == "SelectSingleNode"
+    via_var = find_dynamic_xpath('str xp = strFmt("//o[@r=\'%1\']", _args.parm()); _doc.SelectNodes(xp);')
+    assert len(via_var) == 1 and via_var[0]["tainted"] is True
+
+
+def test_xpath_dynamic_without_source_is_pattern_not_detection():
+    r = find_dynamic_xpath('_doc.SelectNodes("//u[@id=\'" + _localId + "\']");')
+    assert len(r) == 1 and r[0]["tainted"] is False
+
+
+def test_xpath_static_or_commented_not_flagged():
+    for src in (
+        '_doc.SelectNodes("//user[@active=\'true\']");',
+        '_doc.SelectSingleNode("/config/server");',
+        '// _doc.SelectNodes("//u[@n=\'" + _args.parm() + "\']");',
+    ):
+        assert find_dynamic_xpath(src) == []
+
+
+# ----------------------------------------------------------------- open redirect (CWE-601)
+def test_redirect_user_input_target_is_tainted():
+    direct = find_dynamic_redirect("httpResponse.Redirect(_args.parm());")
+    assert len(direct) == 1 and direct[0]["tainted"] is True and direct[0]["sink"] == "httpResponse.Redirect"
+    concat = find_dynamic_redirect('_resp.set_RedirectLocation("/go?u=" + _request.queryValue("u"));')
+    assert len(concat) == 1 and concat[0]["tainted"] is True and concat[0]["sink"] == "set_RedirectLocation"
+    via_var = find_dynamic_redirect('str t = this.webRequest().queryValue("r"); httpResponse.Redirect(t);')
+    assert len(via_var) == 1 and via_var[0]["tainted"] is True
+
+
+def test_redirect_dynamic_without_source_is_pattern_not_detection():
+    r = find_dynamic_redirect('webResponse.Redirect("/go?u=" + _localUrl);')
+    assert len(r) == 1 and r[0]["tainted"] is False
+
+
+def test_redirect_static_or_non_response_not_flagged():
+    for src in (
+        'httpResponse.Redirect("/Default.aspx");',   # static literal target
+        "_router.Redirect(_args.parm());",            # .Redirect on a non-Response receiver
+    ):
+        assert find_dynamic_redirect(src) == []
+
+
+# ----------------------------------------------------------------- e-mail / SMTP header injection (CWE-93)
+def test_mailheader_user_input_is_tainted():
+    direct = find_dynamic_mailheader("_builder.addTo(_args.parm());")
+    assert len(direct) == 1 and direct[0]["tainted"] is True and direct[0]["sink"] == "addTo"
+    concat = find_dynamic_mailheader('_builder.setSubject("Order " + _ctrl.valueStr());')
+    assert len(concat) == 1 and concat[0]["tainted"] is True and concat[0]["sink"] == "setSubject"
+    dotnet = find_dynamic_mailheader('_mail.set_Subject(this.webRequest().queryValue("s"));')
+    assert len(dotnet) == 1 and dotnet[0]["tainted"] is True and dotnet[0]["sink"] == "set_Subject"
+
+
+def test_mailheader_dynamic_without_source_is_pattern_not_detection():
+    r = find_dynamic_mailheader('_builder.addTo("a@x.com;" + _localName);')
+    assert len(r) == 1 and r[0]["tainted"] is False
+
+
+def test_mailheader_static_not_flagged():
+    for src in (
+        '_builder.setSubject("Your order has shipped");',
+        '_builder.addTo("admin@contoso.com");',
+    ):
+        assert find_dynamic_mailheader(src) == []
+
+
+def test_find_xpp_security_merges_xpath_redirect_mailheader():
+    cases = {
+        '_doc.SelectNodes("//u[@n=\'" + _args.parm() + "\']");': ("XPP-SEC-XPATH", "xpath_injection", "CWE-643"),
+        "httpResponse.Redirect(_args.parm());": ("XPP-SEC-REDIRECT", "open_redirect", "CWE-601"),
+        "_builder.addTo(_args.parm());": ("XPP-SEC-MAILHEADER", "email_injection", "CWE-93"),
+    }
+    for body, (rid, category, cwe) in cases.items():
+        by_rule = {h["rule_id"]: h for h in find_xpp_security("void a(){ " + body + " }")}
+        assert by_rule[rid]["category"] == category
+        assert by_rule[rid]["cwe"] == cwe
+        assert by_rule[rid]["basis"] == "data_flow" and by_rule[rid]["detection"] is True
 
 
 # ----------------------------------------------------------------- unified finder

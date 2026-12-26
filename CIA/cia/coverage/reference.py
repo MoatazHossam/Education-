@@ -110,6 +110,7 @@ CWE_NAMES: dict[str, str] = {
     "CWE-79": "Cross-site Scripting (XSS)",
     "CWE-89": "SQL Injection",
     "CWE-90": "LDAP Injection",
+    "CWE-93": "CRLF Injection (HTTP/SMTP Header Injection)",
     "CWE-94": "Code Injection",
     "CWE-95": "Eval Injection",
     "CWE-98": "PHP Remote/Local File Inclusion",
@@ -143,7 +144,9 @@ CWE_NAMES: dict[str, str] = {
     "CWE-530": "Exposure of Backup File to Unauthorized Control Sphere",
     "CWE-532": "Insertion of Sensitive Information into Log File",
     "CWE-538": "Insertion of Sensitive Information into Externally-Accessible File",
+    "CWE-601": "URL Redirection to Untrusted Site (Open Redirect)",
     "CWE-611": "Improper Restriction of XML External Entity Reference (XXE)",
+    "CWE-643": "XPath Injection",
     "CWE-732": "Incorrect Permission Assignment for Critical Resource",
     "CWE-787": "Out-of-bounds Write",
     "CWE-798": "Use of Hard-coded Credentials",
@@ -188,14 +191,17 @@ EXTRA_DETECTORS: tuple[ExtraDetector, ...] = (
     ),
     ExtraDetector(
         "data-flow", "cia-d365-xpp",
-        cwes=frozenset({"CWE-89", "CWE-94", "CWE-78", "CWE-22", "CWE-918", "CWE-90", "CWE-79", "CWE-611", "CWE-284",
-                        "CWE-285", "CWE-470", "CWE-502", "CWE-327", "CWE-328", "CWE-798", "CWE-338"}),
+        cwes=frozenset({"CWE-89", "CWE-94", "CWE-78", "CWE-22", "CWE-918", "CWE-90", "CWE-79", "CWE-643", "CWE-601",
+                        "CWE-93", "CWE-611", "CWE-284", "CWE-285", "CWE-470", "CWE-502", "CWE-327", "CWE-328",
+                        "CWE-798", "CWE-338"}),
         note="X++ (Dynamics 365 F&O) security candidates: dynamic-code injection reaching "
         "executeQuery/executeUpdate (SQL), runBuf/evalBuf (code), WinAPI::createProcess/Process::Start (command), "
         "TextIo/BinaryIo/System.IO (path), System.Net WebRequest/WebClient/HttpClient (SSRF), a .NET "
-        "DirectorySearcher filter (LDAP/AD injection -- new DirectorySearcher(...) / set_Filter(...)) and an "
+        "DirectorySearcher filter (LDAP/AD injection -- new DirectorySearcher(...) / set_Filter(...)), an "
         "unencoded HTML sink (cross-site scripting -- a FormHtmlControl setHtml()/set_Html() setter or a raw "
-        "Response.Write); query range "
+        "Response.Write), an XPath expression reaching SelectNodes()/SelectSingleNode() (XPath injection), a "
+        "redirect target reaching Response.Redirect()/set_RedirectLocation() (open redirect) and an e-mail header "
+        "(addTo/setSubject/setFrom or a .NET MailMessage header setter -- SMTP header injection); query range "
         "injection (user input in a QueryBuildRange/QueryFilter value() without queryValue/SysQuery::value "
         "escaping); direct SQL via Connection/UserConnection that bypasses the AOS data-security layer "
         "(table/field/record/company); unsafe reflection (SysDictClass/DictClass instantiating an input-chosen "

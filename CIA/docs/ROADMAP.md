@@ -73,12 +73,15 @@ extension** surfacing findings inline.
 user-role assignments → rule-based role/user conflicts `SEC-D365-006/007`, a `cia check-sod` validator, and a
 dedicated section in the D365 report), deployable-package detection (warn and point the user at model source
 when they feed a compiled build artifact), OData / data-entity exposure analysis (`SEC-D365-008/009`), an X++
-security layer now spanning **sixteen families** — dynamic SQL (`XPP-SEC-SQLI`), query range injection
+security layer now spanning **nineteen families** — dynamic SQL (`XPP-SEC-SQLI`), query range injection
 (`XPP-SEC-QRANGE` — input into a `QueryBuildRange`/`QueryFilter` `.value()` without `queryValue`/`SysQuery::value`
 escaping), dynamic code via `runBuf`/`evalBuf` (`XPP-SEC-EXEC`), command injection (`XPP-SEC-CMDI`), path
 traversal (`XPP-SEC-PATH`), SSRF (`XPP-SEC-SSRF`), LDAP/AD injection (`XPP-SEC-LDAP` — input concatenated into a
 .NET `DirectorySearcher` filter), cross-site scripting (`XPP-SEC-XSS` — input written as HTML without encoding
-through a `FormHtmlControl` `setHtml`/`set_Html`/`set_InnerHtml` setter or a raw `Response.Write`),
+through a `FormHtmlControl` `setHtml`/`set_Html`/`set_InnerHtml` setter or a raw `Response.Write`), XPath injection
+(`XPP-SEC-XPATH` — input built into a `SelectNodes`/`SelectSingleNode` XPath expression), open redirect
+(`XPP-SEC-REDIRECT` — an input-controlled `Response.Redirect`/`set_RedirectLocation` target), e-mail/SMTP header
+injection (`XPP-SEC-MAILHEADER` — input placed into a `SysMailerMessageBuilder` / `.NET` `MailMessage` header),
 unsafe-XML/XXE (`XPP-SEC-XXE`), cross-company legal-entity
 isolation (`XPP-SEC-XCOMPANY`), direct SQL that bypasses the AOS data-security layer (`XPP-SEC-DIRECTSQL` —
 a `Connection`/`UserConnection` skipping table/field/record/company security), unsafe reflection

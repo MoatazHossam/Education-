@@ -456,6 +456,10 @@ def run_d365(ctx) -> None:
                          "a dynamically built file path is opened by {s}()",
                          "Resolve the path against a fixed base directory and reject path separators / '..', or map the "
                          "input through an allow-list of permitted file identifiers."),
+        "XPP-SEC-SSRF": ("user input reaches the URL requested by {s}()",
+                         "a dynamically built URL is requested by {s}()",
+                         "Validate the target URL against a strict allow-list of hosts and reject internal/metadata "
+                         "addresses before calling System.Net.WebRequest/WebClient/HttpClient."),
     }
     for e, line, hit in xpp_inj_hits:
         rid, sink_name, tainted = hit["rule_id"], hit["sink"], hit["tainted"]

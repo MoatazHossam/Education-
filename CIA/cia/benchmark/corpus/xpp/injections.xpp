@@ -47,4 +47,21 @@ class CIABenchmarkInjections
     {
         TextIo io = new TextIo("uploads/fixed-export.txt", "R"); // BENCH-SAFE: path_traversal
     }
+
+    public void vulnSsrfConcat(Args _args)
+    {
+        System.Net.WebClient wc = new System.Net.WebClient();
+        str body = wc.DownloadString("http://internal-svc/api?target=" + _args.parm()); // BENCH-VULN: ssrf cwe=CWE-918
+    }
+
+    public void vulnSsrfDirect(FormStringControl fsc)
+    {
+        System.Net.WebRequest req = System.Net.WebRequest::Create(fsc.valueStr()); // BENCH-VULN: ssrf cwe=CWE-918
+    }
+
+    public void safeSsrfLiteral()
+    {
+        System.Net.WebClient wc = new System.Net.WebClient();
+        str body = wc.DownloadString("https://api.example.com/health"); // BENCH-SAFE: ssrf
+    }
 }

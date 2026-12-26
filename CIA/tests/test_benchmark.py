@@ -98,10 +98,12 @@ def test_run_benchmark_on_default_corpus():
     # Insecure deserialization (CWE-502): native .NET formatters flagged, type-bound deserializers not.
     assert m["by_category"]["deserialization"]["recall"] == 1.0
     assert m["by_category"]["deserialization"]["precision"] == 1.0
-    # X++ / D365 dynamic-code injection (SQL/code/command/path) is scored from the shipping D365 detectors.
+    # X++ / D365 dynamic-code injection (SQL/code/command/path/SSRF) is scored from the shipping D365 detectors.
     assert m["by_category"]["code_injection"]["precision"] == 1.0
     assert m["by_category"]["path_traversal"]["recall"] == 1.0
     assert m["by_category"]["path_traversal"]["precision"] == 1.0
+    assert m["by_category"]["ssrf"]["recall"] == 1.0
+    assert m["by_category"]["ssrf"]["precision"] == 1.0
     o = m["overall"]
     # Overall counts are internally consistent and no safe case is mis-flagged in these stable categories.
     assert o["tp"] + o["fn"] >= 10            # at least the labelled vulnerabilities

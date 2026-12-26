@@ -22,6 +22,19 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O SSRF taint + string-aware comment stripping (roadmap: "unrivalled" X++ security
+  slice)** — adds a fifth X++ injection sink family: a URL built from, or passed directly as, user input reaching
+  `System.Net.WebRequest::Create`, a `WebClient` download/upload method (`DownloadString`/`DownloadData`/...) or an
+  `HttpClient` async method (`GetAsync`/`GetStringAsync`/`PostAsync`/...) — new **CWE-918** rule `XPP-SEC-SSRF`.
+  Unlike the other sinks, the taint check also fires when the *whole* URL is a user-input getter with no
+  concatenation (the classic SSRF shape), via a new `direct_source` mode in the shared finder. Fixes a real blind
+  spot this surfaced: comment stripping was line-based and treated the `//` inside a `http://` string literal as the
+  start of a line comment, truncating the rest of the line (and hiding the concatenation); it is now **string-aware**
+  (`_blank_xpp_comments`), which also makes `shellExecute` command URLs detectable. The X++ benchmark corpus gains
+  SSRF cases; the full corpus is now **249 labelled cases across 85 files at 100% precision/recall**.
+  (`cia/d365/rules.py`, `cia/d365/phase.py`; coverage catalogue `cia/coverage/reference.py`; tests in
+  `tests/test_d365_xpp_cmd_path.py`, `tests/test_benchmark.py`; docs in `BENCHMARK.md`, `LIMITATIONS.md`,
+  `D365_POSITIONING.md`.)
 - **X++ / Dynamics 365 F&O command-injection + path-traversal taint (roadmap: "unrivalled" X++ security slice)** —
   the `d365` phase already flagged dynamically built SQL (`executeQuery`/`executeUpdate`, `XPP-SEC-SQLI`) and X++
   code (`runBuf`/`evalBuf`, `XPP-SEC-EXEC`). It now also flags dynamically built **OS commands** reaching

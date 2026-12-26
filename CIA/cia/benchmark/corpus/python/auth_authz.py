@@ -10,7 +10,7 @@ class VulnOpenView(APIView):
 
     def post(self, request):
         password = request.data.get("password")
-        if password == "sup3rsecret":     # BENCH-VULN: weak_authentication cwe=CWE-287
+        if password == "sup3rsecret":     # BENCH-VULN: weak_authentication cwe=CWE-287  BENCH-VULN: hardcoded_secret cwe=CWE-798
             return "ok"
         return "no"
 

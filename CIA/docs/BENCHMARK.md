@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (282 labelled cases across 85 files; 22 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (289 labelled cases across 85 files; 22 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -234,12 +234,23 @@ That took several find → fix → re-measure loops, which is exactly what this 
     and X++ is not in that set, so this X++ detector is additive, not a duplicate. X++ now scores precision 100% /
     recall 100% across sql/query/code/command/path/ssrf/xxe/cross_company/direct_sql/unsafe_reflection/
     deserialization/insecure_crypto.
+22. **X++ hard-coded credentials (CWE-798)** brought the existing `hardcoded_secret` category to X++. CIA's
+    generic secrets scanner already flags connection strings and `password = "..."` assignments — and it runs on
+    `.xpp` too (verified) — so re-implementing those would duplicate it. Instead this detector fills the gap the
+    generic scanner misses: a password string literal passed to a .NET credential sink X++ reaches —
+    `set_Password("...")` or `new NetworkCredential(user, "...")`. A pattern candidate (the literal is the risk); a
+    variable, a credential-store lookup, an empty string or a `<placeholder>` / `${...}` template is not flagged.
+    Adding the category surfaced a pre-existing true positive the generic scanner already reported — a password
+    literal on a broken-auth corpus line (`auth_authz.py`) — now labelled with a second marker (`hardcoded_secret`
+    alongside `weak_authentication`) so it scores as a TP rather than an unmatched finding. X++ now scores
+    precision 100% / recall 100% across sql/query/code/command/path/ssrf/xxe/cross_company/direct_sql/
+    unsafe_reflection/deserialization/insecure_crypto/hardcoded_secret.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 282 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 289 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

@@ -1,11 +1,12 @@
 """X++ command-injection, path-traversal and SSRF taint, unsafe-XML (XXE) configuration, cross-company
 (legal-entity isolation) access, query range injection, direct-SQL (AOS security bypass), unsafe reflection,
-insecure deserialization, weak cryptography, the unified X++ security finder and comment stripping.
+insecure deserialization, weak cryptography, hard-coded credentials, the unified X++ security finder and comment
+stripping.
 
 See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_xpp_xxe / find_xpp_xcompany /
 find_xpp_qrange / find_xpp_directsql / find_xpp_reflection / find_xpp_deserialization / find_xpp_weakcrypto /
-find_xpp_security and the d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -XXE / -XCOMPANY / -QRANGE / -DIRECTSQL /
--REFLECT / -DESER / -WEAKCRYPTO)."""
+find_xpp_hardcred / find_xpp_security and the d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -XXE / -XCOMPANY /
+-QRANGE / -DIRECTSQL / -REFLECT / -DESER / -WEAKCRYPTO / -HARDCRED)."""
 
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from cia.d365.rules import (
     find_dynamic_ssrf,
     find_xpp_deserialization,
     find_xpp_directsql,
+    find_xpp_hardcred,
     find_xpp_injections,
     find_xpp_qrange,
     find_xpp_reflection,
@@ -375,6 +377,46 @@ def test_find_xpp_security_merges_weakcrypto():
     by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
     assert by_rule["XPP-SEC-WEAKCRYPTO"]["category"] == "insecure_crypto"
     assert by_rule["XPP-SEC-WEAKCRYPTO"]["cwe"] == "CWE-328" and by_rule["XPP-SEC-WEAKCRYPTO"]["basis"] == "pattern"
+
+
+# ----------------------------------------------------------------- hard-coded credentials (CWE-798)
+def test_hardcred_literal_password_sinks_flagged():
+    # a password string literal passed to set_Password(...) or new NetworkCredential(user, "...")
+    r = find_xpp_hardcred('void a(){ conn.set_Password("Hunter2Secret"); }')
+    assert r == [{"line": 1, "tainted": False, "sink": "set_Password", "category": "hardcoded_secret",
+                  "cwe": "CWE-798", "rule_id": "XPP-SEC-HARDCRED", "basis": "pattern", "detection": True}]
+    nc = find_xpp_hardcred('void a(){ var c = new System.Net.NetworkCredential("svc", "P@ssw0rd123"); }')
+    assert len(nc) == 1 and nc[0]["sink"] == "NetworkCredential" and nc[0]["cwe"] == "CWE-798"
+    # a weak dictionary-word literal is still a hard-coded credential
+    assert find_xpp_hardcred('void a(){ conn.set_Password("changeme123"); }')
+
+
+def test_hardcred_non_literal_or_placeholder_not_flagged():
+    for src in (
+        'void a(){ conn.set_Password(pwd); }',                                     # a variable
+        'void a(){ conn.set_Password(SysCredentialStore::getPassword("svc")); }',  # a store lookup
+        'void a(){ conn.set_Password(""); }',                                      # empty
+        'void a(){ conn.set_Password("<set-in-deployment>"); }',                   # <...> placeholder
+        'void a(){ conn.set_Password("${PWD}"); }',                                # ${...} template
+        'void a(){ var c = new System.Net.NetworkCredential("svc", pwd); }',       # variable password
+    ):
+        assert find_xpp_hardcred(src) == []
+
+
+def test_hardcred_in_comment_not_flagged():
+    assert find_xpp_hardcred('void a(){ /* conn.set_Password("Hunter2Secret") */ info("x"); }') == []
+
+
+def test_hardcred_one_hit_per_line():
+    src = 'void a(){ c1.set_Password("aaaa1111"); c2.set_Password("bbbb2222"); }'
+    assert len(find_xpp_hardcred(src)) == 1
+
+
+def test_find_xpp_security_merges_hardcred():
+    src = 'void a(){ conn.set_Password("Hunter2Secret"); }'
+    by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
+    assert by_rule["XPP-SEC-HARDCRED"]["category"] == "hardcoded_secret"
+    assert by_rule["XPP-SEC-HARDCRED"]["cwe"] == "CWE-798" and by_rule["XPP-SEC-HARDCRED"]["basis"] == "pattern"
 
 
 # ----------------------------------------------------------------- unified finder

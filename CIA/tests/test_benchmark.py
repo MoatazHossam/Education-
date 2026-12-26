@@ -127,6 +127,10 @@ def test_run_benchmark_on_default_corpus():
     # ECB mode flagged across Python/Java and X++; strong algorithms (SHA-256+, AES, CBC/GCM) not.
     assert m["by_category"]["insecure_crypto"]["recall"] == 1.0
     assert m["by_category"]["insecure_crypto"]["precision"] == 1.0
+    # Hard-coded credentials (CWE-798): a password literal reaching a .NET credential sink (set_Password /
+    # NetworkCredential) flagged by the X++ engine; a variable / credential-store / placeholder value not.
+    assert m["by_category"]["hardcoded_secret"]["recall"] == 1.0
+    assert m["by_category"]["hardcoded_secret"]["precision"] == 1.0
     o = m["overall"]
     # Overall counts are internally consistent and no safe case is mis-flagged in these stable categories.
     assert o["tp"] + o["fn"] >= 10            # at least the labelled vulnerabilities

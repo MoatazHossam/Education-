@@ -1,16 +1,18 @@
 // Benchmark corpus - X++ / Dynamics 365 F&O injection, unsafe-XML (XXE), cross-company (legal-entity isolation),
 // query-range-injection, direct-SQL (AOS security bypass), unsafe-reflection, insecure-deserialization and
-// weak-cryptography candidates. VULN lines build the SQL / X++ / command / path / URL from a user-input getter
-// (form control, dialog, args), configure an XML parser to resolve DTDs / external entities, access data across
-// legal entities without a company restriction / with an input-chosen company, place user input into a Query range
-// value without queryValue()/SysQuery::value() escaping, open a direct Connection/UserConnection to the AX database
-// (bypassing AOS table/field/record/company security), instantiate a SysDictClass/DictClass whose class id comes
-// from input (unsafe reflection), deserialize with an unsafe .NET formatter (BinaryFormatter /
-// NetDataContractSerializer), or use a broken hash / weak cipher / ECB mode (MD5, SHA-1, DES, RC4, ...); SAFE
-// look-alikes use a literal, a value not derived from input, a hardened XML configuration, a company-restricted
+// weak-cryptography and hard-coded-credential candidates. VULN lines build the SQL / X++ / command / path / URL
+// from a user-input getter (form control, dialog, args), configure an XML parser to resolve DTDs / external
+// entities, access data across legal entities without a company restriction / with an input-chosen company, place
+// user input into a Query range value without queryValue()/SysQuery::value() escaping, open a direct
+// Connection/UserConnection to the AX database (bypassing AOS table/field/record/company security), instantiate a
+// SysDictClass/DictClass whose class id comes from input (unsafe reflection), deserialize with an unsafe .NET
+// formatter (BinaryFormatter / NetDataContractSerializer), use a broken hash / weak cipher / ECB mode (MD5, SHA-1,
+// DES, RC4, ...), or pass a password string literal to a .NET credential sink (set_Password / NetworkCredential);
+// SAFE look-alikes use a literal, a value not derived from input, a hardened XML configuration, a company-restricted
 // access, an escaped range value, the typed query API / an external OdbcConnection, a literal / record-typed class
-// id, a type-bound deserializer (DataContractSerializer / XmlSerializer), or a strong algorithm (SHA-256+, AES,
-// CBC/GCM), so they must not be flagged.
+// id, a type-bound deserializer (DataContractSerializer / XmlSerializer), a strong algorithm (SHA-256+, AES,
+// CBC/GCM), or a credential read from a store / config / placeholder, so they must not be flagged. (Connection
+// strings and `password = "..."` assignments are covered by the generic secrets scanner, not the X++ engine.)
 class CIABenchmarkInjections
 {
     public void vulnSqlInjection(Args _args)
@@ -285,5 +287,37 @@ class CIABenchmarkInjections
     public System.Object safeStrongHashByName()
     {
         return System.Security.Cryptography.CryptoConfig::CreateFromName("SHA256"); // BENCH-SAFE: insecure_crypto
+    }
+
+    public void vulnHardcodedPasswordSetter(System.Net.NetworkCredential _cred)
+    {
+        _cred.set_Password("P@ssw0rd123!"); // BENCH-VULN: hardcoded_secret cwe=CWE-798
+    }
+
+    public System.Net.NetworkCredential vulnHardcodedNetworkCredential()
+    {
+        // The password is baked into source as a literal -- readable by anyone with the code, cannot be rotated.
+        return new System.Net.NetworkCredential("svc-integration", "Sup3rSecretPw!"); // BENCH-VULN: hardcoded_secret cwe=CWE-798
+    }
+
+    public void vulnHardcodedPasswordWeakWord(System.Net.NetworkCredential _cred)
+    {
+        _cred.set_Password("changeme123"); // BENCH-VULN: hardcoded_secret cwe=CWE-798
+    }
+
+    public void safeCredentialFromStore(System.Net.NetworkCredential _cred)
+    {
+        // Read from the credential store at runtime, not baked into source.
+        _cred.set_Password(SysCredentialStore::getPassword("svc-integration")); // BENCH-SAFE: hardcoded_secret
+    }
+
+    public System.Net.NetworkCredential safeCredentialFromConfig(str _pwd)
+    {
+        return new System.Net.NetworkCredential("svc-integration", _pwd); // BENCH-SAFE: hardcoded_secret
+    }
+
+    public void safeCredentialPlaceholder(System.Net.NetworkCredential _cred)
+    {
+        _cred.set_Password("<set-in-deployment>"); // BENCH-SAFE: hardcoded_secret
     }
 }

@@ -188,7 +188,7 @@ EXTRA_DETECTORS: tuple[ExtraDetector, ...] = (
     ExtraDetector(
         "data-flow", "cia-d365-xpp",
         cwes=frozenset({"CWE-89", "CWE-94", "CWE-78", "CWE-22", "CWE-918", "CWE-611", "CWE-284", "CWE-285",
-                        "CWE-470", "CWE-502", "CWE-327", "CWE-328", "CWE-798"}),
+                        "CWE-470", "CWE-502", "CWE-327", "CWE-328", "CWE-798", "CWE-338"}),
         note="X++ (Dynamics 365 F&O) security candidates: dynamic-code injection reaching "
         "executeQuery/executeUpdate (SQL), runBuf/evalBuf (code), WinAPI::createProcess/Process::Start (command), "
         "TextIo/BinaryIo/System.IO (path) and System.Net WebRequest/WebClient/HttpClient (SSRF); query range "
@@ -199,10 +199,12 @@ EXTRA_DETECTORS: tuple[ExtraDetector, ...] = (
         "LosFormatter / ObjectStateFormatter); weak cryptography (broken hash MD5/SHA-1/RIPEMD, weak cipher "
         "DES/3DES/RC2/RC4, or ECB mode, via the .NET crypto classes); hard-coded credentials passed to a .NET "
         "credential sink (set_Password / NetworkCredential string literal -- connection strings and `password = "
-        "\"...\"` are covered by the generic secrets scanner); unsafe XML parser configuration (DtdProcessing::Parse "
-        "/ non-null XmlResolver -> XXE); and cross-company access that crosses the legal-entity (DataAreaId) "
-        "isolation boundary (unrestricted crossCompany / input-chosen changeCompany). Element-scoped, "
-        "comment/string-aware text analysis.",
+        "\"...\"` are covered by the generic secrets scanner); insecure randomness (a security value -- token / "
+        "salt / nonce / OTP / session -- built on the same statement as a non-cryptographic PRNG, .NET System.Random "
+        "or the X++ RandomGenerate class); unsafe XML parser configuration (DtdProcessing::Parse / non-null "
+        "XmlResolver -> XXE); and cross-company access that crosses the legal-entity (DataAreaId) isolation boundary "
+        "(unrestricted crossCompany / input-chosen changeCompany). Element-scoped, comment/string-aware text "
+        "analysis.",
         languages=frozenset({"xpp"}),
     ),
     ExtraDetector(

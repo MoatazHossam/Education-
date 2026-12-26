@@ -495,6 +495,11 @@ def run_d365(ctx) -> None:
                              "a hard-coded credential is passed to a .NET credential sink ({s})",
                              "Do not bake a password into source; read it from a secure store (SysCredentialStore / "
                              "Azure Key Vault), configuration or an environment variable, and rotate it there."),
+        "XPP-SEC-WEAKRAND": ("a security value is built from a non-cryptographic PRNG ({s})",
+                             "a security value is built from a non-cryptographic PRNG ({s})",
+                             "System.Random and RandomGenerate are predictable, clock-seeded generators; generate "
+                             "tokens, salts, nonces, OTPs and session ids with a CSPRNG "
+                             "(System.Security.Cryptography.RandomNumberGenerator) instead."),
     }
     for e, line, hit in xpp_inj_hits:
         rid, sink_name, tainted, basis = hit["rule_id"], hit["sink"], hit["tainted"], hit["basis"]

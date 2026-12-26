@@ -92,6 +92,13 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                          "secure store (SysCredentialStore / Azure Key Vault), configuration or an environment variable "
                          "instead. (Connection strings and `password = \"...\"` assignments are already reported by "
                          "CIA's generic secrets scanner.)"),
+    "XPP-SEC-WEAKRAND": ("security", "medium", "static_risk_indicator", "Security value built from a non-cryptographic PRNG (System.Random / RandomGenerate)",
+                         "A security-sensitive value (token, password, salt, nonce, OTP, session id) is generated on the "
+                         "same statement as a non-cryptographic PRNG -- .NET System.Random or the X++ RandomGenerate "
+                         "class. Both are predictable generators seeded from the clock, so their output can be guessed; "
+                         "they are fine for non-security randomness (sampling, jitter, test data) but not for anything an "
+                         "attacker must not predict. Use a cryptographically secure generator -- "
+                         "System.Security.Cryptography.RandomNumberGenerator (RNGCryptoServiceProvider) -- for the value."),
     "XPP-BP-006": ("error_handling", "medium", "static_risk_indicator", "Empty catch block swallows exceptions",
                    "Log, handle or rethrow; never swallow exceptions silently."),
     "XPP-BP-007": ("error_handling", "medium", "static_risk_indicator", "UpdateConflict caught without retry",
@@ -1215,16 +1222,52 @@ def find_xpp_hardcred(text: str) -> list[dict[str, Any]]:
     return sorted(out, key=lambda h: h["line"])
 
 
+# Insecure randomness: a security-sensitive value built from a non-cryptographic PRNG. X++ reaches two such
+# generators -- the .NET `System.Random` and the native X++ `RandomGenerate` class -- both predictable, clock-seeded
+# LCGs. Like the generic CIA-SEC-CRYPTO-WEAK-RANDOM rule (scoped to CODE, which does not include X++, so it never
+# runs here), this is a *pattern* detector that fires only when a weak-PRNG sink shares a statement with a
+# security-value keyword (token / secret / password / nonce / salt / otp / session / ...), keeping it off the many
+# benign uses (sampling, jitter, test data). A CSPRNG named on the line (RandomNumberGenerator /
+# RNGCryptoServiceProvider / SecureRandom) suppresses the line. Comments and string literals are blanked first.
+_WEAKRAND_SINK_RE = re.compile(
+    r"(?P<net>\bnew\s+(?:System\s*\.\s*)?Random\s*\()"
+    r"|(?P<rg>\bRandomGenerate\b|\.\s*random(?:Int|Real|PositiveInt)\s*\()", re.IGNORECASE)
+_WEAKRAND_KEY_RE = re.compile(
+    r"token|secret|password|passwd|pwd|nonce|salt|otp|session|csrf|apikey|api_key|authcode|authtoken|"
+    r"resetcode|verificationcode|verifycode|privatekey|cryptokey|onetimecode", re.IGNORECASE)
+_WEAKRAND_CSPRNG_RE = re.compile(r"RNGCryptoServiceProvider|RandomNumberGenerator|SecureRandom", re.IGNORECASE)
+
+
+def find_xpp_weakrand(text: str) -> list[dict[str, Any]]:
+    """Insecure-randomness candidates in one source block: a non-cryptographic PRNG (.NET ``System.Random`` or the
+    X++ ``RandomGenerate`` class) used on the same statement as a security-value keyword (token / password / salt /
+    nonce / otp / session / ...). A pattern candidate at the family's usual confidence -- the generator is
+    predictable; a line that also names a CSPRNG (``RandomNumberGenerator`` / ``RNGCryptoServiceProvider`` /
+    ``SecureRandom``) is not flagged. At most one hit per line; benign (non-security) randomness is not flagged."""
+    code = _blank_xpp_strings(_blank_xpp_comments(text))
+    out: list[dict[str, Any]] = []
+    for idx, line in enumerate(code.split("\n"), start=1):
+        if _WEAKRAND_CSPRNG_RE.search(line):
+            continue
+        m = _WEAKRAND_SINK_RE.search(line)
+        if not m or not _WEAKRAND_KEY_RE.search(line[:m.start()]):
+            continue
+        sink = "System.Random" if m.group("net") else "RandomGenerate"
+        out.append({"line": idx, "tainted": False, "sink": sink, "category": "insecure_crypto",
+                    "cwe": "CWE-338", "rule_id": "XPP-SEC-WEAKRAND", "basis": "pattern", "detection": True})
+    return out
+
+
 def find_xpp_security(text: str) -> list[dict[str, Any]]:
     """Every X++ security candidate in one source block: the five dynamic-code injection families
     (SQL / code / command / path / SSRF), unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
     access, query range injection, direct-SQL AOS-security bypass, unsafe reflection, insecure deserialization,
-    weak cryptography, and hard-coded credentials. Each hit carries {line, tainted, sink, category, cwe, rule_id,
-    basis, detection}. Used by the D365 phase to raise `XPP-SEC-*` and by the benchmark harness (which scores the
-    `detection` hits) against the same shipping detectors."""
+    weak cryptography, hard-coded credentials, and insecure randomness (weak PRNG). Each hit carries {line, tainted,
+    sink, category, cwe, rule_id, basis, detection}. Used by the D365 phase to raise `XPP-SEC-*` and by the
+    benchmark harness (which scores the `detection` hits) against the same shipping detectors."""
     return (find_xpp_injections(text) + find_xpp_xxe(text) + find_xpp_xcompany(text) + find_xpp_qrange(text)
             + find_xpp_directsql(text) + find_xpp_reflection(text) + find_xpp_deserialization(text)
-            + find_xpp_weakcrypto(text) + find_xpp_hardcred(text))
+            + find_xpp_weakcrypto(text) + find_xpp_hardcred(text) + find_xpp_weakrand(text))
 
 
 # ------------------------------------------------------------------------ reporting audit

@@ -22,6 +22,18 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O insecure-randomness detection (roadmap: "unrivalled" X++ security slice)** — adds
+  `XPP-SEC-WEAKRAND` (**CWE-338**). X++ reaches two predictable, clock-seeded generators — the .NET `System.Random`
+  and the native X++ `RandomGenerate` class — and the generic weak-random rule is scoped to `CODE` (which does not
+  include X++), so it never runs here; this detector is additive. Like that rule it is a **pattern** detector that
+  fires only when a weak-PRNG sink shares a statement with a security-value keyword (token / secret / password /
+  salt / nonce / otp / session / ...), keeping it off benign randomness (sampling, jitter, test data); a line that
+  also names a CSPRNG (`RandomNumberGenerator` / `RNGCryptoServiceProvider` / `SecureRandom`) is suppressed. Wired
+  into `find_xpp_security`, the D365 phase (`XPP-SEC-WEAKRAND` diagnostic) and the coverage matrix (`cia-d365-xpp`
+  now also maps CWE-338). Reuses the existing `insecure_crypto` benchmark category (now spanning weak crypto and
+  weak PRNG); corpus at 295 labelled cases, `insecure_crypto` and overall both precision 100% / recall 100%. Unit
+  tests, a benchmark assertion and docs updated (14 families). (`cia/d365/rules.py`, `cia/d365/phase.py`,
+  `cia/coverage/reference.py`, corpus + tests.)
 - **X++ / Dynamics 365 F&O hard-coded-credential detection (roadmap: "unrivalled" X++ security slice)** — adds
   `XPP-SEC-HARDCRED` (**CWE-798**). CIA's generic secrets scanner already flags connection strings and
   `password = "..."` assignments and runs on `.xpp` too, so this detector deliberately covers only the gap it

@@ -124,7 +124,9 @@ def test_run_benchmark_on_default_corpus():
     assert m["by_category"]["unsafe_reflection"]["recall"] == 1.0
     assert m["by_category"]["unsafe_reflection"]["precision"] == 1.0
     # Weak cryptography (CWE-327 / CWE-328): broken hashes (MD5/SHA-1/RIPEMD), weak ciphers (DES/3DES/RC2/RC4) and
-    # ECB mode flagged across Python/Java and X++; strong algorithms (SHA-256+, AES, CBC/GCM) not.
+    # ECB mode flagged across Python/Java and X++; strong algorithms (SHA-256+, AES, CBC/GCM) not. Also insecure
+    # randomness (CWE-338): a security value built from a non-cryptographic PRNG (X++ System.Random / RandomGenerate)
+    # flagged, a CSPRNG or non-security randomness not.
     assert m["by_category"]["insecure_crypto"]["recall"] == 1.0
     assert m["by_category"]["insecure_crypto"]["precision"] == 1.0
     # Hard-coded credentials (CWE-798): a password literal reaching a .NET credential sink (set_Password /

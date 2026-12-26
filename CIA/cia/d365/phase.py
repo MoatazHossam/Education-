@@ -486,6 +486,11 @@ def run_d365(ctx) -> None:
                           "Do not deserialize user-influenced data with BinaryFormatter / NetDataContractSerializer / "
                           "SoapFormatter / LosFormatter / ObjectStateFormatter; use a type-bound deserializer "
                           "(DataContractSerializer / XmlSerializer with a fixed type, or JSON into a known type)."),
+        "XPP-SEC-WEAKCRYPTO": ("a weak or broken cryptographic algorithm is used ({s})",
+                               "a weak or broken cryptographic algorithm is used ({s})",
+                               "Replace MD5/SHA-1/RIPEMD with SHA-256+ (or SHA-3) for integrity, and DES/3DES/RC2/RC4 "
+                               "or ECB mode with AES-GCM (or ChaCha20-Poly1305) using random nonces; hash passwords "
+                               "with Argon2id / bcrypt / scrypt / PBKDF2."),
     }
     for e, line, hit in xpp_inj_hits:
         rid, sink_name, tainted, basis = hit["rule_id"], hit["sink"], hit["tainted"], hit["basis"]

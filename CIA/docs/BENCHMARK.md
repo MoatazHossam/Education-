@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (274 labelled cases across 85 files; 22 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (282 labelled cases across 85 files; 22 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -223,12 +223,23 @@ That took several find → fix → re-measure loops, which is exactly what this 
     methods of one class is scored correctly (an adversarial case in the corpus). X++ now scores precision 100% /
     recall 100% across sql/query/code/command/path/ssrf/xxe/cross_company/direct_sql/unsafe_reflection/
     deserialization.
+21. **X++ weak cryptography (CWE-327 / CWE-328)** brought the existing `insecure_crypto` category to X++. X++
+    reaches the .NET crypto classes, so a broken hash (`MD5`, `SHA-1`, `RIPEMD`), a weak cipher (`DES`, `3DES`,
+    `RC2`, `RC4`) or `ECB` mode is reachable by naming the algorithm — a `new <provider>()`, a `<algo>::Create()`
+    factory, a `CryptoConfig::CreateFromName("...")` string, or `CipherMode::ECB`. The detector flags those as a
+    pattern candidate (the algorithm is the risk, independent of data flow) and leaves strong algorithms
+    (`SHA-256`+/SHA-3, `AES`) and modes (`CBC`/`GCM`/`CTR`) alone. Comments are stripped but string literals are
+    kept so the `CreateFromName` name matches, and a weak-algorithm name that only appears inside an unrelated
+    string (a log message) is not flagged. Note the generic `insecure_crypto` pattern rules are scoped to `CODE`
+    and X++ is not in that set, so this X++ detector is additive, not a duplicate. X++ now scores precision 100% /
+    recall 100% across sql/query/code/command/path/ssrf/xxe/cross_company/direct_sql/unsafe_reflection/
+    deserialization/insecure_crypto.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 274 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 282 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

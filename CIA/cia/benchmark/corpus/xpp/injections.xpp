@@ -1,14 +1,16 @@
 // Benchmark corpus - X++ / Dynamics 365 F&O injection, unsafe-XML (XXE), cross-company (legal-entity isolation),
-// query-range-injection, direct-SQL (AOS security bypass), unsafe-reflection and insecure-deserialization
-// candidates. VULN lines build the SQL / X++ / command / path / URL from a user-input getter (form control,
-// dialog, args), configure an XML parser to resolve DTDs / external entities, access data across legal entities
-// without a company restriction / with an input-chosen company, place user input into a Query range value without
-// queryValue()/SysQuery::value() escaping, open a direct Connection/UserConnection to the AX database (bypassing
-// AOS table/field/record/company security), instantiate a SysDictClass/DictClass whose class id comes from input
-// (unsafe reflection), or deserialize with an unsafe .NET formatter (BinaryFormatter / NetDataContractSerializer);
-// SAFE look-alikes use a literal, a value not derived from input, a hardened XML configuration, a company-restricted
+// query-range-injection, direct-SQL (AOS security bypass), unsafe-reflection, insecure-deserialization and
+// weak-cryptography candidates. VULN lines build the SQL / X++ / command / path / URL from a user-input getter
+// (form control, dialog, args), configure an XML parser to resolve DTDs / external entities, access data across
+// legal entities without a company restriction / with an input-chosen company, place user input into a Query range
+// value without queryValue()/SysQuery::value() escaping, open a direct Connection/UserConnection to the AX database
+// (bypassing AOS table/field/record/company security), instantiate a SysDictClass/DictClass whose class id comes
+// from input (unsafe reflection), deserialize with an unsafe .NET formatter (BinaryFormatter /
+// NetDataContractSerializer), or use a broken hash / weak cipher / ECB mode (MD5, SHA-1, DES, RC4, ...); SAFE
+// look-alikes use a literal, a value not derived from input, a hardened XML configuration, a company-restricted
 // access, an escaped range value, the typed query API / an external OdbcConnection, a literal / record-typed class
-// id, or a type-bound deserializer (DataContractSerializer / XmlSerializer), so they must not be flagged.
+// id, a type-bound deserializer (DataContractSerializer / XmlSerializer), or a strong algorithm (SHA-256+, AES,
+// CBC/GCM), so they must not be flagged.
 class CIABenchmarkInjections
 {
     public void vulnSqlInjection(Args _args)
@@ -240,5 +242,48 @@ class CIABenchmarkInjections
     {
         XmlSerializer serializer = new XmlSerializer(typeof(CustTable));
         System.Object obj = serializer.Deserialize(_reader); // BENCH-SAFE: deserialization
+    }
+
+    public str vulnWeakHashMd5(str _data)
+    {
+        // MD5 is collision-broken; must not be used for integrity, signatures or password storage.
+        System.Security.Cryptography.MD5 md5 = System.Security.Cryptography.MD5::Create(); // BENCH-VULN: insecure_crypto cwe=CWE-328
+        return Hash::base64Encode(md5.ComputeHash(System.Text.Encoding::get_UTF8().GetBytes(_data)));
+    }
+
+    public void vulnWeakCipherDes(System.Byte[] _key, System.Byte[] _iv)
+    {
+        // DES has a 56-bit key and is brute-forceable.
+        System.Security.Cryptography.DESCryptoServiceProvider des = new System.Security.Cryptography.DESCryptoServiceProvider(); // BENCH-VULN: insecure_crypto cwe=CWE-327
+        des.set_Key(_key);
+        des.set_IV(_iv);
+    }
+
+    public void vulnEcbMode(System.Security.Cryptography.SymmetricAlgorithm _alg)
+    {
+        // ECB leaks structure: identical plaintext blocks produce identical ciphertext blocks.
+        _alg.set_Mode(System.Security.Cryptography.CipherMode::ECB); // BENCH-VULN: insecure_crypto cwe=CWE-327
+    }
+
+    public System.Object vulnWeakCipherByName()
+    {
+        return System.Security.Cryptography.CryptoConfig::CreateFromName("RC4"); // BENCH-VULN: insecure_crypto cwe=CWE-327
+    }
+
+    public str safeStrongHashSha256(str _data)
+    {
+        System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256::Create(); // BENCH-SAFE: insecure_crypto
+        return Hash::base64Encode(sha.ComputeHash(System.Text.Encoding::get_UTF8().GetBytes(_data)));
+    }
+
+    public void safeStrongCipherAesGcm(System.Security.Cryptography.SymmetricAlgorithm _alg)
+    {
+        System.Security.Cryptography.Aes aes = System.Security.Cryptography.Aes::Create(); // BENCH-SAFE: insecure_crypto
+        aes.set_Mode(System.Security.Cryptography.CipherMode::CBC); // BENCH-SAFE: insecure_crypto
+    }
+
+    public System.Object safeStrongHashByName()
+    {
+        return System.Security.Cryptography.CryptoConfig::CreateFromName("SHA256"); // BENCH-SAFE: insecure_crypto
     }
 }

@@ -58,8 +58,10 @@ Concrete, evidence-backed outputs that a D365 practice lead immediately recognis
   deserialization** (CWE-502): a `.Deserialize()` / `.ReadObject()` on an unsafe .NET formatter
   (`BinaryFormatter` / `NetDataContractSerializer` / `SoapFormatter` / `LosFormatter` / `ObjectStateFormatter`),
   which reconstruct arbitrary payload types (gadget chains → code execution), as against a type-bound
-  deserializer. Element-scoped static text analysis of the extracted X++ — never the compiler, never a runtime
-  assertion. No mainstream SAST tool analyses X++ at all.
+  deserializer. Plus **weak cryptography** (CWE-327 / CWE-328): a broken hash (`MD5` / `SHA-1` / `RIPEMD`), a weak
+  cipher (`DES` / `3DES` / `RC2` / `RC4`) or `ECB` mode named through the .NET crypto classes, as against the
+  strong algorithms (`SHA-256`+/SHA-3, `AES`, `CBC`/`GCM`). Element-scoped static text analysis of the extracted
+  X++ — never the compiler, never a runtime assertion. No mainstream SAST tool analyses X++ at all.
 - **Cross-company / legal-entity isolation in X++ (CWE-284)** — the DataAreaId isolation boundary read as a
   *security* concern, not just a performance one: an unrestricted `crossCompany` select reads across every legal
   entity the user can see, and a `changeCompany()` whose target comes from user input lets the caller choose whose

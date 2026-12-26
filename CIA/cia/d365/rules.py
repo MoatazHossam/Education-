@@ -79,6 +79,12 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                       "untrusted data with them allows object injection and code execution via gadget chains. Do not "
                       "use them on data that can be influenced by a user; prefer a type-bound deserializer "
                       "(DataContractSerializer / XmlSerializer with a fixed type, or JSON into a known type)."),
+    "XPP-SEC-WEAKCRYPTO": ("security", "medium", "static_risk_indicator", "Weak or broken cryptographic algorithm (MD5/SHA-1/RIPEMD, DES/3DES/RC2/RC4, or ECB mode)",
+                           "A cryptographically broken hash (MD5 / SHA-1 / RIPEMD), a weak cipher (DES / 3DES / RC2 / "
+                           "RC4) or ECB mode is requested through the .NET crypto classes. These no longer provide "
+                           "collision resistance or confidentiality. Use SHA-256+ (or SHA-3) for integrity, AES-GCM "
+                           "(or ChaCha20-Poly1305) with random nonces for encryption, and Argon2id / bcrypt / scrypt / "
+                           "PBKDF2 for passwords."),
     "XPP-BP-006": ("error_handling", "medium", "static_risk_indicator", "Empty catch block swallows exceptions",
                    "Log, handle or rethrow; never swallow exceptions silently."),
     "XPP-BP-007": ("error_handling", "medium", "static_risk_indicator", "UpdateConflict caught without retry",
@@ -1127,15 +1133,53 @@ def find_xpp_deserialization(text: str) -> list[dict[str, Any]]:
     return out
 
 
+# Weak cryptography: X++ reaches the .NET crypto classes; naming a broken hash (MD5 / SHA-1 / RIPEMD), a weak
+# cipher (DES / 3DES / RC2 / RC4) or ECB mode is a risk fixed by the *algorithm*, not by data flow, so this is a
+# pattern detector. Strong algorithms (SHA-256+/SHA-3, AES) and modes (CBC/GCM/CTR) are not flagged. The .NET
+# surface X++ uses: a `new <provider>()`, a `<algo>::Create()` factory, a `CreateFromName("<algo>")` string, or
+# `CipherMode::ECB`. Comments are stripped first; string literals are kept so the `CreateFromName` name matches.
+_WEAKCRYPTO_RULES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bnew\s+(?:[\w.]+\.)?(MD5|SHA1|RIPEMD160)(?:CryptoServiceProvider|Managed)\b", re.I), "CWE-328"),
+    (re.compile(r"\b(MD5|SHA1|RIPEMD160)\s*(?:::|\.)\s*Create\s*\(", re.I), "CWE-328"),
+    (re.compile(r"\b(?:CreateFromName|Create)\s*\(\s*\"(MD5|MD4|MD2|SHA-?1|SHA0|RIPEMD160)\"", re.I), "CWE-328"),
+    (re.compile(r"\bnew\s+(?:[\w.]+\.)?(DES|TripleDES|RC2)CryptoServiceProvider\b", re.I), "CWE-327"),
+    (re.compile(r"\b(TripleDES|DES|RC2)\s*(?:::|\.)\s*Create\s*\(", re.I), "CWE-327"),
+    (re.compile(r"\bCipherMode\s*(?:::|\.)\s*(ECB)\b", re.I), "CWE-327"),
+    (re.compile(r"\b(?:CreateFromName|Create)\s*\(\s*\"(DES|TripleDES|3DES|DESede|RC2|RC4|ARCFOUR)\"", re.I), "CWE-327"),
+]
+
+
+def find_xpp_weakcrypto(text: str) -> list[dict[str, Any]]:
+    """Weak-cryptography candidates in one source block: a broken hash (MD5 / SHA-1 / RIPEMD), a weak cipher
+    (DES / 3DES / RC2 / RC4) or ECB mode, named through the .NET crypto classes X++ calls. A pattern candidate --
+    the algorithm is the risk, independent of data flow; strong algorithms (SHA-256+/SHA-3, AES) and modes
+    (CBC/GCM/CTR) are not flagged. At most one hit per line."""
+    code = _blank_xpp_comments(text)
+    seen: set[int] = set()
+    out: list[dict[str, Any]] = []
+    for patt, cwe in _WEAKCRYPTO_RULES:
+        for m in patt.finditer(code):
+            line = code.count("\n", 0, m.start()) + 1
+            if line in seen:
+                continue
+            seen.add(line)
+            sink = m.group(1)
+            sink = "ECB mode" if sink.upper() == "ECB" else sink.upper()
+            out.append({"line": line, "tainted": False, "sink": sink, "category": "insecure_crypto",
+                        "cwe": cwe, "rule_id": "XPP-SEC-WEAKCRYPTO", "basis": "pattern", "detection": True})
+    return sorted(out, key=lambda h: h["line"])
+
+
 def find_xpp_security(text: str) -> list[dict[str, Any]]:
     """Every X++ security candidate in one source block: the five dynamic-code injection families
     (SQL / code / command / path / SSRF), unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
-    access, query range injection, direct-SQL AOS-security bypass, unsafe reflection, and insecure
-    deserialization. Each hit carries {line, tainted, sink, category, cwe, rule_id, basis, detection}. Used by the
-    D365 phase to raise `XPP-SEC-*` and by the benchmark harness (which scores the `detection` hits) against the
-    same shipping detectors."""
+    access, query range injection, direct-SQL AOS-security bypass, unsafe reflection, insecure deserialization,
+    and weak cryptography. Each hit carries {line, tainted, sink, category, cwe, rule_id, basis, detection}. Used
+    by the D365 phase to raise `XPP-SEC-*` and by the benchmark harness (which scores the `detection` hits) against
+    the same shipping detectors."""
     return (find_xpp_injections(text) + find_xpp_xxe(text) + find_xpp_xcompany(text) + find_xpp_qrange(text)
-            + find_xpp_directsql(text) + find_xpp_reflection(text) + find_xpp_deserialization(text))
+            + find_xpp_directsql(text) + find_xpp_reflection(text) + find_xpp_deserialization(text)
+            + find_xpp_weakcrypto(text))
 
 
 # ------------------------------------------------------------------------ reporting audit

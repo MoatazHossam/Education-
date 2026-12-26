@@ -25,7 +25,7 @@ _MARKER = re.compile(r"BENCH-(VULN|SAFE):\s*([A-Za-z_][\w-]*)(?:\s+cwe=(CWE-\d+)
 # File extension -> CIA language name (as cia.security.rules expects).
 _LANG = {
     ".py": "Python", ".js": "JavaScript", ".jsx": "JavaScript", ".ts": "TypeScript", ".tsx": "TypeScript",
-    ".java": "Java", ".kt": "Kotlin", ".cs": "C#", ".php": "PHP", ".rb": "Ruby", ".go": "Go",
+    ".java": "Java", ".kt": "Kotlin", ".cs": "C#", ".xpp": "X++", ".php": "PHP", ".rb": "Ruby", ".go": "Go",
     ".rs": "Rust", ".swift": "Swift", ".scala": "Scala", ".dart": "Dart", ".pl": "Perl", ".pm": "Perl",
     ".ex": "Elixir", ".exs": "Elixir", ".hs": "Haskell", ".lua": "Lua",
     ".groovy": "Groovy", ".gradle": "Groovy",
@@ -64,6 +64,14 @@ def run_file(rel_path: str, text: str, settings: CIASettings) -> list[Finding]:
         if rec.rule_id == LIMITED_RULE_ID:
             continue  # informational "scan was limited" record, not a detection
         findings.append(Finding(path=rel_path, line=rec.line, category=rec.category, cwe=rec.cwe))
+    if lang == "X++":
+        # X++ injection detection lives in the D365 phase, not scan_text; score the same shipping functions here
+        # so the X++ corpus measures the real detectors. Only the data-flow (tainted) hits are treated as a
+        # detection, matching how a benchmark labels request-input-reaches-a-sink vulnerabilities.
+        from cia.d365.rules import find_xpp_injections
+        for hit in find_xpp_injections(text):
+            if hit["tainted"]:
+                findings.append(Finding(path=rel_path, line=hit["line"], category=hit["category"], cwe=hit["cwe"]))
     return findings
 
 

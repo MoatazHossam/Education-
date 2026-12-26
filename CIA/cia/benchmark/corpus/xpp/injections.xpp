@@ -1,0 +1,50 @@
+// Benchmark corpus - X++ / Dynamics 365 F&O dynamic-code injection.
+// VULN lines build the SQL / X++ / command / path from a user-input getter (form control, dialog, args);
+// SAFE look-alikes use a literal or a value not derived from input, so they must not be flagged.
+class CIABenchmarkInjections
+{
+    public void vulnSqlInjection(Args _args)
+    {
+        Statement stmt = new Statement(new UserConnection());
+        str sql = "SELECT * FROM CustTable WHERE AccountNum = '" + _args.parm() + "'";
+        stmt.executeQuery(sql); // BENCH-VULN: sql_injection cwe=CWE-89
+    }
+
+    public void safeSqlLiteral()
+    {
+        Statement stmt = new Statement(new UserConnection());
+        str sql = "SELECT * FROM CustTable WHERE AccountNum = :accountNum";
+        stmt.executeQuery(sql); // BENCH-SAFE: sql_injection
+    }
+
+    public void vulnCodeInjection(FormStringControl fsc)
+    {
+        str code = "while (1) { " + fsc.valueStr() + " }";
+        runBuf(code, null); // BENCH-VULN: code_injection cwe=CWE-94
+    }
+
+    public void safeCodeLiteral()
+    {
+        runBuf("info('done');", null); // BENCH-SAFE: code_injection
+    }
+
+    public void vulnCommandInjection(Args _args)
+    {
+        WinAPI::createProcess("cmd.exe /c " + _args.parm()); // BENCH-VULN: command_injection cwe=CWE-78
+    }
+
+    public void safeCommandLiteral()
+    {
+        WinAPI::createProcess("notepad.exe"); // BENCH-SAFE: command_injection
+    }
+
+    public void vulnPathTraversal(FormStringControl fsc)
+    {
+        TextIo io = new TextIo("uploads/" + fsc.valueStr(), "R"); // BENCH-VULN: path_traversal cwe=CWE-22
+    }
+
+    public void safePathLiteral()
+    {
+        TextIo io = new TextIo("uploads/fixed-export.txt", "R"); // BENCH-SAFE: path_traversal
+    }
+}

@@ -47,8 +47,10 @@ Concrete, evidence-backed outputs that a D365 practice lead immediately recognis
   (CWE-78); file paths reaching `TextIo` / `BinaryIo` / `System.IO` (path traversal, CWE-22); and URLs reaching
   `System.Net` `WebRequest` / `WebClient` / `HttpClient` (SSRF, CWE-918). Plus **XXE** (CWE-611): an XML reader
   or document configured to resolve DTDs / external entities (`DtdProcessing::Parse`, non-null `XmlResolver`).
-  Element-scoped static text analysis of the extracted X++ — never the compiler, never a runtime assertion. No
-  mainstream SAST tool analyses X++ at all.
+  Plus **query range injection** (CWE-89): user input placed into a `QueryBuildRange` / `QueryFilter` `.value()`
+  **without** `queryValue()` / `SysQuery::value()` escaping — the gap in the *typed query API* Microsoft
+  recommends as the safe alternative to dynamic SQL. Element-scoped static text analysis of the extracted X++ —
+  never the compiler, never a runtime assertion. No mainstream SAST tool analyses X++ at all.
 - **Cross-company / legal-entity isolation in X++ (CWE-284)** — the DataAreaId isolation boundary read as a
   *security* concern, not just a performance one: an unrestricted `crossCompany` select reads across every legal
   entity the user can see, and a `changeCompany()` whose target comes from user input lets the caller choose whose

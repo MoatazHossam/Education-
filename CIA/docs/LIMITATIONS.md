@@ -96,6 +96,13 @@ tools or partially analysed files). This page lists the standing ones.
   exploitability. The check is intraprocedural text analysis: it does not know which companies the running user is
   actually granted, and a dynamic-but-not-input `changeCompany` (e.g. iterating a record's `dataAreaId`) is left
   unflagged to keep precision high, so a genuine isolation issue reached only through such a path can be missed.
+- X++ query range injection (`XPP-SEC-QRANGE`, CWE-89) flags user input placed into a `QueryBuildRange` /
+  `QueryFilter` `.value(...)` without the escaping helpers `queryValue()` / `SysQuery::value()`. It models those
+  two helpers as sanitisers (inline or through a nearest-preceding assignment) and `SysQuery::valueUnlimited()` as
+  *not* one; it fires only for an input-derived, unescaped range value, so a hit is a data-flow *candidate*, not
+  proof the input is attacker-controlled or that the range is exploitable. It recognises a range by an `addRange`
+  / `findOrCreateRange` / `addQueryFilter` result or a declared `QueryBuildRange` variable; a `.value()` on a
+  range reached another way, or an escaping helper CIA does not model, may be mis-rated.
 - Overlayering is reported only with metadata evidence; otherwise "insufficient evidence".
 - Performance items are static risk indicators or runtime-verification requirements, never runtime facts.
 - Segregation of Duties is name-based *candidates* (SEC-D365-003) by default. With a supplied business SoD matrix

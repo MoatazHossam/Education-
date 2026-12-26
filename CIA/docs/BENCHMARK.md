@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (257 labelled cases across 85 files; 19 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (261 labelled cases across 85 files; 20 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -185,11 +185,22 @@ That took several find → fix → re-measure loops, which is exactly what this 
     unchanged; this adds the confidentiality lens alongside it. X++ now scores precision 100% / recall 100%
     across sql/code/command/path/ssrf/xxe/cross_company.
 
+17. **X++ query range injection (CWE-89)** closed the "but I used the safe typed query API" gap. In D365 F&O the
+    `Query` / `QueryBuildRange` / `QueryFilter` API is the recommended alternative to dynamic SQL, but a range is
+    only safe when its value is escaped: user input placed straight into `queryBuildRange.value(...)` (or a
+    `.value()` on an `addRange` / `findOrCreateRange` / `addQueryFilter` result) lets the attacker inject range
+    operators, wildcards and `((...))` expression syntax that widen or rewrite the filter. The detector models
+    `queryValue()` / `SysQuery::value()` as the escaping sanitizers (inline or laundered through a variable) and
+    `SysQuery::valueUnlimited()` as *not* one; it flags only an input-derived, unescaped range value (pure
+    data-flow, high precision), and leaves literal and escaped values alone. It also keeps the X++ escaping global
+    `queryValue()` distinct from the HTTP getter `request.queryValue()` (a source). X++ now scores precision 100%
+    / recall 100% across sql/query/code/command/path/ssrf/xxe/cross_company.
+
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 257 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 261 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

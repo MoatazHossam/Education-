@@ -190,10 +190,11 @@ EXTRA_DETECTORS: tuple[ExtraDetector, ...] = (
         cwes=frozenset({"CWE-89", "CWE-94", "CWE-78", "CWE-22", "CWE-918", "CWE-611", "CWE-284"}),
         note="X++ (Dynamics 365 F&O) security candidates: dynamic-code injection reaching "
         "executeQuery/executeUpdate (SQL), runBuf/evalBuf (code), WinAPI::createProcess/Process::Start (command), "
-        "TextIo/BinaryIo/System.IO (path) and System.Net WebRequest/WebClient/HttpClient (SSRF); unsafe XML "
-        "parser configuration (DtdProcessing::Parse / non-null XmlResolver -> XXE); and cross-company access that "
-        "crosses the legal-entity (DataAreaId) isolation boundary (unrestricted crossCompany / input-chosen "
-        "changeCompany). Element-scoped, comment/string-aware text analysis.",
+        "TextIo/BinaryIo/System.IO (path) and System.Net WebRequest/WebClient/HttpClient (SSRF); query range "
+        "injection (user input in a QueryBuildRange/QueryFilter value() without queryValue/SysQuery::value "
+        "escaping); unsafe XML parser configuration (DtdProcessing::Parse / non-null XmlResolver -> XXE); and "
+        "cross-company access that crosses the legal-entity (DataAreaId) isolation boundary (unrestricted "
+        "crossCompany / input-chosen changeCompany). Element-scoped, comment/string-aware text analysis.",
         languages=frozenset({"xpp"}),
     ),
     ExtraDetector(

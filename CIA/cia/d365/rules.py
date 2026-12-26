@@ -63,6 +63,12 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                        "The typed X++ query API is only safe when the range value is escaped. Wrap the value with "
                        "queryValue() / SysQuery::value() (or pass a typed, non-string value) so range operators, "
                        "wildcards and expression syntax in the input cannot widen or rewrite the query filter."),
+    "XPP-SEC-DIRECTSQL": ("security", "medium", "static_risk_indicator", "Direct SQL via Connection/UserConnection bypasses the AOS data-security layer",
+                          "Direct ADO-style SQL through the kernel Connection / UserConnection classes talks to the "
+                          "database straight, bypassing the AOS: table and field permissions, record-level / extensible "
+                          "data security (XDS) and company (DataAreaId) partitioning are not enforced. Prefer the typed "
+                          "X++ query API (select / Query / QueryRun) so the AOS applies security. Use a direct connection "
+                          "only after a security review, and assert SqlStatementExecutePermission at the call site."),
     "XPP-BP-006": ("error_handling", "medium", "static_risk_indicator", "Empty catch block swallows exceptions",
                    "Log, handle or rethrow; never swallow exceptions silently."),
     "XPP-BP-007": ("error_handling", "medium", "static_risk_indicator", "UpdateConflict caught without retry",
@@ -1002,13 +1008,38 @@ def find_xpp_qrange(text: str) -> list[dict[str, Any]]:
     return out
 
 
+# Direct SQL via the kernel Connection / UserConnection classes talks to the AX database straight through ADO,
+# bypassing the AOS data-security layer: table and field permissions, record-level / extensible data security
+# (XDS/RLS) and company (DataAreaId) partitioning are all skipped. Even a static query is a candidate, because
+# the *bypass* -- not injection -- is the concern, so this is a pattern detector (always flagged, never taint).
+# OdbcConnection targets an *external* database, where the AOS security model does not apply, so it is not
+# flagged here; the leading word-boundary and exact class alternation keep `new OdbcConnection(` from matching.
+_DIRECTSQL_RE = re.compile(r"\bnew\s+(Connection|UserConnection)\s*\(", re.IGNORECASE)
+
+
+def find_xpp_directsql(text: str) -> list[dict[str, Any]]:
+    """Direct-SQL candidates in one source block: instantiation of the kernel ``Connection`` / ``UserConnection``
+    classes, which open a direct ADO connection to the AX database and so bypass the AOS data-security layer
+    (table/field permissions, record-level/XDS security, company partitioning). Comment-aware, element-scoped
+    text analysis; every hit is a *pattern* candidate to review (direct SQL is occasionally legitimate), not
+    proof of a leak."""
+    code = _blank_xpp_comments(text)
+    out: list[dict[str, Any]] = []
+    for m in _DIRECTSQL_RE.finditer(code):
+        out.append({"line": code.count("\n", 0, m.start()) + 1, "tainted": False, "sink": m.group(1),
+                    "category": "direct_sql", "cwe": "CWE-285", "rule_id": "XPP-SEC-DIRECTSQL",
+                    "basis": "pattern", "detection": True})
+    return out
+
+
 def find_xpp_security(text: str) -> list[dict[str, Any]]:
     """Every X++ security candidate in one source block: the five dynamic-code injection families
     (SQL / code / command / path / SSRF), unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
-    access, and query range injection. Each hit carries {line, tainted, sink, category, cwe, rule_id, basis,
-    detection}. Used by the D365 phase to raise `XPP-SEC-*` and by the benchmark harness (which scores the
-    `detection` hits) against the same shipping detectors."""
-    return find_xpp_injections(text) + find_xpp_xxe(text) + find_xpp_xcompany(text) + find_xpp_qrange(text)
+    access, query range injection, and direct-SQL AOS-security bypass. Each hit carries {line, tainted, sink,
+    category, cwe, rule_id, basis, detection}. Used by the D365 phase to raise `XPP-SEC-*` and by the benchmark
+    harness (which scores the `detection` hits) against the same shipping detectors."""
+    return (find_xpp_injections(text) + find_xpp_xxe(text) + find_xpp_xcompany(text)
+            + find_xpp_qrange(text) + find_xpp_directsql(text))
 
 
 # ------------------------------------------------------------------------ reporting audit

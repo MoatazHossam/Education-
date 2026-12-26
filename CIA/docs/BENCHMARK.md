@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (261 labelled cases across 85 files; 20 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (266 labelled cases across 85 files; 21 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -195,12 +195,21 @@ That took several find → fix → re-measure loops, which is exactly what this 
     data-flow, high precision), and leaves literal and escaped values alone. It also keeps the X++ escaping global
     `queryValue()` distinct from the HTTP getter `request.queryValue()` (a source). X++ now scores precision 100%
     / recall 100% across sql/query/code/command/path/ssrf/xxe/cross_company.
+18. **X++ direct SQL / AOS security bypass (CWE-285)** closed a different gap: data access that never goes through
+    the X++ query framework at all. The kernel `Connection` / `UserConnection` classes open a direct ADO
+    connection to the AX database, so table and field permissions, record-level / extensible data security
+    (XDS/RLS) and company (`DataAreaId`) partitioning — all enforced by the AOS — are skipped. This is a *pattern*
+    candidate, not taint: even a parameterised, injection-safe statement still bypasses the security layer, which
+    is the point. The labelled `safeSqlLiteral` case proves it — its SQL is safe from injection yet it is still a
+    `direct_sql` candidate. The detector leaves the typed query API (`new Query` / `QueryRun`) alone and does not
+    flag `OdbcConnection` (an *external* database, where the AOS model does not apply). X++ now scores precision
+    100% / recall 100% across sql/query/code/command/path/ssrf/xxe/cross_company/direct_sql.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 261 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 266 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

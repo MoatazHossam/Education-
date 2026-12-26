@@ -114,6 +114,10 @@ def test_run_benchmark_on_default_corpus():
     # SysQuery::value escaped look-alikes not.
     assert m["by_category"]["query_injection"]["recall"] == 1.0
     assert m["by_category"]["query_injection"]["precision"] == 1.0
+    # X++ direct SQL / AOS security bypass (CWE-285): a direct Connection / UserConnection flagged (even a
+    # parameterised statement still bypasses AOS security), the typed query API and an external OdbcConnection not.
+    assert m["by_category"]["direct_sql"]["recall"] == 1.0
+    assert m["by_category"]["direct_sql"]["precision"] == 1.0
     o = m["overall"]
     # Overall counts are internally consistent and no safe case is mis-flagged in these stable categories.
     assert o["tp"] + o["fn"] >= 10            # at least the labelled vulnerabilities

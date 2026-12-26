@@ -103,6 +103,15 @@ tools or partially analysed files). This page lists the standing ones.
   proof the input is attacker-controlled or that the range is exploitable. It recognises a range by an `addRange`
   / `findOrCreateRange` / `addQueryFilter` result or a declared `QueryBuildRange` variable; a `.value()` on a
   range reached another way, or an escaping helper CIA does not model, may be mis-rated.
+- X++ direct SQL (`XPP-SEC-DIRECTSQL`, CWE-285) flags instantiation of the kernel `Connection` / `UserConnection`
+  classes, which open a direct ADO connection to the AX database and so bypass the AOS data-security layer
+  (table/field permissions, record-level/XDS security, company partitioning). It is a *pattern* detector, not
+  taint: it fires on any such connection, because the bypass — not injection — is the concern, so even a static,
+  injection-safe statement is flagged. Direct SQL is occasionally legitimate (performance-critical batch/ETL
+  work), so every hit is a *candidate* to review, not a confirmed leak; CIA does not check whether
+  `SqlStatementExecutePermission` is asserted or whether the access is authorised. It does not flag
+  `OdbcConnection` (an external database, outside the AOS model), and it recognises the connection only by its
+  instantiation, so a connection obtained another way (returned from a helper, held in a field) can be missed.
 - Overlayering is reported only with metadata evidence; otherwise "insufficient evidence".
 - Performance items are static risk indicators or runtime-verification requirements, never runtime facts.
 - Segregation of Duties is name-based *candidates* (SEC-D365-003) by default. With a supplied business SoD matrix

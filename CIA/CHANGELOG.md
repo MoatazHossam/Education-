@@ -22,6 +22,19 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O direct-SQL / AOS-security-bypass detection (roadmap: "unrivalled" X++ security
+  slice)** — adds `XPP-SEC-DIRECTSQL` (**CWE-285**). The kernel `Connection` / `UserConnection` classes open a
+  direct ADO connection to the AX database, so the AOS data-security layer — table and field permissions,
+  record-level / extensible data security (XDS/RLS) and company (`DataAreaId`) partitioning — is bypassed
+  entirely. This is a *pattern* candidate, not taint: even a parameterised, injection-safe statement still
+  bypasses the security layer, so any such connection is flagged for review. The detector leaves the typed query
+  API (`new Query` / `QueryRun`) alone and does not flag `OdbcConnection` (an *external* database, outside the
+  AOS model). `find_xpp_security` now aggregates nine families; the full corpus is **266 labelled cases across
+  85 files at 100% precision/recall** (new benchmark category `direct_sql`; the labelled `safeSqlLiteral` case
+  shows a statement that is injection-safe yet still a direct-SQL candidate). (`cia/d365/rules.py`,
+  `cia/d365/phase.py`; coverage catalogue `cia/coverage/reference.py`; tests in `tests/test_d365_xpp_cmd_path.py`,
+  `tests/test_benchmark.py`; docs in `BENCHMARK.md`, `LIMITATIONS.md`, `D365_FO.md`, `D365_POSITIONING.md`,
+  `ROADMAP.md`, `COVERAGE.md`, `MARKETING.md`.)
 - **X++ / Dynamics 365 F&O query range injection detection (roadmap: "unrivalled" X++ security slice)** — adds
   `XPP-SEC-QRANGE` (**CWE-89**), closing the "but I used the safe typed query API" gap. In D365 the
   `Query`/`QueryBuildRange`/`QueryFilter` API is Microsoft's recommended alternative to dynamic SQL, but a range

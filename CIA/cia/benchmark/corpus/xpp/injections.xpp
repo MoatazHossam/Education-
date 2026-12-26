@@ -1,22 +1,25 @@
-// Benchmark corpus - X++ / Dynamics 365 F&O injection, unsafe-XML (XXE), cross-company (legal-entity isolation)
-// and query-range-injection security candidates. VULN lines build the SQL / X++ / command / path / URL from a
-// user-input getter (form control, dialog, args), configure an XML parser to resolve DTDs / external entities,
-// access data across legal entities without a company restriction / with an input-chosen company, or place user
-// input into a Query range value without queryValue()/SysQuery::value() escaping; SAFE look-alikes use a literal,
-// a value not derived from input, a hardened XML configuration, a company-restricted access, or an escaped range
-// value, so they must not be flagged.
+// Benchmark corpus - X++ / Dynamics 365 F&O injection, unsafe-XML (XXE), cross-company (legal-entity isolation),
+// query-range-injection and direct-SQL (AOS security bypass) candidates. VULN lines build the SQL / X++ / command
+// / path / URL from a user-input getter (form control, dialog, args), configure an XML parser to resolve DTDs /
+// external entities, access data across legal entities without a company restriction / with an input-chosen
+// company, place user input into a Query range value without queryValue()/SysQuery::value() escaping, or open a
+// direct Connection/UserConnection to the AX database (bypassing AOS table/field/record/company security); SAFE
+// look-alikes use a literal, a value not derived from input, a hardened XML configuration, a company-restricted
+// access, an escaped range value, or the typed query API / an external OdbcConnection, so they must not be flagged.
 class CIABenchmarkInjections
 {
     public void vulnSqlInjection(Args _args)
     {
-        Statement stmt = new Statement(new UserConnection());
+        Statement stmt = new Statement(new UserConnection()); // BENCH-VULN: direct_sql cwe=CWE-285
         str sql = "SELECT * FROM CustTable WHERE AccountNum = '" + _args.parm() + "'";
         stmt.executeQuery(sql); // BENCH-VULN: sql_injection cwe=CWE-89
     }
 
     public void safeSqlLiteral()
     {
-        Statement stmt = new Statement(new UserConnection());
+        // Parameterised SQL is safe from injection, but a direct UserConnection still bypasses the AOS
+        // security layer (table/field/record/company) -- a distinct direct_sql candidate.
+        Statement stmt = new Statement(new UserConnection()); // BENCH-VULN: direct_sql cwe=CWE-285
         str sql = "SELECT * FROM CustTable WHERE AccountNum = :accountNum";
         stmt.executeQuery(sql); // BENCH-SAFE: sql_injection
     }
@@ -153,5 +156,35 @@ class CIABenchmarkInjections
         Query query = new Query();
         QueryBuildDataSource qbds = query.addDataSource(tableNum(CustTable));
         qbds.addRange(fieldNum(CustTable, Blocked)).value(SysQuery::value(NoYes::Yes)); // BENCH-SAFE: query_injection
+    }
+
+    public void vulnDirectSqlBypass()
+    {
+        // A direct Connection runs raw ADO SQL against the AX database, bypassing AOS table/field/record
+        // (XDS) and company security -- a candidate even though the statement text here is a literal.
+        Connection connection = new Connection(); // BENCH-VULN: direct_sql cwe=CWE-285
+        Statement stmt = connection.createStatement();
+        stmt.executeQuery("SELECT AccountNum FROM CustTable");
+    }
+
+    public void safeTypedQuery()
+    {
+        // The typed X++ query API goes through the AOS, which applies table/record/field security -- no bypass.
+        Query query = new Query(); // BENCH-SAFE: direct_sql
+        query.addDataSource(tableNum(CustTable));
+        QueryRun qr = new QueryRun(query);
+        while (qr.next())
+        {
+            CustTable custTable = qr.get(tableNum(CustTable));
+        }
+    }
+
+    public void safeExternalOdbc(LoginProperty _loginProperty)
+    {
+        // OdbcConnection targets an *external* database, where the AOS security model does not apply, so it is
+        // not a direct-SQL AOS bypass.
+        OdbcConnection odbc = new OdbcConnection(_loginProperty); // BENCH-SAFE: direct_sql
+        Statement stmt = odbc.createStatement();
+        stmt.executeQuery("SELECT 1");
     }
 }

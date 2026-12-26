@@ -39,6 +39,14 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
     "XPP-SEC-EXEC": ("security", "high", "static_risk_indicator", "Dynamically built X++ passed to runBuf/evalBuf (code injection risk)",
                      "Never build the X++ source for runBuf/evalBuf from form, dialog, args or request values. Replace the "
                      "dynamic code with a fixed set of typed branches, or validate the input against a strict allow-list first."),
+    "XPP-SEC-CMDI": ("security", "high", "static_risk_indicator", "Dynamically built OS command run via WinAPI::createProcess / Process::Start (command injection risk)",
+                     "Do not concatenate form, dialog, args or request values into a command line. Pass a fixed executable "
+                     "with argument values supplied separately and validated against a strict allow-list; avoid building a "
+                     "shell command string from input."),
+    "XPP-SEC-PATH": ("security", "medium", "static_risk_indicator", "File path built from input opened via an X++/.NET IO class (path traversal risk)",
+                     "Do not build the file path for TextIo/BinaryIo/System.IO from form, dialog, args or request values. "
+                     "Resolve against a fixed base directory and reject path separators / '..' segments, or map the input "
+                     "through an allow-list of permitted file identifiers."),
     "XPP-BP-006": ("error_handling", "medium", "static_risk_indicator", "Empty catch block swallows exceptions",
                    "Log, handle or rethrow; never swallow exceptions silently."),
     "XPP-BP-007": ("error_handling", "medium", "static_risk_indicator", "UpdateConflict caught without retry",
@@ -616,10 +624,22 @@ def evaluate_odata_exposure(elems: list[Elem], sink: DiagSink, graph: dict[str, 
 _SQL_SINK_RE = re.compile(r"\.\s*(executeQuery|executeUpdate)\s*\(", re.IGNORECASE)
 # Dynamic X++ compiled and run at runtime: runBuf/evalBuf (also Global::runBuf) -> arbitrary code execution.
 _EXEC_SINK_RE = re.compile(r"\b(runBuf|evalBuf)\s*\(", re.IGNORECASE)
-# High-precision X++ user-input getters (form controls, dialogs, args, web requests); their presence in the
-# dynamic chain marks a data-flow (tainted) hit rather than a bare dynamic-code pattern.
-_XPP_SOURCES = ("valuestr(", "args.parm(", "args.parmobject(", ".parmstring(", "webrequest", "httprequest",
-                ".queryvalue(", ".urldecode(", "formstringcontrol", "dialogfield")
+# OS command execution from X++: WinAPI(Server)::createProcess / shellExecute and .NET Process::Start. The
+# command line (and, for Process::Start, its arguments) is scanned, so these are matched as "all args".
+_CMD_SINK_RE = re.compile(
+    r"\b(WinAPIServer|WinAPI)\s*::\s*(createProcess|shellExecute)\s*\(|"
+    r"\bSystem\.Diagnostics\.Process\s*::\s*(Start)\s*\(", re.IGNORECASE)
+# File path opened/created from X++: the X++ IO classes and the .NET System.IO surface. The first argument is
+# the path, so a path built from user input is a path-traversal candidate.
+_PATH_SINK_RE = re.compile(
+    r"\bnew\s+(TextIo|BinaryIo|CommaTextIo|CommaIo|AsciiIo)\s*\(|"
+    r"\bSystem\.IO\.(File|Directory|StreamReader|StreamWriter|FileStream)\s*::\s*\w+\s*\(|"
+    r"\bnew\s+System\.IO\.(StreamReader|StreamWriter|FileStream)\s*\(", re.IGNORECASE)
+# High-precision X++ user-input getters (form controls, dialogs, args, web/OData requests); their presence in
+# the dynamic chain marks a data-flow (tainted) hit rather than a bare dynamic-code pattern.
+_XPP_SOURCES = ("valuestr(", "args.parm(", "args.parmobject(", "args().parm", ".parmstring(", "webrequest",
+                "httprequest", "httpcontext", ".queryvalue(", ".getparameter(", ".urldecode(", "formstringcontrol",
+                "dialogfield", ".parmrequest")
 
 
 def _blank_xpp_comments(t: str) -> str:
@@ -665,18 +685,28 @@ def _first_arg(arg: str) -> str:
     return arg
 
 
-def _find_dynamic_calls(text: str, sink_re: re.Pattern[str]) -> list[dict[str, Any]]:
-    """Find X++ calls whose first (code/SQL) argument is built dynamically, within one source block (intra-method,
-    text-based). Returns one dict per sink: {line, tainted, sink}. `tainted` is True when a known user-input getter
-    (form control, dialog, args, web request) feeds the dynamic argument (data-flow); otherwise it is a dynamic-code
-    pattern (still a risk)."""
+def _sink_name(m: re.Match[str]) -> str:
+    """The method/API name from whichever alternative of a sink regex matched."""
+    groups = [g for g in m.groups() if g]
+    if len(groups) >= 2:  # e.g. ("WinAPI", "createProcess") -> "WinAPI::createProcess"
+        return "::".join(groups[-2:])
+    return groups[0] if groups else m.group(0).strip("( ")
+
+
+def _find_dynamic_calls(text: str, sink_re: re.Pattern[str], all_args: bool = False) -> list[dict[str, Any]]:
+    """Find X++ calls whose code/SQL/command/path argument is built dynamically, within one source block
+    (intra-method, text-based). Returns one dict per sink: {line, tainted, sink}. `tainted` is True when a known
+    user-input getter (form control, dialog, args, web/OData request) feeds the dynamic argument (data-flow);
+    otherwise it is a dynamic-code pattern (still a risk). With ``all_args`` the whole argument list is scanned
+    (for process-start sinks, where the injected value is often the *arguments* parameter, not the first)."""
     out: list[dict[str, Any]] = []
     code = _blank_xpp_comments(text)
     sstr = _blank_xpp_strings(code)
+    pick = (lambda s: s) if all_args else _first_arg
     for m in sink_re.finditer(code):
-        method = m.group(1)
-        arg_raw = _first_arg(_xpp_arg(code, m.end() - 1))
-        arg_str = _first_arg(_xpp_arg(sstr, m.end() - 1))
+        method = _sink_name(m)
+        arg_raw = pick(_xpp_arg(code, m.end() - 1))
+        arg_str = pick(_xpp_arg(sstr, m.end() - 1))
         dynamic = tainted = False
         if _xpp_dynamic(arg_str):
             dynamic, tainted = True, any(s in arg_raw.lower() for s in _XPP_SOURCES)
@@ -684,13 +714,17 @@ def _find_dynamic_calls(text: str, sink_re: re.Pattern[str]) -> list[dict[str, A
             bare = re.fullmatch(r"\s*([A-Za-z_]\w*)\s*", arg_str)
             if bare:
                 var = re.escape(bare.group(1))
-                rhss = re.findall(rf"\b{var}\s*\+?=\s*([^;]*);", sstr)
-                rhss_raw = re.findall(rf"\b{var}\s*\+?=\s*([^;]*);", code)
-                for i, rhs in enumerate(rhss):
+                # The assignment to `var` nearest *before* this sink, in flow order. Taking only the nearest
+                # preceding assignment (not any in the block) keeps same-named locals in other methods of the
+                # same element from conflating, and models a later safe reassignment overriding an earlier build.
+                pat = rf"\b{var}\s*\+?=\s*([^;]*);"
+                assigns = [(a.start(), a.group(1)) for a in re.finditer(pat, sstr) if a.start() < m.start()]
+                assigns_raw = {a.start(): a.group(1) for a in re.finditer(pat, code)}
+                if assigns:
+                    pos, rhs = max(assigns, key=lambda t: t[0])
                     if _xpp_dynamic(rhs):
                         dynamic = True
-                        tainted = any(s in (rhss_raw[i] if i < len(rhss_raw) else rhs).lower() for s in _XPP_SOURCES)
-                        break
+                        tainted = any(s in assigns_raw.get(pos, rhs).lower() for s in _XPP_SOURCES)
         if dynamic:
             out.append({"line": code.count("\n", 0, m.start()) + 1, "tainted": tainted, "sink": method})
     return out
@@ -705,6 +739,39 @@ def find_dynamic_exec(text: str) -> list[dict[str, Any]]:
     """Dynamically built X++ reaching runBuf/evalBuf (runtime code compilation = code injection). See
     `_find_dynamic_calls`. This is the form/dialog/args -> dynamic-X++ taint path."""
     return _find_dynamic_calls(text, _EXEC_SINK_RE)
+
+
+def find_dynamic_cmd(text: str) -> list[dict[str, Any]]:
+    """Dynamically built OS command reaching WinAPI::createProcess / shellExecute / .NET Process::Start
+    (command injection). The whole argument list is scanned (the command *arguments* are a common injection
+    point). See `_find_dynamic_calls`."""
+    return _find_dynamic_calls(text, _CMD_SINK_RE, all_args=True)
+
+
+def find_dynamic_path(text: str) -> list[dict[str, Any]]:
+    """Dynamically built file path reaching an X++/`.NET` IO constructor or `System.IO` call (path traversal).
+    See `_find_dynamic_calls`."""
+    return _find_dynamic_calls(text, _PATH_SINK_RE)
+
+
+# (finder, category, CWE, rule_id) for every X++ dynamic-code injection family, in report order.
+_XPP_INJECTION_SPECS: tuple[tuple[Any, str, str, str], ...] = (
+    (find_dynamic_sql, "sql_injection", "CWE-89", "XPP-SEC-SQLI"),
+    (find_dynamic_exec, "code_injection", "CWE-94", "XPP-SEC-EXEC"),
+    (find_dynamic_cmd, "command_injection", "CWE-78", "XPP-SEC-CMDI"),
+    (find_dynamic_path, "path_traversal", "CWE-22", "XPP-SEC-PATH"),
+)
+
+
+def find_xpp_injections(text: str) -> list[dict[str, Any]]:
+    """Every X++ dynamic-code injection candidate (SQL / code / command / path) in one source block, each as
+    {line, tainted, sink, category, cwe, rule_id}. Used by the D365 phase to raise `XPP-SEC-*` and by the
+    benchmark harness to score `.xpp` corpus files against the same shipping detectors."""
+    out: list[dict[str, Any]] = []
+    for finder, category, cwe, rule_id in _XPP_INJECTION_SPECS:
+        for hit in finder(text):
+            out.append({**hit, "category": category, "cwe": cwe, "rule_id": rule_id})
+    return out
 
 
 # ------------------------------------------------------------------------ reporting audit

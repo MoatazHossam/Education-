@@ -22,6 +22,21 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O command-injection + path-traversal taint (roadmap: "unrivalled" X++ security slice)** —
+  the `d365` phase already flagged dynamically built SQL (`executeQuery`/`executeUpdate`, `XPP-SEC-SQLI`) and X++
+  code (`runBuf`/`evalBuf`, `XPP-SEC-EXEC`). It now also flags dynamically built **OS commands** reaching
+  `WinAPI`/`WinAPIServer::createProcess`, `shellExecute` or `System.Diagnostics.Process::Start` (new **CWE-78**
+  rule `XPP-SEC-CMDI`, all arguments scanned) and **file paths** reaching `TextIo`/`BinaryIo`/`CommaTextIo` or a
+  `System.IO` class (new **CWE-22** rule `XPP-SEC-PATH`). The X++ user-input source list grew to cover data-contract
+  getters, `HttpContext`/web request, `args().parm*`, OData/query parameters and URL-decode helpers. A finding is
+  data-flow (`tainted`, higher confidence) when such a getter feeds the dynamic argument, else a dynamic-code
+  pattern. The benchmark harness now scores `.xpp` corpus files against these same shipping detectors
+  (`cia/benchmark/corpus/xpp/`); the full corpus is **246 labelled cases across 85 files at 100% precision/recall**.
+  Building the corpus fixed a real variable-tracking bug: a bare sink argument resolved against *any* same-named
+  assignment in the element, so a safe `executeQuery(sql)` could inherit a dynamic `sql` built in another method of
+  the same class — it now uses the assignment nearest *before* the sink (flow order), which also models a later safe
+  reassignment. (`cia/d365/rules.py`, `cia/d365/phase.py`, `cia/benchmark/harness.py`; coverage in
+  `tests/test_d365_xpp_cmd_path.py`, `tests/test_benchmark.py`; docs in `BENCHMARK.md`, `LIMITATIONS.md`.)
 - **C# / .NET insecure-deserialization taint + benchmark corpus (roadmap: C# taint, third slice)** — the C#
   taint engine now tracks request data into native .NET formatters that instantiate arbitrary types
   (`BinaryFormatter`, `SoapFormatter`, `NetDataContractSerializer`, `LosFormatter`, `ObjectStateFormatter`) named

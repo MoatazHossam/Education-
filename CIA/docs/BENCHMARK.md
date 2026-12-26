@@ -9,7 +9,9 @@ date", never a blanket "X% accurate".
 The harness runs CIA's **real** per-file security scan (`cia.security.scanner.scan_text` — the same pattern
 rules, secret detection and same-file data-flow taint (Python, JavaScript/TypeScript, Java and C#) the analysis
 worker uses) over a corpus of files whose vulnerabilities are labelled, matches the findings to the labels, and
-computes, per category and overall:
+computes, per category and overall. For `.xpp` files it additionally runs the X++/D365 dynamic-code injection
+detectors (`cia.d365.rules.find_xpp_injections`) that the `d365` phase uses, scoring only the data-flow (tainted)
+hits — so the X++ corpus measures the shipping detector too.
 
 - **Precision** = TP / (TP + FP) — of the things flagged, how many were real. Measured on *safe look-alike* cases.
 - **Recall** = TP / (TP + FN) — of the real vulnerabilities, how many were caught. Measured on *vulnerable* cases.
@@ -65,8 +67,8 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (238 labelled cases across 84 files; 18 categories; Python, JavaScript, TypeScript, PHP,
-Java, C#, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
+On the current corpus (246 labelled cases across 85 files; 18 categories; Python, JavaScript, TypeScript, PHP,
+Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
 That took several find → fix → re-measure loops, which is exactly what this harness is for:
@@ -141,11 +143,22 @@ That took several find → fix → re-measure loops, which is exactly what this 
     C#/Java/JS/Python), and the cases flip to true positives. All back to 100% with the safe look-alikes not
     flagged.
 
+13. **X++ / Dynamics 365 F&O** brought a language no mainstream SAST tool benchmarks at all. The `d365` phase
+    already detected dynamically built SQL (`executeQuery`/`executeUpdate`) and code (`runBuf`/`evalBuf`); this
+    added **command injection** (`WinAPI::createProcess` / `Process::Start`, CWE-78) and **path traversal**
+    (`TextIo`/`BinaryIo`/`System.IO`, CWE-22) sinks and more D365 user-input sources, and wired the harness to
+    score `.xpp` files against those same detectors. Building the corpus surfaced a real bug: the variable-tracking
+    resolved a bare sink argument against *any* same-named assignment in the element, so a safe `executeQuery(sql)`
+    in one method inherited a dynamic `sql` built in another method of the same class. It now uses the assignment
+    **nearest before the sink** (flow order), which also models a later safe reassignment overriding an earlier
+    build. X++ scores precision 100% / recall 100% across sql/code/command/path, each with a parameterised or
+    literal safe look-alike not flagged.
+
 The corpus now also covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 238 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 246 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

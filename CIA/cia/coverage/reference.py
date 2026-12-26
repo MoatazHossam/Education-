@@ -186,6 +186,14 @@ EXTRA_DETECTORS: tuple[ExtraDetector, ...] = (
         languages=frozenset({"python", "javascript", "typescript", "java", "csharp"}),
     ),
     ExtraDetector(
+        "data-flow", "cia-d365-xpp",
+        cwes=frozenset({"CWE-89", "CWE-94", "CWE-78", "CWE-22"}),
+        note="X++ (Dynamics 365 F&O) dynamic-code injection: user input / dynamically built strings reaching "
+        "executeQuery/executeUpdate (SQL), runBuf/evalBuf (code), WinAPI::createProcess/Process::Start (command) "
+        "and TextIo/BinaryIo/System.IO (path). Element-scoped, comment/string-aware text analysis.",
+        languages=frozenset({"xpp"}),
+    ),
+    ExtraDetector(
         "committed-file", "cia-filenames",
         cwes=frozenset({"CWE-312", "CWE-321", "CWE-532", "CWE-538"}),
         note="Flags sensitive files committed to the repository (key stores, dotenv, logs, backups).",

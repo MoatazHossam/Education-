@@ -71,6 +71,15 @@ tools or partially analysed files). This page lists the standing ones.
 ## D365 Finance & Operations
 - X++ analysis is a tokenizer plus structural pattern analysis of X++ embedded in AOT XML. It is not compiler-level
   semantic analysis and does not replace the Microsoft X++ compiler or Best Practice checks.
+- X++ dynamic-code injection detection (SQL `executeQuery`/`executeUpdate`, code `runBuf`/`evalBuf`, command
+  `WinAPI::createProcess`/`Process::Start`, path `TextIo`/`BinaryIo`/`System.IO`) is comment- and string-aware
+  text analysis scoped to one AOT element (`XPP-SEC-SQLI`/`-EXEC`/`-CMDI`/`-PATH`). Variable tracking follows the
+  assignment nearest *before* the sink; it does not resolve values passed across methods, through fields/tables,
+  or returned from helper functions, and a flagged finding is a *candidate*, not proof the input is attacker-controlled.
+  A finding is raised at higher confidence (`tainted`, data-flow) only when a known D365 user-input getter (form
+  control, dialog field, `args`/`parm`, web/OData request) feeds the dynamically built argument; otherwise it is a
+  dynamic-code *pattern*. Comment stripping is line-based, so a `//` inside a string literal (e.g. a `http://` URL
+  passed to `shellExecute`) can truncate that line's analysis — a known blind spot for URL arguments.
 - Overlayering is reported only with metadata evidence; otherwise "insufficient evidence".
 - Performance items are static risk indicators or runtime-verification requirements, never runtime facts.
 - Segregation of Duties is name-based *candidates* (SEC-D365-003) by default. With a supplied business SoD matrix

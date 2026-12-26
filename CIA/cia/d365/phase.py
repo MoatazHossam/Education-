@@ -65,8 +65,7 @@ from cia.d365.rules import (
     evaluate_reports,
     evaluate_odata_exposure,
     evaluate_security,
-    find_dynamic_exec,
-    find_dynamic_sql,
+    find_xpp_injections,
     security_graph,
 )
 from cia.d365.xpp import extension_target, extract_source_blocks, extract_xpo_blocks, handler_targets, parse_code, shift_unit_lines
@@ -245,8 +244,7 @@ def run_d365(ctx) -> None:
     code_rules_custom_only = all(r.custom_only for r in code_rules)
     pub_lower = {p.lower() for p in std_publishers}
     code_hits: list[tuple[Elem, list[CodeHit]]] = []
-    xpp_sqli_hits: list[tuple[Elem, int, str, bool]] = []  # (elem, line, sink, tainted)
-    xpp_exec_hits: list[tuple[Elem, int, str, bool]] = []  # (elem, line, sink, tainted) runBuf/evalBuf
+    xpp_inj_hits: list[tuple[Elem, int, dict[str, Any]]] = []  # (elem, line, injection-hit dict)
 
     # ---------------------------------------------------------------- descriptors / layout
     models: list[dict[str, Any]] = []
@@ -399,10 +397,8 @@ def run_d365(ctx) -> None:
             if not xpp_segs and info.element_type in CODE_ELEMENT_TYPES and "<![CDATA[" in text:
                 xpp_segs = [(b.text, b.base_line) for b in extract_source_blocks(text)]
             for seg_text, base in xpp_segs:
-                for hit in find_dynamic_sql(seg_text):
-                    xpp_sqli_hits.append((elem, base + hit["line"] - 1, hit["sink"], hit["tainted"]))
-                for hit in find_dynamic_exec(seg_text):
-                    xpp_exec_hits.append((elem, base + hit["line"] - 1, hit["sink"], hit["tainted"]))
+                for hit in find_xpp_injections(seg_text):
+                    xpp_inj_hits.append((elem, base + hit["line"] - 1, hit))
         elems.append(elem)
     ctx.progress(done=done, message="cross-referencing", force=True)
 
@@ -441,20 +437,33 @@ def run_d365(ctx) -> None:
     evaluate_custom_rules(custom.rules, elems, sink)
     for e, hits in code_hits:
         report_code_hits(sink, e, hits)
-    for e, line, sink_name, tainted in xpp_sqli_hits:
-        msg = (f"user input reaches dynamic SQL executed by {sink_name}()" if tainted
-               else f"a dynamically built SQL string is executed by {sink_name}()")
-        sink.add(e, "XPP-SEC-SQLI", msg, line=line,
-                 meta={"tainted": tainted, "sink": sink_name, "analysis_basis": "dataflow" if tainted else "pattern",
-                       "note": "Use bound parameters (SqlStatementExecutePermission + a parameterised Statement) instead of "
-                               "concatenating or strFmt-ing values into the SQL string."})
-    for e, line, sink_name, tainted in xpp_exec_hits:
-        msg = (f"user input reaches X++ compiled and executed by {sink_name}()" if tainted
-               else f"a dynamically built X++ string is compiled and executed by {sink_name}()")
-        sink.add(e, "XPP-SEC-EXEC", msg, line=line,
-                 meta={"tainted": tainted, "sink": sink_name, "analysis_basis": "dataflow" if tainted else "pattern",
-                       "note": "Do not build the X++ source for runBuf/evalBuf from form, dialog, args or request values; "
-                               "use fixed typed branches or validate against a strict allow-list."})
+    # X++ dynamic-code injection (SQL / code / command / path); `tainted` means a user-input getter feeds the
+    # dynamically built argument (data-flow), otherwise it is a dynamic-code pattern.
+    _XPP_INJ_MSG = {
+        "XPP-SEC-SQLI": ("user input reaches dynamic SQL executed by {s}()",
+                         "a dynamically built SQL string is executed by {s}()",
+                         "Use bound parameters (SqlStatementExecutePermission + a parameterised Statement) instead of "
+                         "concatenating or strFmt-ing values into the SQL string."),
+        "XPP-SEC-EXEC": ("user input reaches X++ compiled and executed by {s}()",
+                         "a dynamically built X++ string is compiled and executed by {s}()",
+                         "Do not build the X++ source for runBuf/evalBuf from form, dialog, args or request values; "
+                         "use fixed typed branches or validate against a strict allow-list."),
+        "XPP-SEC-CMDI": ("user input reaches an OS command run by {s}()",
+                         "a dynamically built OS command is run by {s}()",
+                         "Pass a fixed executable with separately-supplied, allow-listed argument values; never build a "
+                         "command line from form, dialog, args or request values."),
+        "XPP-SEC-PATH": ("user input reaches a file path opened by {s}()",
+                         "a dynamically built file path is opened by {s}()",
+                         "Resolve the path against a fixed base directory and reject path separators / '..', or map the "
+                         "input through an allow-list of permitted file identifiers."),
+    }
+    for e, line, hit in xpp_inj_hits:
+        rid, sink_name, tainted = hit["rule_id"], hit["sink"], hit["tainted"]
+        vuln_msg, patt_msg, note = _XPP_INJ_MSG[rid]
+        sink.add(e, rid, (vuln_msg if tainted else patt_msg).format(s=sink_name), line=line,
+                 meta={"tainted": tainted, "sink": sink_name, "cwe": hit["cwe"],
+                       "analysis_basis": "dataflow" if tainted else "pattern",
+                       "basis": "data_flow" if tainted else "pattern", "note": note})
     org_findings: dict[str, int] = defaultdict(int)
     for row in sink.rows:
         if row["source"] == "org_rule":

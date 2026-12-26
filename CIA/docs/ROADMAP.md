@@ -72,9 +72,11 @@ extension** surfacing findings inline.
 **Longer-term (deepen the moat):** **landed** — data-driven Segregation of Duties (a business SoD matrix +
 user-role assignments → rule-based role/user conflicts `SEC-D365-006/007`, a `cia check-sod` validator, and a
 dedicated section in the D365 report), deployable-package detection (warn and point the user at model source
-when they feed a compiled build artifact), OData / data-entity exposure analysis (`SEC-D365-008/009`), X++ taint
-through to SQL sinks (`XPP-SEC-SQLI` — dynamic SQL into `executeQuery` / `executeUpdate`) and to dynamic-code sinks
-(`XPP-SEC-EXEC` — form / dialog / args input built into X++ and run by `runBuf` / `evalBuf`), and **portfolio risk
+when they feed a compiled build artifact), OData / data-entity exposure analysis (`SEC-D365-008/009`), an X++
+security layer now spanning **seven families** — dynamic SQL (`XPP-SEC-SQLI`), dynamic code via `runBuf`/`evalBuf`
+(`XPP-SEC-EXEC`), command injection (`XPP-SEC-CMDI`), path traversal (`XPP-SEC-PATH`), SSRF (`XPP-SEC-SSRF`),
+unsafe-XML/XXE (`XPP-SEC-XXE`) and cross-company legal-entity isolation (`XPP-SEC-XCOMPANY`), each flagged
+data-flow when a user-input getter feeds the sink else as a pattern — and **portfolio risk
 scoring + trend over time** (a single heuristic portfolio risk index + band on the dashboard, a risk trend in
 `cia compare`, and a **multi-run risk board** — `GET /api/runs/<run>/risk-trend` plus a dashboard chart of the index
 across every completed run of the portfolio), and more **X++ Best-Practice rules** (`XPP-BP-010` leftover

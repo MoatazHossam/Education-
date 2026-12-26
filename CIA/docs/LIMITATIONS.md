@@ -137,6 +137,14 @@ tools or partially analysed files). This page lists the standing ones.
   traced, a weak provider reached through a non-standard wrapper can be missed, and a `Create("…")` factory on an
   unrelated object whose string argument happens to be a weak-algorithm name could be mis-flagged. It does not
   judge *use* — a broken hash computed for a non-security checksum is still reported as a candidate to review.
+- X++ hard-coded credentials (`XPP-SEC-HARDCRED`, CWE-798) flags a password string literal passed to a .NET
+  credential sink — `set_Password("...")` or `new NetworkCredential(user, "...")`. It is a *pattern* detector and
+  deliberately covers only the .NET-interop credential sinks; connection strings and `password = "..."`
+  assignments are already reported by CIA's generic secrets scanner (which runs on X++ too), so this detector does
+  not re-implement them. A non-empty, non-template literal is a candidate; a variable, a credential-store lookup,
+  an empty string or a `<placeholder>` / `${...}` template is not flagged. A password reached through a computed
+  username argument, a differently-named setter, or built by concatenation beyond the leading literal can be
+  missed, and a literal that is a genuine non-secret can be a false positive.
 - Overlayering is reported only with metadata evidence; otherwise "insufficient evidence".
 - Performance items are static risk indicators or runtime-verification requirements, never runtime facts.
 - Segregation of Duties is name-based *candidates* (SEC-D365-003) by default. With a supplied business SoD matrix

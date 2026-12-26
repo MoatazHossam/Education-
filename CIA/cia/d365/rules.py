@@ -85,6 +85,13 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                            "collision resistance or confidentiality. Use SHA-256+ (or SHA-3) for integrity, AES-GCM "
                            "(or ChaCha20-Poly1305) with random nonces for encryption, and Argon2id / bcrypt / scrypt / "
                            "PBKDF2 for passwords."),
+    "XPP-SEC-HARDCRED": ("security", "high", "static_risk_indicator", "Hard-coded credential passed to a .NET credential sink (set_Password / NetworkCredential)",
+                         "A password is passed as a string literal to a .NET credential sink -- a set_Password(...) "
+                         "property setter or a new NetworkCredential(user, \"...\"). A credential baked into source "
+                         "is readable by anyone with the code and cannot be rotated without a redeploy. Read it from a "
+                         "secure store (SysCredentialStore / Azure Key Vault), configuration or an environment variable "
+                         "instead. (Connection strings and `password = \"...\"` assignments are already reported by "
+                         "CIA's generic secrets scanner.)"),
     "XPP-BP-006": ("error_handling", "medium", "static_risk_indicator", "Empty catch block swallows exceptions",
                    "Log, handle or rethrow; never swallow exceptions silently."),
     "XPP-BP-007": ("error_handling", "medium", "static_risk_indicator", "UpdateConflict caught without retry",
@@ -1170,16 +1177,54 @@ def find_xpp_weakcrypto(text: str) -> list[dict[str, Any]]:
     return sorted(out, key=lambda h: h["line"])
 
 
+# Hard-coded credentials: a password baked into source as a string literal and passed to a .NET credential sink
+# X++ reaches -- a `set_Password("...")` property setter or `new NetworkCredential(user, "...")`. The generic
+# secrets scanner (cia.security.secrets) already flags connection strings and `password = "..."` assignments, even
+# on X++, so this detector deliberately covers only the .NET-interop sinks that scanner misses. Comments are
+# stripped but string literals are kept. Only a non-empty, non-template literal is a candidate; a variable, a
+# credential-store lookup, an empty string or a `<placeholder>` / `${...}` template is not flagged.
+_HARDCRED_SETPWD_RE = re.compile(r"\.set_Password\s*\(\s*\"([^\"]*)\"", re.IGNORECASE)
+_HARDCRED_NETCRED_RE = re.compile(r"\bnew\s+(?:[\w.]+\.)?NetworkCredential\s*\(\s*[^,)]*,\s*\"([^\"]*)\"", re.IGNORECASE)
+
+
+def _hardcred_is_literal_secret(val: str) -> bool:
+    """A captured string literal is a hard-coded credential candidate when it is non-empty and not a template
+    placeholder (``<password>``, ``${pwd}``, ``%PWD%``, ...)."""
+    v = val.strip()
+    return bool(v) and not any(c in v for c in "<>{}$%")
+
+
+def find_xpp_hardcred(text: str) -> list[dict[str, Any]]:
+    """Hard-coded-credential candidates in one source block: a password string literal passed to a .NET credential
+    sink -- ``set_Password("...")`` or ``new NetworkCredential(user, "...")``. A pattern candidate (the literal is
+    the risk). Connection strings and ``password = "..."`` assignments are handled by the generic secrets scanner,
+    not here. At most one hit per line."""
+    code = _blank_xpp_comments(text)
+    seen: set[int] = set()
+    out: list[dict[str, Any]] = []
+    for patt, sink in ((_HARDCRED_SETPWD_RE, "set_Password"), (_HARDCRED_NETCRED_RE, "NetworkCredential")):
+        for m in patt.finditer(code):
+            if not _hardcred_is_literal_secret(m.group(1)):
+                continue
+            line = code.count("\n", 0, m.start()) + 1
+            if line in seen:
+                continue
+            seen.add(line)
+            out.append({"line": line, "tainted": False, "sink": sink, "category": "hardcoded_secret",
+                        "cwe": "CWE-798", "rule_id": "XPP-SEC-HARDCRED", "basis": "pattern", "detection": True})
+    return sorted(out, key=lambda h: h["line"])
+
+
 def find_xpp_security(text: str) -> list[dict[str, Any]]:
     """Every X++ security candidate in one source block: the five dynamic-code injection families
     (SQL / code / command / path / SSRF), unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
     access, query range injection, direct-SQL AOS-security bypass, unsafe reflection, insecure deserialization,
-    and weak cryptography. Each hit carries {line, tainted, sink, category, cwe, rule_id, basis, detection}. Used
-    by the D365 phase to raise `XPP-SEC-*` and by the benchmark harness (which scores the `detection` hits) against
-    the same shipping detectors."""
+    weak cryptography, and hard-coded credentials. Each hit carries {line, tainted, sink, category, cwe, rule_id,
+    basis, detection}. Used by the D365 phase to raise `XPP-SEC-*` and by the benchmark harness (which scores the
+    `detection` hits) against the same shipping detectors."""
     return (find_xpp_injections(text) + find_xpp_xxe(text) + find_xpp_xcompany(text) + find_xpp_qrange(text)
             + find_xpp_directsql(text) + find_xpp_reflection(text) + find_xpp_deserialization(text)
-            + find_xpp_weakcrypto(text))
+            + find_xpp_weakcrypto(text) + find_xpp_hardcred(text))
 
 
 # ------------------------------------------------------------------------ reporting audit

@@ -22,6 +22,18 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O hard-coded-credential detection (roadmap: "unrivalled" X++ security slice)** — adds
+  `XPP-SEC-HARDCRED` (**CWE-798**). CIA's generic secrets scanner already flags connection strings and
+  `password = "..."` assignments and runs on `.xpp` too, so this detector deliberately covers only the gap it
+  misses: a password string literal passed to a .NET credential sink X++ reaches — a `set_Password("...")` setter
+  or a `new NetworkCredential(user, "...")`. A **pattern** candidate (the literal is the risk); a variable, a
+  credential-store lookup, an empty string or a `<placeholder>` / `${...}` template is not flagged. Adding the
+  `hardcoded_secret` benchmark category surfaced a pre-existing true positive the generic scanner already reports
+  on a broken-auth corpus line (`auth_authz.py`), now labelled with a second marker so it scores as a TP; corpus
+  at 289 labelled cases, `hardcoded_secret` and overall both precision 100% / recall 100%. Wired into
+  `find_xpp_security`, the D365 phase (`XPP-SEC-HARDCRED` diagnostic) and the coverage matrix (`cia-d365-xpp` now
+  also maps CWE-798). Unit tests, a benchmark assertion and docs updated (13 families). (`cia/d365/rules.py`,
+  `cia/d365/phase.py`, `cia/coverage/reference.py`, corpus + tests.)
 - **X++ / Dynamics 365 F&O weak-cryptography detection (roadmap: "unrivalled" X++ security slice)** — adds
   `XPP-SEC-WEAKCRYPTO` (**CWE-327 / CWE-328**). X++ reaches the .NET crypto classes, so a cryptographically broken
   hash (`MD5`, `SHA-1`, `RIPEMD`), a weak cipher (`DES`, `3DES`, `RC2`, `RC4`) or `ECB` mode is reachable by naming

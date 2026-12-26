@@ -73,12 +73,13 @@ extension** surfacing findings inline.
 user-role assignments → rule-based role/user conflicts `SEC-D365-006/007`, a `cia check-sod` validator, and a
 dedicated section in the D365 report), deployable-package detection (warn and point the user at model source
 when they feed a compiled build artifact), OData / data-entity exposure analysis (`SEC-D365-008/009`), an X++
-security layer now spanning **eight families** — dynamic SQL (`XPP-SEC-SQLI`), query range injection
+security layer now spanning **nine families** — dynamic SQL (`XPP-SEC-SQLI`), query range injection
 (`XPP-SEC-QRANGE` — input into a `QueryBuildRange`/`QueryFilter` `.value()` without `queryValue`/`SysQuery::value`
 escaping), dynamic code via `runBuf`/`evalBuf` (`XPP-SEC-EXEC`), command injection (`XPP-SEC-CMDI`), path
-traversal (`XPP-SEC-PATH`), SSRF (`XPP-SEC-SSRF`), unsafe-XML/XXE (`XPP-SEC-XXE`) and cross-company legal-entity
-isolation (`XPP-SEC-XCOMPANY`), each flagged data-flow when a user-input getter feeds the sink else as a
-pattern — and **portfolio risk
+traversal (`XPP-SEC-PATH`), SSRF (`XPP-SEC-SSRF`), unsafe-XML/XXE (`XPP-SEC-XXE`), cross-company legal-entity
+isolation (`XPP-SEC-XCOMPANY`) and direct SQL that bypasses the AOS data-security layer (`XPP-SEC-DIRECTSQL` —
+a `Connection`/`UserConnection` skipping table/field/record/company security), the injection families flagged
+data-flow when a user-input getter feeds the sink else as a pattern — and **portfolio risk
 scoring + trend over time** (a single heuristic portfolio risk index + band on the dashboard, a risk trend in
 `cia compare`, and a **multi-run risk board** — `GET /api/runs/<run>/risk-trend` plus a dashboard chart of the index
 across every completed run of the portfolio), and more **X++ Best-Practice rules** (`XPP-BP-010` leftover

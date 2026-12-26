@@ -1,8 +1,10 @@
 """X++ command-injection, path-traversal and SSRF taint, unsafe-XML (XXE) configuration, cross-company
-(legal-entity isolation) access, query range injection, the unified X++ security finder and comment stripping.
+(legal-entity isolation) access, query range injection, direct-SQL (AOS security bypass), the unified X++
+security finder and comment stripping.
 
 See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_xpp_xxe / find_xpp_xcompany /
-find_xpp_qrange / find_xpp_security and the d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -XXE / -XCOMPANY / -QRANGE)."""
+find_xpp_qrange / find_xpp_directsql / find_xpp_security and the d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -XXE /
+-XCOMPANY / -QRANGE / -DIRECTSQL)."""
 
 from __future__ import annotations
 
@@ -11,6 +13,7 @@ from cia.d365.rules import (
     find_dynamic_path,
     find_dynamic_sql,
     find_dynamic_ssrf,
+    find_xpp_directsql,
     find_xpp_injections,
     find_xpp_qrange,
     find_xpp_security,
@@ -208,6 +211,38 @@ def test_find_xpp_security_merges_qrange():
     by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
     assert by_rule["XPP-SEC-SQLI"]["category"] == "sql_injection"
     assert by_rule["XPP-SEC-QRANGE"]["category"] == "query_injection" and by_rule["XPP-SEC-QRANGE"]["basis"] == "data_flow"
+
+
+# ----------------------------------------------------------------- direct SQL / AOS security bypass (CWE-285)
+def test_directsql_connection_classes_flagged_as_pattern():
+    # new Connection() -- a direct ADO connection to the AX database, always a pattern candidate (never taint)
+    assert find_xpp_directsql("void r(){ Connection c = new Connection(); }") == [
+        {"line": 1, "tainted": False, "sink": "Connection", "category": "direct_sql", "cwe": "CWE-285",
+         "rule_id": "XPP-SEC-DIRECTSQL", "basis": "pattern", "detection": True}]
+    # new UserConnection(), even nested inside a Statement, and regardless of casing
+    assert find_xpp_directsql("void r(){ Statement s = new Statement(new UserConnection()); }")[0]["sink"] == "UserConnection"
+    assert find_xpp_directsql("void r(){ new userconnection(); }")  # X++ is case-insensitive
+
+
+def test_directsql_typed_query_and_external_odbc_not_flagged():
+    # the typed query API goes through the AOS (table/record/field security) -- no bypass
+    assert find_xpp_directsql("void r(Query q){ QueryRun qr = new QueryRun(q); }") == []
+    assert find_xpp_directsql("void r(){ Query q = new Query(); }") == []
+    # OdbcConnection targets an *external* database, where the AOS security model does not apply
+    assert find_xpp_directsql("void r(LoginProperty lp){ OdbcConnection o = new OdbcConnection(lp); }") == []
+
+
+def test_directsql_in_comment_not_flagged():
+    assert find_xpp_directsql('void r(){ /* avoid new Connection() */ select custTable; }') == []
+
+
+def test_find_xpp_security_merges_directsql():
+    # a direct UserConnection carrying dynamic SQL is BOTH a direct-SQL bypass and a SQL-injection candidate
+    src = 'void r(Args _a){ Statement s = new Statement(new UserConnection()); s.executeQuery("x" + _a.parm()); }'
+    by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
+    assert by_rule["XPP-SEC-DIRECTSQL"]["category"] == "direct_sql"
+    assert by_rule["XPP-SEC-DIRECTSQL"]["cwe"] == "CWE-285" and by_rule["XPP-SEC-DIRECTSQL"]["basis"] == "pattern"
+    assert "XPP-SEC-SQLI" in by_rule  # the injection dimension is still reported independently
 
 
 # ----------------------------------------------------------------- unified finder

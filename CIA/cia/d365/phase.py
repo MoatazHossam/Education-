@@ -473,6 +473,10 @@ def run_d365(ctx) -> None:
                            "a query range value ({s}) is built without queryValue/SysQuery::value escaping",
                            "Wrap the range value with queryValue() / SysQuery::value() (or pass a typed value) so range "
                            "operators and wildcards in the input cannot rewrite the query filter."),
+        "XPP-SEC-DIRECTSQL": ("direct SQL via {s} runs on user input, bypassing AOS data security",
+                              "{s} opens a direct database connection, bypassing AOS table/field/record security",
+                              "Use the typed X++ query API (select / Query / QueryRun) so the AOS enforces table, field, "
+                              "record-level (XDS) and company security; reserve a direct Connection for reviewed cases."),
     }
     for e, line, hit in xpp_inj_hits:
         rid, sink_name, tainted, basis = hit["rule_id"], hit["sink"], hit["tainted"], hit["basis"]

@@ -64,7 +64,7 @@ Avoid turning any line into "full security audit" / "finds all vulnerabilities" 
   *القيمة:* onboarding سريع للكود الموروث + مخرجات تسلّمها للعميل.
 - **ذكاء عبر المشاريع** — اكتشاف التكرار وفرص إعادة الاستخدام عبر البورتفوليو.  
   *القيمة:* pitch توفير تكلفة للعميل (توحيد، أقل صيانة).
-- **موديول Microsoft Dynamics 365 F&O** — تحليل متعمّق للموديلات، خريطة العمليات (incl. القطاع الحكومي)، diagnostics، **وطبقة أمان لـ X++ عبر 9 عائلات**: حقن SQL (`executeQuery`/`executeUpdate`)، حقن range الكويري (مدخل في `QueryBuildRange.value()` من غير `queryValue`/`SysQuery::value`)، SQL مباشر بيتخطّى أمان الـ AOS (`Connection`/`UserConnection`)، حقن الكود (`runBuf`/`evalBuf`)، حقن الأوامر، path traversal، SSRF، XXE (إعداد XML غير آمن)، وعزل الكيانات القانونية/cross-company — مع تمييز **data-flow** (مدخل مستخدم فعلاً وصل للـ sink) مقابل **pattern**، وقواعد Best-Practice إضافية.  
+- **موديول Microsoft Dynamics 365 F&O** — تحليل متعمّق للموديلات، خريطة العمليات (incl. القطاع الحكومي)، diagnostics، **وطبقة أمان لـ X++ عبر 10 عائلات**: حقن SQL (`executeQuery`/`executeUpdate`)، حقن range الكويري (مدخل في `QueryBuildRange.value()` من غير `queryValue`/`SysQuery::value`)، SQL مباشر بيتخطّى أمان الـ AOS (`Connection`/`UserConnection`)، reflection غير آمن (`SysDictClass`/`DictClass` بكلاس مختار من المدخل)، حقن الكود (`runBuf`/`evalBuf`)، حقن الأوامر، path traversal، SSRF، XXE (إعداد XML غير آمن)، وعزل الكيانات القانونية/cross-company — مع تمييز **data-flow** (مدخل مستخدم فعلاً وصل للـ sink) مقابل **pattern**، وقواعد Best-Practice إضافية.  
   *القيمة:* تخصّص نادر = تمايز قوي لاستشاريي ERP — **ومفيش أداة SAST كبيرة بتحلّل X++ أصلاً**. **بصدق:** تحليل static داخل العنصر (element-scoped)، مش الـ compiler بتاع مايكروسوفت، وكل نتيجة candidate للمراجعة مش إثبات استغلال.
 - **مؤشّر مخاطر للمحفظة + تتبّعه عبر الزمن** — رقم واحد (0–100) بنطاق (low/medium/high/critical) لكل تشغيل، ولوحة بتوضّح المؤشّر طالع ولا نازل عبر كل تشغيلات نفس المحفظة.  
   *القيمة:* رقم تنفيذي واحد تتابع بيه تحسّن الأمن (أو تدهوره) عبر الزمن — مقياس حتمي قابل للتفسير، **مش تنبؤ ولا ضمان**.
@@ -152,7 +152,7 @@ Avoid turning any line into "full security audit" / "finds all vulnerabilities" 
 - 🛡️ Security layer — live SCA (OSV/Trivy), leaked secrets, IaC misconfig (Checkov), Semgrep, Python taint.
 - 🗺️ Architecture + ERD + DFD diagrams (draw.io → Visio) for fast onboarding.
 - ♻️ Cross-project reuse & duplication intelligence.
-- 🧩 Dynamics 365 F&O specialized module — X++ security across 9 families (SQL / query-range / code / command / path / SSRF injection, XXE, cross-company legal-entity isolation, direct SQL bypassing AOS security), data-flow vs pattern, plus best-practice rules. No mainstream SAST analyses X++ at all.
+- 🧩 Dynamics 365 F&O specialized module — X++ security across 10 families (SQL / query-range / code / command / path / SSRF injection, XXE, cross-company legal-entity isolation, direct SQL bypassing AOS security, unsafe reflection), data-flow vs pattern, plus best-practice rules. No mainstream SAST analyses X++ at all.
 - 🧮 Portfolio security risk index (0–100) with a trend board across runs — a deterministic, explainable heuristic (never a prediction).
 - 🌐 Arabic (RTL) reports — PDF/DOCX/XLSX/HTML/JSON.
 

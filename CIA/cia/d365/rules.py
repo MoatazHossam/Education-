@@ -69,6 +69,11 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                           "data security (XDS) and company (DataAreaId) partitioning are not enforced. Prefer the typed "
                           "X++ query API (select / Query / QueryRun) so the AOS applies security. Use a direct connection "
                           "only after a security review, and assert SqlStatementExecutePermission at the call site."),
+    "XPP-SEC-REFLECT": ("security", "high", "static_risk_indicator", "User input selects the class instantiated via reflection (SysDictClass/DictClass) -- unsafe reflection",
+                        "The class instantiated by SysDictClass/DictClass.makeObject() is chosen from user input, so an "
+                        "attacker can instantiate (and run the logic of) an arbitrary class. Do not build the class or "
+                        "method identifier from form, dialog, args or request values; map the input through a strict "
+                        "allow-list of permitted classes, or branch over fixed typed cases instead of reflecting."),
     "XPP-BP-006": ("error_handling", "medium", "static_risk_indicator", "Empty catch block swallows exceptions",
                    "Log, handle or rethrow; never swallow exceptions silently."),
     "XPP-BP-007": ("error_handling", "medium", "static_risk_indicator", "UpdateConflict caught without retry",
@@ -1032,14 +1037,38 @@ def find_xpp_directsql(text: str) -> list[dict[str, Any]]:
     return out
 
 
+# Reflection: SysDictClass / DictClass instantiate a class chosen by id and makeObject() runs its logic. When the
+# class id is derived from user input (directly, or via className2Id / classIdGet wrapping input, or a variable
+# assigned from input), the caller chooses which class is instantiated -- unsafe reflection (CWE-470). A literal
+# classNum() or a class id taken from an existing record's type (classIdGet(record)) is not input-chosen and is
+# left unflagged, so this is a pure data-flow detector (no pattern variant) to keep precision high.
+_REFLECT_RE = re.compile(r"\bnew\s+(SysDictClass|DictClass)\s*\(", re.IGNORECASE)
+
+
+def find_xpp_reflection(text: str) -> list[dict[str, Any]]:
+    """Unsafe-reflection candidates in one source block: a ``SysDictClass`` / ``DictClass`` instantiated with a
+    class id derived from user input, so ``makeObject()`` can construct an attacker-chosen class. Comment-aware,
+    element-scoped text analysis; a hit is a data-flow *candidate*, not proof the class is attacker-controlled."""
+    code = _blank_xpp_comments(text)
+    out: list[dict[str, Any]] = []
+    for m in _REFLECT_RE.finditer(code):
+        arg = _first_arg(_xpp_arg(code, m.end() - 1))
+        eff = _resolve_expr(code, arg, m.start())
+        if any(s in eff.lower() for s in _XPP_SOURCES):
+            out.append({"line": code.count("\n", 0, m.start()) + 1, "tainted": True, "sink": m.group(1),
+                        "category": "unsafe_reflection", "cwe": "CWE-470", "rule_id": "XPP-SEC-REFLECT",
+                        "basis": "data_flow", "detection": True})
+    return out
+
+
 def find_xpp_security(text: str) -> list[dict[str, Any]]:
     """Every X++ security candidate in one source block: the five dynamic-code injection families
     (SQL / code / command / path / SSRF), unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
-    access, query range injection, and direct-SQL AOS-security bypass. Each hit carries {line, tainted, sink,
-    category, cwe, rule_id, basis, detection}. Used by the D365 phase to raise `XPP-SEC-*` and by the benchmark
-    harness (which scores the `detection` hits) against the same shipping detectors."""
+    access, query range injection, direct-SQL AOS-security bypass, and unsafe reflection. Each hit carries
+    {line, tainted, sink, category, cwe, rule_id, basis, detection}. Used by the D365 phase to raise `XPP-SEC-*`
+    and by the benchmark harness (which scores the `detection` hits) against the same shipping detectors."""
     return (find_xpp_injections(text) + find_xpp_xxe(text) + find_xpp_xcompany(text)
-            + find_xpp_qrange(text) + find_xpp_directsql(text))
+            + find_xpp_qrange(text) + find_xpp_directsql(text) + find_xpp_reflection(text))
 
 
 # ------------------------------------------------------------------------ reporting audit

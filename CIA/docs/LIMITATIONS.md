@@ -112,6 +112,14 @@ tools or partially analysed files). This page lists the standing ones.
   `SqlStatementExecutePermission` is asserted or whether the access is authorised. It does not flag
   `OdbcConnection` (an external database, outside the AOS model), and it recognises the connection only by its
   instantiation, so a connection obtained another way (returned from a helper, held in a field) can be missed.
+- X++ unsafe reflection (`XPP-SEC-REFLECT`, CWE-470) flags a `SysDictClass` / `DictClass` instantiated with a
+  class id derived from user input (directly, via `className2Id` / `classIdGet` wrapping input, or a
+  nearest-preceding assignment), so `makeObject()` could construct an attacker-chosen class. It fires only for
+  the input-derived case, so a hit is a data-flow *candidate*, not proof the class is attacker-controlled; a
+  literal `classNum(...)` and a class id taken from an existing record's type (`classIdGet(record)`) are
+  deliberately left unflagged to keep precision high, so a genuine reflection issue reached only through such a
+  path can be missed. It recognises reflection by the `SysDictClass` / `DictClass` constructor, so a different
+  reflection primitive, or a class id laundered through a path CIA cannot see, may be mis-rated.
 - Overlayering is reported only with metadata evidence; otherwise "insufficient evidence".
 - Performance items are static risk indicators or runtime-verification requirements, never runtime facts.
 - Segregation of Duties is name-based *candidates* (SEC-D365-003) by default. With a supplied business SoD matrix

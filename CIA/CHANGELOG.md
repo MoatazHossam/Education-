@@ -22,6 +22,18 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O unsafe-reflection detection (roadmap: "unrivalled" X++ security slice)** — adds
+  `XPP-SEC-REFLECT` (**CWE-470**). X++ reflects through `SysDictClass` / `DictClass`: `new SysDictClass(classId)
+  .makeObject()` constructs and runs the logic of whatever class `classId` names. When that id is derived from
+  user input — directly, via `className2Id` / `classIdGet` wrapping input, or a nearest-preceding assignment —
+  the caller chooses which class runs (object injection / code execution by class name). The detector flags only
+  the input-derived case (pure data-flow); a literal `classNum(...)` and a class id taken from an existing
+  record's type (`classIdGet(record)`) are deliberately left unflagged so a safe dynamic dispatch over known
+  types is not mis-flagged. `find_xpp_security` now aggregates ten families; the full corpus is **270 labelled
+  cases across 85 files at 100% precision/recall** (new benchmark category `unsafe_reflection`). (`cia/d365/
+  rules.py`, `cia/d365/phase.py`; coverage catalogue `cia/coverage/reference.py`; tests in
+  `tests/test_d365_xpp_cmd_path.py`, `tests/test_benchmark.py`; docs in `BENCHMARK.md`, `LIMITATIONS.md`,
+  `D365_FO.md`, `D365_POSITIONING.md`, `ROADMAP.md`, `COVERAGE.md`, `MARKETING.md`.)
 - **X++ / Dynamics 365 F&O direct-SQL / AOS-security-bypass detection (roadmap: "unrivalled" X++ security
   slice)** — adds `XPP-SEC-DIRECTSQL` (**CWE-285**). The kernel `Connection` / `UserConnection` classes open a
   direct ADO connection to the AX database, so the AOS data-security layer — table and field permissions,

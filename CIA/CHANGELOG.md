@@ -22,6 +22,20 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O weak-cryptography detection (roadmap: "unrivalled" X++ security slice)** — adds
+  `XPP-SEC-WEAKCRYPTO` (**CWE-327 / CWE-328**). X++ reaches the .NET crypto classes, so a cryptographically broken
+  hash (`MD5`, `SHA-1`, `RIPEMD`), a weak cipher (`DES`, `3DES`, `RC2`, `RC4`) or `ECB` mode is reachable by naming
+  the algorithm. The detector flags a `new <provider>()` of a weak provider class, a `<algo>::Create()` factory, a
+  `CryptoConfig::CreateFromName("...")` string, or `CipherMode::ECB`, as a **pattern** candidate (the algorithm is
+  the risk, independent of data flow); strong algorithms (`SHA-256`+/SHA-3, `AES`) and modes (`CBC`/`GCM`/`CTR`)
+  are deliberately not flagged. Comments are stripped but string literals are kept so the `CreateFromName` name
+  matches, and a weak-algorithm name that only appears in an unrelated string (a log message) is not flagged. The
+  generic `insecure_crypto` pattern rules are scoped to `CODE` (which does not include X++), so this X++ detector
+  is additive, not a duplicate; it reuses the existing `insecure_crypto` benchmark category (now covering X++,
+  precision 100% / recall 100%; corpus at 282 labelled cases, overall still 100%). Wired into `find_xpp_security`,
+  the D365 phase (`XPP-SEC-WEAKCRYPTO` diagnostic) and the coverage matrix (`cia-d365-xpp` now also maps CWE-327 /
+  CWE-328). Unit tests, benchmark assertion and docs updated (12 families). (`cia/d365/rules.py`,
+  `cia/d365/phase.py`, `cia/coverage/reference.py`, corpus + tests.)
 - **X++ / Dynamics 365 F&O insecure-deserialization detection (roadmap: "unrivalled" X++ security slice)** — adds
   `XPP-SEC-DESER` (**CWE-502**). X++ reaches the .NET type-reconstructing formatters, which rebuild whatever types
   a payload records: deserializing attacker-influenced data with one allows object injection / code execution via

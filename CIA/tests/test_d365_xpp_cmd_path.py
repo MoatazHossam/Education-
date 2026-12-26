@@ -1,10 +1,11 @@
 """X++ command-injection, path-traversal and SSRF taint, unsafe-XML (XXE) configuration, cross-company
 (legal-entity isolation) access, query range injection, direct-SQL (AOS security bypass), unsafe reflection,
-insecure deserialization, the unified X++ security finder and comment stripping.
+insecure deserialization, weak cryptography, the unified X++ security finder and comment stripping.
 
 See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_xpp_xxe / find_xpp_xcompany /
-find_xpp_qrange / find_xpp_directsql / find_xpp_reflection / find_xpp_deserialization / find_xpp_security and the
-d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -XXE / -XCOMPANY / -QRANGE / -DIRECTSQL / -REFLECT / -DESER)."""
+find_xpp_qrange / find_xpp_directsql / find_xpp_reflection / find_xpp_deserialization / find_xpp_weakcrypto /
+find_xpp_security and the d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -XXE / -XCOMPANY / -QRANGE / -DIRECTSQL /
+-REFLECT / -DESER / -WEAKCRYPTO)."""
 
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from cia.d365.rules import (
     find_xpp_qrange,
     find_xpp_reflection,
     find_xpp_security,
+    find_xpp_weakcrypto,
     find_xpp_xcompany,
     find_xpp_xxe,
 )
@@ -317,6 +319,62 @@ def test_find_xpp_security_merges_deserialization():
     by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
     assert by_rule["XPP-SEC-DESER"]["category"] == "deserialization"
     assert by_rule["XPP-SEC-DESER"]["cwe"] == "CWE-502" and by_rule["XPP-SEC-DESER"]["basis"] == "pattern"
+
+
+# ----------------------------------------------------------------- weak cryptography (CWE-327 / CWE-328)
+def test_weakcrypto_broken_hash_flagged_cwe328():
+    # a broken hash via a new provider, a ::Create() factory, or a CreateFromName("...") string
+    for src in (
+        "void a(){ var h = new System.Security.Cryptography.MD5CryptoServiceProvider(); }",
+        "void a(){ var h = System.Security.Cryptography.SHA1::Create(); }",
+        "void a(){ var h = System.Security.Cryptography.CryptoConfig::CreateFromName(\"MD5\"); }",
+        "void a(){ var h = new System.Security.Cryptography.SHA1Managed(); }",
+    ):
+        r = find_xpp_weakcrypto(src)
+        assert len(r) == 1 and r[0]["cwe"] == "CWE-328"
+        assert r[0]["category"] == "insecure_crypto" and r[0]["rule_id"] == "XPP-SEC-WEAKCRYPTO"
+        assert r[0]["basis"] == "pattern" and r[0]["tainted"] is False
+
+
+def test_weakcrypto_weak_cipher_and_ecb_flagged_cwe327():
+    for src in (
+        "void a(){ var d = new System.Security.Cryptography.DESCryptoServiceProvider(); }",
+        "void a(){ var d = System.Security.Cryptography.TripleDES::Create(); }",
+        "void a(){ alg.set_Mode(System.Security.Cryptography.CipherMode::ECB); }",
+        "void a(){ var c = System.Security.Cryptography.CryptoConfig::CreateFromName(\"RC4\"); }",
+    ):
+        r = find_xpp_weakcrypto(src)
+        assert len(r) == 1 and r[0]["cwe"] == "CWE-327"
+
+
+def test_weakcrypto_strong_algorithms_not_flagged():
+    for src in (
+        "void a(){ var h = new System.Security.Cryptography.SHA256Managed(); }",
+        "void a(){ var h = System.Security.Cryptography.SHA256::Create(); }",
+        "void a(){ var c = System.Security.Cryptography.Aes::Create(); }",
+        "void a(){ alg.set_Mode(System.Security.Cryptography.CipherMode::CBC); }",
+        "void a(){ var h = CryptoConfig::CreateFromName(\"SHA256\"); }",
+    ):
+        assert find_xpp_weakcrypto(src) == []
+
+
+def test_weakcrypto_in_comment_or_plain_string_not_flagged():
+    assert find_xpp_weakcrypto("void a(){ /* new MD5CryptoServiceProvider() */ info(\"x\"); }") == []
+    # a weak-algo name only mentioned in a log string (no Create/CreateFromName call) is not flagged
+    assert find_xpp_weakcrypto('void a(){ info("MD5 is weak, migrate to SHA-256"); }') == []
+
+
+def test_weakcrypto_one_hit_per_line():
+    # a single line naming two weak primitives yields at most one candidate for that line
+    src = "void a(){ var d = new System.Security.Cryptography.DESCryptoServiceProvider(); alg.set_Mode(System.Security.Cryptography.CipherMode::ECB); }"
+    assert len(find_xpp_weakcrypto(src)) == 1
+
+
+def test_find_xpp_security_merges_weakcrypto():
+    src = "void a(){ var h = System.Security.Cryptography.MD5::Create(); }"
+    by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
+    assert by_rule["XPP-SEC-WEAKCRYPTO"]["category"] == "insecure_crypto"
+    assert by_rule["XPP-SEC-WEAKCRYPTO"]["cwe"] == "CWE-328" and by_rule["XPP-SEC-WEAKCRYPTO"]["basis"] == "pattern"
 
 
 # ----------------------------------------------------------------- unified finder

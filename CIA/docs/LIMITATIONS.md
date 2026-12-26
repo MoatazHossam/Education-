@@ -129,6 +129,14 @@ tools or partially analysed files). This page lists the standing ones.
   type is resolved to its nearest preceding declaration (element-local), so a formatter obtained another way
   (returned from a helper, read from a field) or reached across methods can be missed, and a custom class whose
   name happens to end in one of the formatter names could be mis-flagged.
+- X++ weak cryptography (`XPP-SEC-WEAKCRYPTO`, CWE-327 / CWE-328) flags a broken hash (MD5 / SHA-1 / RIPEMD), a
+  weak cipher (DES / 3DES / RC2 / RC4) or ECB mode named through the .NET crypto classes — a `new <provider>()`,
+  a `<algo>::Create()`, a `CreateFromName("...")` string, or `CipherMode::ECB`. It is a *pattern* detector (the
+  algorithm is the risk, not data flow) and leaves strong algorithms (SHA-256+/SHA-3, AES) and modes (CBC/GCM/CTR)
+  alone. It matches literal algorithm names only: an algorithm read from configuration or chosen at runtime is not
+  traced, a weak provider reached through a non-standard wrapper can be missed, and a `Create("…")` factory on an
+  unrelated object whose string argument happens to be a weak-algorithm name could be mis-flagged. It does not
+  judge *use* — a broken hash computed for a non-security checksum is still reported as a candidate to review.
 - Overlayering is reported only with metadata evidence; otherwise "insufficient evidence".
 - Performance items are static risk indicators or runtime-verification requirements, never runtime facts.
 - Segregation of Duties is name-based *candidates* (SEC-D365-003) by default. With a supplied business SoD matrix

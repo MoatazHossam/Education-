@@ -1160,6 +1160,29 @@ def _resolve_expr(code: str, expr: str, before: int) -> str:
     return expr
 
 
+def _qrange_tainted(code: str, expr: str, before: int, hops: int = 6,
+                    seen: frozenset[str] | None = None) -> bool:
+    """True if ``expr`` reaches a taint source through its assignment chain without being neutralised. Mirrors the
+    reflection resolver (transitive, with a visited guard and a hop cap) but adds the query-range escaping helpers
+    (``queryValue()`` / ``SysQuery::value()``) as a short-circuit: a neutraliser wrapping the expression at any hop
+    marks it safe, conservatively, the same coarse rule the single-hop check used. Input laundered across several
+    locals (``a = _args.parm(); b = a; range.value(b)``) is still caught."""
+    if _QRANGE_SANITIZER_RE.search(expr):
+        return False
+    if any(s in expr.lower() for s in _XPP_SOURCES):
+        return True
+    if hops <= 0:
+        return False
+    seen = seen or frozenset()
+    for ident in set(re.findall(r"[A-Za-z_]\w*", expr)):
+        if ident in seen:
+            continue
+        resolved = _resolve_expr(code, ident, before)
+        if resolved != ident and _qrange_tainted(code, resolved, before, hops - 1, seen | {ident}):
+            return True
+    return False
+
+
 def find_xpp_qrange(text: str) -> list[dict[str, Any]]:
     """Query range injection candidates in one source block: user input reaching a Query range ``.value(...)``
     (on an ``addRange`` / ``findOrCreateRange`` / ``addQueryFilter`` result, or a declared ``QueryBuildRange``
@@ -1187,9 +1210,7 @@ def find_xpp_qrange(text: str) -> list[dict[str, Any]]:
         if not is_range:
             continue
         arg = _first_arg(_xpp_arg(code, m.end() - 1))
-        eff = _resolve_expr(code, arg, m.start())
-        has_source = any(s in eff.lower() for s in _XPP_SOURCES)
-        if has_source and not _QRANGE_SANITIZER_RE.search(eff):
+        if _qrange_tainted(code, arg, m.start()):
             out.append({"line": code.count("\n", 0, m.start()) + 1, "tainted": True, "sink": "QueryBuildRange.value",
                         "category": "query_injection", "cwe": "CWE-89", "rule_id": "XPP-SEC-QRANGE",
                         "basis": "data_flow", "detection": True})

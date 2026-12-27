@@ -161,12 +161,17 @@ tools or partially analysed files). This page lists the standing ones.
   actually granted, and a dynamic-but-not-input `changeCompany` (e.g. iterating a record's `dataAreaId`) is left
   unflagged to keep precision high, so a genuine isolation issue reached only through such a path can be missed.
 - X++ query range injection (`XPP-SEC-QRANGE`, CWE-89) flags user input placed into a `QueryBuildRange` /
-  `QueryFilter` `.value(...)` without the escaping helpers `queryValue()` / `SysQuery::value()`. It models those
-  two helpers as sanitisers (inline or through a nearest-preceding assignment) and `SysQuery::valueUnlimited()` as
-  *not* one; it fires only for an input-derived, unescaped range value, so a hit is a data-flow *candidate*, not
-  proof the input is attacker-controlled or that the range is exploitable. It recognises a range by an `addRange`
-  / `findOrCreateRange` / `addQueryFilter` result or a declared `QueryBuildRange` variable; a `.value()` on a
-  range reached another way, or an escaping helper CIA does not model, may be mis-rated.
+  `QueryFilter` `.value(...)` without the escaping helpers `queryValue()` / `SysQuery::value()`. It traces the
+  range argument transitively through intermediate locals (with a visited guard and a hop cap), so input laundered
+  across several lines (`raw = _args.parm(); f = raw; qbr.value(f)`) is caught; it models those two helpers as
+  sanitisers — a value neutralised inline or anywhere along the chain is treated as safe — and
+  `SysQuery::valueUnlimited()` as *not* one. It fires only for an input-derived, unescaped range value, so a hit
+  is a data-flow *candidate*, not proof the input is attacker-controlled or that the range is exploitable. The
+  sanitiser short-circuit is coarse: an escaping helper anywhere in the resolved expression marks it safe, so a
+  tainted value concatenated alongside an unrelated escaped one can be missed. It recognises a range by an
+  `addRange` / `findOrCreateRange` / `addQueryFilter` result or a declared `QueryBuildRange` variable; a
+  `.value()` on a range reached another way, input assembled by concatenation, or an escaping helper CIA does not
+  model, may be mis-rated.
 - X++ direct SQL (`XPP-SEC-DIRECTSQL`, CWE-285) flags use of the kernel `Connection` / `UserConnection` classes,
   which open a direct ADO connection to the AX database and so bypass the AOS data-security layer (table/field
   permissions, record-level/XDS security, company partitioning). It is a *pattern* detector, not taint: it fires

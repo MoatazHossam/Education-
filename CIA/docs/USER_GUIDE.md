@@ -25,6 +25,11 @@ Download the archive from Google Drive manually first (CIA does not connect to G
 | Drag and drop | drop the ZIP onto the page; it is uploaded (copied) into `data\uploads` with a progress bar - needs free space for a second copy, so prefer the other ways for multi-GB archives |
 | Directory | an already-extracted folder can be analysed too (files are read in place) |
 
+**Default folder**: the folder browser normally opens in your home folder, so if your archives live on another
+drive (e.g. `E:\Archives`) you would have to navigate there every time. Open that folder once in the browser and
+press **★ Set as default** — from then on the browser opens there automatically. Use **Clear default** to forget
+it. The default is remembered in this browser on this PC (if you clear the browser's site data, set it again).
+
 **Workspace**: where the archive is extracted (default `data\workspaces\<RUN-ID>`). For a 5 GB archive choose a
 fast drive with at least 3x the archive size free, e.g. `E:\cia-work`.
 

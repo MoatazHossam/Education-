@@ -113,7 +113,14 @@
     });
     // server-side folder browser
     var current = null;
-    function browse(path) {
+    var DEFAULT_KEY = "cia.browser.defaultPath";
+    function getDefaultDir() { try { return localStorage.getItem(DEFAULT_KEY) || ""; } catch (e) { return ""; } }
+    function renderDefaultNote() {
+      var note = $("browser-default-note"), clear = $("browser-clear-default"), d = getDefaultDir();
+      if (d) { note.textContent = "Opens here by default: " + d; clear.classList.remove("d-none"); }
+      else { note.textContent = "No default folder yet — open a folder and press \u201cSet as default\u201d to start here next time."; clear.classList.add("d-none"); }
+    }
+    function browse(path, fallbackHome) {
       api("GET", "/api/browse" + (path ? "?path=" + encodeURIComponent(path) : "")).then(function (d) {
         current = d;
         $("browser-path").textContent = d.path;
@@ -135,11 +142,24 @@
           } else append(li, el("span", { cls: "small text-body-secondary", text: fmtBytes(e.size_bytes) }));
           append(list, li);
         });
-      }).catch(function (e) { toast(e.message, true); });
+      }).catch(function (e) {
+        if (fallbackHome && path) { browse(""); toast("Default folder not found; showing your home folder.", true); }
+        else toast(e.message, true);
+      });
     }
-    $("browser-panel").addEventListener("show.bs.collapse", function () { if (!current) browse(""); });
+    renderDefaultNote();
+    $("browser-panel").addEventListener("show.bs.collapse", function () { if (!current) browse(getDefaultDir(), true); });
     $("browser-up").addEventListener("click", function () { if (current && current.parent) browse(current.parent); });
     $("browser-drives").addEventListener("change", function (ev) { browse(ev.target.value); });
+    $("browser-set-default").addEventListener("click", function () {
+      if (!current || !current.path) { toast("Open a folder in the list first.", true); return; }
+      try { localStorage.setItem(DEFAULT_KEY, current.path); } catch (e) { toast("This browser would not save the default folder.", true); return; }
+      renderDefaultNote(); toast("Default folder set: " + current.path);
+    });
+    $("browser-clear-default").addEventListener("click", function () {
+      try { localStorage.removeItem(DEFAULT_KEY); } catch (e) { /* ignore */ }
+      renderDefaultNote(); toast("Default folder cleared.");
+    });
 
     // drag and drop upload (raw streaming PUT, with progress)
     var dz = $("dropzone"), fileInput = $("file-input");

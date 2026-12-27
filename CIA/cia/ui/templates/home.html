@@ -22,8 +22,11 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="browser-up">Up</button>
                 <label class="visually-hidden" for="browser-drives">Drive</label>
                 <select class="form-select form-select-sm w-auto" id="browser-drives"></select>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="browser-set-default" title="Open this folder automatically every time, so you don't have to navigate here again">★ Set as default</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="browser-clear-default" title="Forget the default folder">Clear default</button>
                 <code class="small text-break" id="browser-path"></code>
               </div>
+              <div class="form-text mb-2" id="browser-default-note" aria-live="polite"></div>
               <ul class="list-group list-group-flush browser-list" id="browser-list" aria-label="Folder contents"></ul>
             </div>
           </div>

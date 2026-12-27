@@ -188,6 +188,29 @@ class CIABenchmarkInjections
         qbds.addRange(fieldNum(CustTable, Blocked)).value(SysQuery::value(NoYes::Yes)); // BENCH-SAFE: query_injection
     }
 
+    public void vulnQueryRangeLaundered(Args _args)
+    {
+        // The user value is copied through intermediate locals before reaching the range, hiding it from a
+        // single-hop resolve; the taint still reaches the range unescaped.
+        Query query = new Query();
+        QueryBuildDataSource qbds = query.addDataSource(tableNum(CustTable));
+        str raw = _args.parm();
+        str accountFilter = raw;
+        QueryBuildRange qbr = qbds.addRange(fieldNum(CustTable, AccountNum));
+        qbr.value(accountFilter); // BENCH-VULN: query_injection cwe=CWE-89
+    }
+
+    public void safeQueryRangeLaunderedEscaped(Args _args)
+    {
+        // Same laundering, but escaped with SysQuery::value before it reaches the range.
+        Query query = new Query();
+        QueryBuildDataSource qbds = query.addDataSource(tableNum(CustTable));
+        str raw = _args.parm();
+        str accountFilter = SysQuery::value(raw);
+        QueryBuildRange qbr = qbds.addRange(fieldNum(CustTable, AccountNum));
+        qbr.value(accountFilter); // BENCH-SAFE: query_injection
+    }
+
     public void vulnDirectSqlBypass()
     {
         // A direct Connection runs raw ADO SQL against the AX database, bypassing AOS table/field/record

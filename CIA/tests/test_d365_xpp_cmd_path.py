@@ -233,6 +233,30 @@ def test_qrange_http_getter_placed_raw_is_flagged():
     assert find_xpp_qrange('void r(){ qbds.addRange(f).value(request.queryValue("id")); }')[0]["rule_id"] == "XPP-SEC-QRANGE"
 
 
+def test_qrange_multi_hop_laundered_input_flagged():
+    # user input copied through intermediate locals before reaching the range is still caught
+    two = find_xpp_qrange(
+        "void r(Args _args)\n{\n  str raw = _args.parm();\n  str f = raw;\n"
+        "  QueryBuildRange qbr = qbds.addRange(fieldNum(CustTable, AccountNum));\n  qbr.value(f);\n}\n")
+    assert len(two) == 1 and two[0]["line"] == 6 and two[0]["cwe"] == "CWE-89" and two[0]["basis"] == "data_flow"
+    three = find_xpp_qrange(
+        "void r(Args _args)\n{\n  str a = _args.parm();\n  str b = a;\n  str c = b;\n"
+        "  QueryBuildRange qbr = qbds.addRange(f);\n  qbr.value(c);\n}\n")
+    assert len(three) == 1 and three[0]["line"] == 7
+
+
+def test_qrange_multi_hop_sanitised_or_literal_or_cycle_not_flagged():
+    for src in (
+        # escaped partway along the chain
+        "void r(Args _args)\n{\n  str raw = _args.parm();\n  str f = SysQuery::value(raw);\n  QueryBuildRange qbr = qbds.addRange(x);\n  qbr.value(f);\n}\n",
+        # a literal laundered through locals reaches no source
+        'void r()\n{\n  str a = "1001";\n  str b = a;\n  QueryBuildRange qbr = qbds.addRange(x);\n  qbr.value(b);\n}\n',
+        # a reference cycle must terminate and reach no source
+        "void r()\n{\n  str a = b;\n  str b = a;\n  QueryBuildRange qbr = qbds.addRange(x);\n  qbr.value(b);\n}\n",
+    ):
+        assert find_xpp_qrange(src) == []
+
+
 def test_find_xpp_security_merges_qrange():
     src = 'void r(Args _args){ stmt.executeQuery("s" + _args.parm()); qbds.addRange(f).value(_args.parm()); }'
     by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}

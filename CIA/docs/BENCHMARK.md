@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (387 labelled cases across 85 files; 33 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (389 labelled cases across 85 files; 33 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -373,12 +373,21 @@ That took several find → fix → re-measure loops, which is exactly what this 
     `set_` sink is on the same line. A key/IV variable resolving to a vault lookup, a secure RNG, a placeholder or
     an empty literal is not flagged. The `insecure_crypto` and `hardcoded_crypto_key` categories each gained a
     via-local vulnerable case and a via-local safe case and still score 100%.
+36. **X++ query-range-injection detector now follows a multi-hop data-flow chain** (fewer false negatives, no new
+    false positives): `XPP-SEC-QRANGE` (CWE-89) flags user input placed into a `QueryBuildRange.value(...)` without
+    the escaping helpers `queryValue()` / `SysQuery::value()`. It used to resolve the range argument through a
+    single assignment; it now traces it transitively through intermediate locals, so input laundered across several
+    lines — `raw = _args.parm();` … `f = raw;` … `qbr.value(f)` — is still caught. The walk has a visited guard
+    (reference cycles terminate) and a hop cap, and keeps the escaping helpers as a short-circuit so a value
+    neutralised anywhere along the chain (`f = SysQuery::value(raw)`) stays unflagged, as does a literal laundered
+    through locals. The `query_injection` category gained a laundered-input vulnerable case and a
+    laundered-then-escaped safe case and still scores 100%.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 387 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 389 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

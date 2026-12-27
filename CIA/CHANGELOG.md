@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Changed
+- **X++ query-range-injection detector now follows a multi-hop data-flow chain (fewer false negatives)** —
+  `XPP-SEC-QRANGE` (CWE-89) flags user input placed into a `QueryBuildRange.value(...)` without the escaping
+  helpers `queryValue()` / `SysQuery::value()`. It previously resolved the range argument through a single
+  assignment; it now traces it transitively through intermediate locals, so input laundered across several lines
+  (`raw = _args.parm(); f = raw; qbr.value(f)`) is caught. The walk has a visited guard (reference cycles
+  terminate) and a hop cap, and keeps the escaping helpers as a short-circuit so a value neutralised anywhere
+  along the chain, or a literal laundered through locals, stays unflagged — no new false positives. Benchmark
+  corpus at 389 labelled cases (the `query_injection` category gained a laundered-input vulnerable and a
+  laundered-then-escaped safe case); overall precision/recall stay 100%. (`cia/d365/rules.py`;
+  `tests/test_d365_xpp_cmd_path.py`, `cia/benchmark/corpus/xpp/injections.xpp`.)
 - **X++ weak-crypto and hard-coded-key detectors now resolve a value held in a variable (fewer false
   negatives)** — `XPP-SEC-WEAKCRYPTO` (CWE-327/328) flagged a broken algorithm named as a literal; it now also
   resolves an algorithm name passed to `CryptoConfig::CreateFromName` / `Create` through a local

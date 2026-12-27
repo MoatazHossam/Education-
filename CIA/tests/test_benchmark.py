@@ -102,9 +102,9 @@ def test_run_benchmark_on_default_corpus():
     assert m["by_category"]["deserialization"]["precision"] == 1.0
     # X++ / D365 injection (SQL/code/command/path/SSRF/LDAP/XSS/XPath/open-redirect/e-mail-header/log/format-string)
     # + unsafe-XML (XXE) + hard-coded crypto keys + sensitive-data-in-logs + dangerous privilege assertion +
-    # exception exposure are scored from the shipping D365 detectors. ssrf, ldap, xss, xpath, open_redirect, email,
-    # log_injection, format_string, hardcoded_crypto_key, sensitive_log, unnecessary_privilege, error_exposure and
-    # xxe precision additionally exercises the X++ safe look-alikes.
+    # exception exposure + missing authorization are scored from the shipping D365 detectors. ssrf, ldap, xss, xpath, open_redirect, email,
+    # log_injection, format_string, hardcoded_crypto_key, sensitive_log, unnecessary_privilege, error_exposure,
+    # missing_authorization and xxe precision additionally exercises the X++ safe look-alikes.
     assert m["by_category"]["code_injection"]["precision"] == 1.0
     assert m["by_category"]["path_traversal"]["recall"] == 1.0
     assert m["by_category"]["path_traversal"]["precision"] == 1.0
@@ -151,6 +151,10 @@ def test_run_benchmark_on_default_corpus():
     # a message-only / static / developer-only-sink log not.
     assert m["by_category"]["error_exposure"]["recall"] == 1.0
     assert m["by_category"]["error_exposure"]["precision"] == 1.0
+    # X++ missing authorization on an entry point (CWE-862): [SysEntryPointAttribute(false)] flagged, the
+    # true / default (no attribute) / commented forms not.
+    assert m["by_category"]["missing_authorization"]["recall"] == 1.0
+    assert m["by_category"]["missing_authorization"]["precision"] == 1.0
     assert m["by_category"]["xxe"]["precision"] == 1.0
     # X++ cross-company / legal-entity isolation (CWE-284): unrestricted crossCompany + input-chosen changeCompany
     # flagged, company-restricted / literal-company look-alikes not.

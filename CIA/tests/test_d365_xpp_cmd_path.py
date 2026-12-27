@@ -1,6 +1,6 @@
 """X++ command-injection, path-traversal, SSRF, LDAP/AD-injection, XSS, XPath-injection, open-redirect,
 e-mail/SMTP-header-injection, log-injection and format-string taint, hard-coded cryptographic keys, sensitive data
-in logs, dangerous privilege assertion, exception exposure,
+in logs, dangerous privilege assertion, exception exposure, missing authorization on an entry point,
 unsafe-XML (XXE) configuration,
 cross-company (legal-entity isolation) access, query range injection, direct-SQL (AOS security bypass), unsafe
 reflection, insecure deserialization, weak cryptography, hard-coded credentials, insecure randomness (weak PRNG),
@@ -32,6 +32,7 @@ from cia.d365.rules import (
     find_xpp_cryptokey,
     find_xpp_deserialization,
     find_xpp_directsql,
+    find_xpp_entryauth,
     find_xpp_excexpose,
     find_xpp_hardcred,
     find_xpp_injections,
@@ -802,6 +803,33 @@ def test_find_xpp_security_merges_formatstr_privassert_excexpose():
         assert by_rule[rid]["category"] == category
         assert by_rule[rid]["cwe"] == cwe
         assert by_rule[rid]["basis"] == basis and by_rule[rid]["detection"] is True
+
+
+# ----------------------------------------------------------------- missing authorization on entry point (CWE-862)
+def test_entryauth_disabled_check_flagged():
+    pos = find_xpp_entryauth("[SysEntryPointAttribute(false)]\npublic void svc(str _id){}")
+    assert pos == [{"line": 1, "tainted": False, "sink": "SysEntryPointAttribute",
+                    "category": "missing_authorization", "cwe": "CWE-862", "rule_id": "XPP-SEC-ENTRYAUTH",
+                    "basis": "pattern", "detection": True}]
+    named = find_xpp_entryauth("[SysEntryPointAttribute(_checkCustomizedPermissions = false)]\npublic void svc(){}")
+    assert named and named[0]["rule_id"] == "XPP-SEC-ENTRYAUTH"
+
+
+def test_entryauth_enabled_default_or_commented_not_flagged():
+    for src in (
+        "[SysEntryPointAttribute(true)]\npublic void svc(str _id){}",        # check enabled
+        "[SysEntryPointAttribute]\npublic void svc(str _id){}",              # default (no arg) -> check on
+        "// [SysEntryPointAttribute(false)]\npublic void svc(str _id){}",    # commented out
+        'info("SysEntryPointAttribute(false)");',                           # only inside a string
+    ):
+        assert find_xpp_entryauth(src) == []
+
+
+def test_find_xpp_security_merges_entryauth():
+    by_rule = {h["rule_id"]: h for h in find_xpp_security("[SysEntryPointAttribute(false)]\npublic void svc(){}")}
+    h = by_rule["XPP-SEC-ENTRYAUTH"]
+    assert h["category"] == "missing_authorization" and h["cwe"] == "CWE-862"
+    assert h["basis"] == "pattern" and h["detection"] is True
 
 
 # ----------------------------------------------------------------- unified finder

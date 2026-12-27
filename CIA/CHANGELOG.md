@@ -22,6 +22,18 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O missing-authorization-on-entry-point detection (roadmap: "unrivalled" X++ security
+  slice)** — adds one more X++ security family, taking the X++ security layer to twenty-six families:
+  `XPP-SEC-ENTRYAUTH` (**CWE-862**) for a client-callable entry point (a service operation, or a method reached
+  through a menu item / AIF / OData) annotated `[SysEntryPointAttribute(false)]`, which turns off the automatic
+  server-side authorization (customized-permission) check that D365 would otherwise run. A single-line *pattern*
+  candidate; `[SysEntryPointAttribute(true)]` (the default), a method with no attribute, and a commented-out
+  attribute are not flagged. No existing detector covered this (the security graph's role→privilege→entry-point
+  data is metadata, not an X++ code check), so it is additive. Corpus at 367 labelled cases (32 categories);
+  the new category and overall precision 100% / recall 100%. Unit tests, benchmark assertions, coverage, and the
+  D365/benchmark/limitations/positioning/coverage docs and MARKETING/ROADMAP updated. (`cia/d365/rules.py`,
+  `cia/d365/phase.py`, `cia/coverage/reference.py`, `cia/benchmark/corpus/xpp/injections.xpp`;
+  `tests/test_d365_xpp_cmd_path.py`, `tests/test_benchmark.py`.)
 - **X++ / Dynamics 365 F&O format-string, dangerous-privilege-assertion and exception-exposure detection
   (roadmap: "unrivalled" X++ security slice)** — adds three more X++ security families, taking the X++ security
   layer to twenty-five families: `XPP-SEC-FORMATSTR` (**CWE-134**) for a user-input value used as the *format

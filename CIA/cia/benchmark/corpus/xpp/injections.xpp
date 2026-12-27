@@ -21,14 +21,17 @@
 // write a secret-looking value (password / token / connection string) to a log sink (sensitive data in logs),
 // use a user-input value as the format string of strFmt() / String::Format() (uncontrolled format string),
 // assert a Code Access Security permission with .assert() -- elevating code beyond the caller (unnecessary
-// privilege), or write an exception stack trace / ToString() to a user-facing log (information exposure);
+// privilege), write an exception stack trace / ToString() to a user-facing log (information exposure), or disable
+// the server-side authorization check on a client-callable entry point via [SysEntryPointAttribute(false)]
+// (missing authorization);
 // SAFE look-alikes use a literal, a value not derived from input, a hardened XML configuration, a company-restricted
 // access, an escaped range value, the typed query API / an external OdbcConnection, a literal / record-typed class
 // id, a type-bound deserializer (DataContractSerializer / XmlSerializer), a strong algorithm (SHA-256+, AES,
 // CBC/GCM), a credential read from a store / config / placeholder, a CSPRNG / non-security randomness, a static /
 // non-input LDAP filter, static / non-input HTML, a static / non-input XPath, an allow-listed / fixed redirect
 // target, a static / non-input e-mail header, a constant format string with input as an argument, a
-// revertAssert() / .demand() in place of an assert, or an exception message (not its stack trace) in the log, so
+// revertAssert() / .demand() in place of an assert, an exception message (not its stack trace) in the log, or a
+// [SysEntryPointAttribute(true)] / default (no attribute) entry point, so
 // they must not be flagged. (Connection strings and
 // `password = "..."` assignments are covered by the generic secrets scanner, not the X++ engine.)
 class CIABenchmarkInjections
@@ -745,5 +748,43 @@ class CIABenchmarkInjections
     {
         // Debug::printDebug is a developer-only sink, not surfaced to the user.
         Debug::printDebug(_ex.getStackTrace()); // BENCH-SAFE: error_exposure
+    }
+
+    // ---- missing authorization: a client-callable entry point disables the server auth check (CWE-862) ----
+
+    [SysEntryPointAttribute(false)] // BENCH-VULN: missing_authorization cwe=CWE-862
+    public container vulnEntryAuthDisabled(str _customerId)
+    {
+        return this.loadCustomerSecrets(_customerId);
+    }
+
+    [AifDocumentCreate, SysEntryPointAttribute(false)] // BENCH-VULN: missing_authorization cwe=CWE-862
+    public void vulnServiceOpNoCheck(str _accountNum, real _amount)
+    {
+        this.postPayment(_accountNum, _amount);
+    }
+
+    [SysEntryPointAttribute(_checkCustomizedPermissions = false)] // BENCH-VULN: missing_authorization cwe=CWE-862
+    public void vulnEntryAuthNamedFalse(RecId _recId)
+    {
+        this.deleteRecord(_recId);
+    }
+
+    [SysEntryPointAttribute(true)] // BENCH-SAFE: missing_authorization
+    public container safeEntryAuthChecked(str _customerId)
+    {
+        return this.loadCustomerSecrets(_customerId);
+    }
+
+    [SysEntryPointAttribute] // BENCH-SAFE: missing_authorization
+    public void safeEntryAuthDefault(str _accountNum)
+    {
+        this.postPayment(_accountNum, 0.0);
+    }
+
+    public void safeEntryAuthCommented(RecId _recId)
+    {
+        // [SysEntryPointAttribute(false)] -- the check is left enabled (attribute removed)
+        this.deleteRecord(_recId); // BENCH-SAFE: missing_authorization
     }
 }

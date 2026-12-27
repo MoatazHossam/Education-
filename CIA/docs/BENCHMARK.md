@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (361 labelled cases across 85 files; 31 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (367 labelled cases across 85 files; 32 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -313,12 +313,19 @@ That took several find → fix → re-measure loops, which is exactly what this 
     the developer-only `Debug::printDebug` sink, is not flagged). The generic `format_string` rule is C/C++-only and
     the generic CWE-209 rules are config/ASP.NET/PHP-only, so all three X++ code-level detectors are additive. X++
     now scores 100% across the above plus format_string/unnecessary_privilege/error_exposure.
+29. **X++ missing authorization on an entry point (CWE-862)** added one more X++ security family:
+    **missing authorization** (`missing_authorization`) — a client-callable entry point (a service operation, or a
+    method reached through a menu item / AIF / OData) annotated `[SysEntryPointAttribute(false)]`, which turns off
+    the automatic server-side authorization (customized-permission) check D365 would otherwise run. A single-line
+    pattern candidate; `[SysEntryPointAttribute(true)]`, the default (no attribute) and a commented-out attribute
+    are not flagged. No existing detector covered this (the security graph's "entry point" is role→privilege
+    metadata, not an X++ code check), so it is additive. X++ now scores 100% including missing_authorization.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 361 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 367 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

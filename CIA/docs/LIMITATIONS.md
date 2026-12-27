@@ -122,6 +122,14 @@ tools or partially analysed files). This page lists the standing ones.
   not flagged, and the developer-only `Debug::printDebug` sink is excluded. Both are single-line, element-scoped.
   The generic `format_string` rule is C/C++-only and the generic CWE-209 rules are config/ASP.NET/PHP-only, so the
   X++ format-string, privilege-assertion and exception-exposure detectors are additive, not duplicates.
+- X++ missing authorization on an entry point (`XPP-SEC-ENTRYAUTH`, CWE-862) is a single-line *pattern* check: it
+  flags a `[SysEntryPointAttribute(false)]` annotation, which turns off the automatic server-side authorization
+  (customized-permission) check on a client-callable entry point. It reasons only about that attribute literal, so
+  it does not confirm the method is actually reachable from the client, nor whether the developer enforces
+  authorization by hand instead — the disabled check is a candidate to review, not proof of an exposure.
+  `[SysEntryPointAttribute(true)]`, the default (no attribute) and a commented-out attribute are not flagged. It is
+  distinct from the security graph's role→privilege→entry-point metadata (which is not an X++ code check), so it is
+  additive, not a duplicate.
 - X++ unsafe-XML (XXE, `XPP-SEC-XXE`, CWE-611) is a *configuration* check, not taint: it flags an XML reader or
   document explicitly set to resolve DTDs/external entities (`DtdProcessing::Parse`, or an `XmlResolver` left
   non-null) and treats the hardened forms (`Prohibit`/`Ignore`, `XmlResolver = null`) as safe. It reasons about the

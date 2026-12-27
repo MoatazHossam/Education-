@@ -218,6 +218,22 @@ class CIABenchmarkInjections
         stmt.executeQuery("SELECT 1");
     }
 
+    public void vulnDirectSqlHandedInConnection(Connection _conn)
+    {
+        // The kernel connection is handed in as a parameter, so there is no `new Connection()` in view -- only
+        // the createStatement() call reveals the direct-ADO bypass of AOS table/field/record/company security.
+        Statement stmt = _conn.createStatement(); // BENCH-VULN: direct_sql cwe=CWE-285
+        stmt.executeUpdate("UPDATE CustTable SET CreditMax = 0");
+    }
+
+    public void safeExternalOdbcHandedIn(OdbcConnection _odbc)
+    {
+        // An OdbcConnection handed in as a parameter still targets an *external* database -- createStatement on it
+        // is not an AOS bypass, so it must stay unflagged even though it is reached across lines like the one above.
+        Statement stmt = _odbc.createStatement(); // BENCH-SAFE: direct_sql
+        stmt.executeQuery("SELECT 1");
+    }
+
     public void vulnUnsafeReflection(Args _args)
     {
         // The class to instantiate is chosen from user input -- an attacker can construct an arbitrary class.

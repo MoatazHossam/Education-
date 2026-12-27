@@ -263,6 +263,46 @@ def test_directsql_in_comment_not_flagged():
     assert find_xpp_directsql('void r(){ /* avoid new Connection() */ select custTable; }') == []
 
 
+def test_directsql_cross_line_handed_in_connection_flagged():
+    # The kernel connection arrives as a parameter (no `new` in view); only createStatement() reveals the bypass.
+    src = (
+        "public void run(Connection _conn)\n"
+        "{\n"
+        "    Statement stmt = _conn.createStatement();\n"
+        "    stmt.executeUpdate('UPDATE CustTable SET CreditMax = 0');\n"
+        "}\n"
+    )
+    hits = find_xpp_directsql(src)
+    assert len(hits) == 1
+    assert hits[0]["line"] == 3 and hits[0]["sink"] == "createStatement"
+    assert hits[0]["category"] == "direct_sql" and hits[0]["cwe"] == "CWE-285"
+    assert hits[0]["rule_id"] == "XPP-SEC-DIRECTSQL" and hits[0]["basis"] == "pattern"
+    # A kernel connection declared as a field, reached from a method body, is caught the same way.
+    field_src = "class Foo\n{\n    UserConnection conn;\n    void doWork()\n    {\n        Statement s = conn.createStatement();\n    }\n}\n"
+    assert [h["line"] for h in find_xpp_directsql(field_src)] == [6]
+
+
+def test_directsql_cross_line_dedup_and_safe_createstatement():
+    # Built with `new ...Connection()` in scope -> flagged once at the instantiation line; the later
+    # createStatement on the same connection is NOT double-counted.
+    new_src = (
+        "void r()\n{\n    Connection connection = new Connection();\n"
+        "    Statement stmt = connection.createStatement();\n"
+        "    stmt.executeQuery('SELECT AccountNum FROM CustTable');\n}\n"
+    )
+    hits = find_xpp_directsql(new_src)
+    assert [(h["line"], h["sink"]) for h in hits] == [(3, "Connection")]
+    for safe in (
+        # OdbcConnection handed in -> external DB, createStatement is not an AOS bypass.
+        "void r(OdbcConnection _odbc)\n{\n    Statement s = _odbc.createStatement();\n}\n",
+        # createStatement on a name that is not a tracked kernel connection -> no blanket flag.
+        "void r()\n{\n    Statement s = qr.createStatement();\n}\n",
+        # the X++ query framework (QueryRun) must never be read as kernel SQL.
+        "void r(Query q)\n{\n    QueryRun qr = new QueryRun(q);\n    while (qr.next()) {}\n}\n",
+    ):
+        assert find_xpp_directsql(safe) == []
+
+
 def test_find_xpp_security_merges_directsql():
     # a direct UserConnection carrying dynamic SQL is BOTH a direct-SQL bypass and a SQL-injection candidate
     src = 'void r(Args _a){ Statement s = new Statement(new UserConnection()); s.executeQuery("x" + _a.parm()); }'

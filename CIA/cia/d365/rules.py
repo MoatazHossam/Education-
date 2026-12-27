@@ -1203,20 +1203,66 @@ def find_xpp_qrange(text: str) -> list[dict[str, Any]]:
 # OdbcConnection targets an *external* database, where the AOS security model does not apply, so it is not
 # flagged here; the leading word-boundary and exact class alternation keep `new OdbcConnection(` from matching.
 _DIRECTSQL_RE = re.compile(r"\bnew\s+(Connection|UserConnection)\s*\(", re.IGNORECASE)
+# Cross-line deepening: a kernel connection does not always arrive via `new` in the element under review -- it is
+# often a method parameter, a class field or handed back by a helper. In that case `new Connection()` is absent
+# and only the `<conn>.createStatement()` call reveals the direct-ADO bypass. These track a connection reference
+# by its *declared type* (parameter or field/local declaration) within its brace scope, so a createStatement on a
+# kernel-typed connection that was never built with `new` here is still flagged, while OdbcConnection (external)
+# stays excluded. A connection built with `new ...Connection()` in scope is already flagged at the instantiation
+# line, so its createStatement is suppressed to avoid double-counting the same connection.
+_DIRECTSQL_KERNEL_DECL_RE = re.compile(r"\b(?:Connection|UserConnection)\s+(\w+)", re.IGNORECASE)
+_DIRECTSQL_EXTERNAL_DECL_RE = re.compile(r"\bOdbcConnection\s+(\w+)", re.IGNORECASE)
+_DIRECTSQL_NEW_ASSIGN_RE = re.compile(r"(\w+)\s*=\s*new\s+(?:Connection|UserConnection)\s*\(", re.IGNORECASE)
+_DIRECTSQL_CREATESTMT_RE = re.compile(r"\b(\w+)\s*\.\s*createStatement\s*\(", re.IGNORECASE)
 
 
 def find_xpp_directsql(text: str) -> list[dict[str, Any]]:
-    """Direct-SQL candidates in one source block: instantiation of the kernel ``Connection`` / ``UserConnection``
-    classes, which open a direct ADO connection to the AX database and so bypass the AOS data-security layer
-    (table/field permissions, record-level/XDS security, company partitioning). Comment-aware, element-scoped
-    text analysis; every hit is a *pattern* candidate to review (direct SQL is occasionally legitimate), not
-    proof of a leak."""
-    code = _blank_xpp_comments(text)
+    """Direct-SQL candidates in one source block. Two forms, both *pattern* candidates to review (direct SQL is
+    occasionally legitimate), not proof of a leak:
+
+    * **Instantiation** of the kernel ``Connection`` / ``UserConnection`` classes (``new Connection()`` /
+      ``new UserConnection()``), which open a direct ADO connection to the AX database and so bypass the AOS
+      data-security layer (table/field permissions, record-level/XDS security, company partitioning).
+    * **Cross-line**: ``<conn>.createStatement()`` on a connection whose *declared type* is ``Connection`` /
+      ``UserConnection`` (a method parameter, a field or a local declared without ``new`` here) -- the case the
+      instantiation check misses when the connection is handed in rather than built in view. A connection built
+      with ``new ...Connection()`` in scope is already flagged at that line, so its ``createStatement`` is
+      suppressed (no double count); ``OdbcConnection`` targets an external DB and is excluded.
+
+    Comment- and string-aware; connection references are tracked only within their brace scope."""
+    code = _blank_xpp_strings(_blank_xpp_comments(text))
     out: list[dict[str, Any]] = []
-    for m in _DIRECTSQL_RE.finditer(code):
-        out.append({"line": code.count("\n", 0, m.start()) + 1, "tainted": False, "sink": m.group(1),
-                    "category": "direct_sql", "cwe": "CWE-285", "rule_id": "XPP-SEC-DIRECTSQL",
-                    "basis": "pattern", "detection": True})
+    kernel: dict[str, int] = {}        # var -> declaring depth (type Connection/UserConnection)
+    external: dict[str, int] = {}      # var -> depth (OdbcConnection, external DB -- suppresses)
+    new_in_scope: dict[str, int] = {}  # var -> depth (built with `new ...Connection()` here, already flagged)
+    depth = 0
+    for idx, line in enumerate(code.split("\n"), start=1):
+        for m in _DIRECTSQL_RE.finditer(line):
+            out.append({"line": idx, "tainted": False, "sink": m.group(1),
+                        "category": "direct_sql", "cwe": "CWE-285", "rule_id": "XPP-SEC-DIRECTSQL",
+                        "basis": "pattern", "detection": True})
+        for me in _DIRECTSQL_EXTERNAL_DECL_RE.finditer(line):
+            external[me.group(1)] = depth
+            kernel.pop(me.group(1), None)
+        for md in _DIRECTSQL_KERNEL_DECL_RE.finditer(line):
+            if md.group(1) not in external:
+                kernel.setdefault(md.group(1), depth)
+        ma = _DIRECTSQL_NEW_ASSIGN_RE.search(line)
+        if ma:
+            kernel.setdefault(ma.group(1), depth)
+            new_in_scope[ma.group(1)] = depth
+        for mc in _DIRECTSQL_CREATESTMT_RE.finditer(line):
+            v = mc.group(1)
+            if v in kernel and v not in external and v not in new_in_scope:
+                out.append({"line": idx, "tainted": False, "sink": "createStatement",
+                            "category": "direct_sql", "cwe": "CWE-285", "rule_id": "XPP-SEC-DIRECTSQL",
+                            "basis": "pattern", "detection": True})
+        depth += line.count("{") - line.count("}")
+        if depth < 0:
+            depth = 0
+        for binding in (kernel, external, new_in_scope):
+            for v in [v for v, d in binding.items() if d > depth]:
+                del binding[v]
     return out
 
 

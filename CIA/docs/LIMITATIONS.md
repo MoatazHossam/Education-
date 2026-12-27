@@ -3,6 +3,17 @@
 CIA reports its own limitations in every report (standing limitations plus run-specific ones such as missing
 tools or partially analysed files). This page lists the standing ones.
 
+## What CIA is, and is not
+
+CIA is a **complement** to the security tooling you already have, not a competitor to it and not a replacement for
+it. It is a local-first, static, first-pass layer that produces evidence-based *candidates*; it is **not** a
+penetration test, a dynamic (DAST) scan, a human code review, a compliance sign-off, or the Microsoft X++
+compiler. For the languages and checks a dedicated SAST/DAST product already covers well, use that product — CIA
+does not try to out-do it. CIA aims to be useful in the gap those tools leave: running entirely offline under NDA,
+auditing a whole portfolio in one pass, and reading X++ / Dynamics 365 F&O that mainstream SAST does not parse.
+Every finding is a candidate to review, never proof of a vulnerability, and **absence of findings is not evidence
+of security**. Stating this plainly is deliberate: the honesty is what makes the rest of a CIA report credible.
+
 ## Verification status of this release
 - **Windows: verified on one Windows 10 PC.** CIA was developed and tested on Linux (Python 3.11 and 3.13) with the Windows start
   method for worker processes (`spawn`) and Windows path rules unit-tested. On 2026-12-10 `install.bat` and

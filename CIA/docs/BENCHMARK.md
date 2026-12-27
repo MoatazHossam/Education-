@@ -143,7 +143,8 @@ That took several find → fix → re-measure loops, which is exactly what this 
     C#/Java/JS/Python), and the cases flip to true positives. All back to 100% with the safe look-alikes not
     flagged.
 
-13. **X++ / Dynamics 365 F&O** brought a language no mainstream SAST tool benchmarks at all. The `d365` phase
+13. **X++ / Dynamics 365 F&O** brought a language mainstream SAST tools don't parse — a gap CIA fills rather than
+    a field it competes in. The `d365` phase
     already detected dynamically built SQL (`executeQuery`/`executeUpdate`) and code (`runBuf`/`evalBuf`); this
     added **command injection** (`WinAPI::createProcess` / `Process::Start`, CWE-78) and **path traversal**
     (`TextIo`/`BinaryIo`/`System.IO`, CWE-22) sinks and more D365 user-input sources, and wired the harness to

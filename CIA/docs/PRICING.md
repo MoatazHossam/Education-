@@ -12,7 +12,8 @@ real numbers after a few sales conversations. Nothing here changes how the produ
 
 - **Consultancies / system integrators** inheriting large, unfamiliar codebases (due diligence, takeovers,
   modernisation) — CIA inventories, maps and risk-rates a whole ZIP portfolio with evidence.
-- **Dynamics 365 F&O shops** — the D365 module has no real equivalent; this is the wedge (see "The D365 moat").
+- **Dynamics 365 F&O shops** — the D365 module has no direct equivalent today; it's the natural place to lead
+  (see "Leading with D365").
 - **Security- and compliance-conscious teams** under NDA / banking / government who **cannot** send source to a
   cloud SaaS — CIA is local-first and sends nothing anywhere by default.
 
@@ -24,7 +25,8 @@ real numbers after a few sales conversations. Nothing here changes how the produ
   separately and says *INCOMPLETE* unless every condition is met. Measured externally: OWASP Benchmark score
   **27.0%** / recall **40.8%** ([OWASP_BENCHMARK.md](OWASP_BENCHMARK.md)) — a real number, not a slogan.
 - **Portfolio-scale** — one ZIP of many projects, cross-project duplication/reuse, one risk view.
-- **D365 F&O depth** — a specialised module competitors don't have.
+- **D365 F&O depth** — a specialised module that fills a gap few other tools cover (a complement to the
+  Microsoft toolchain, not a replacement for it).
 
 ## Proposed tiers
 
@@ -40,11 +42,11 @@ adoption (the CLI + GitHub Action are the top of the funnel).
 
 ### Why this split
 
-- The **CLI stays free** because local-first adoption is the moat and the lead source — a developer runs it,
+- The **CLI stays free** because local-first adoption is the main lead source — a developer runs it,
   sees value, and brings in the paid dashboard/reports for their team. (Do not move the core off local-first;
-  that is the differentiator under NDA/banking/government — see ROADMAP "Explicitly not next".)
+  that is what lets it be used under NDA/banking/government — see ROADMAP "Explicitly not next".)
 - **Dashboard + reports** are the natural paid line: the deliverable a manager or client actually reads.
-- **D365** is a separate add-on because it targets a distinct, higher-value buyer with no competitor.
+- **D365** is a separate add-on because it targets a distinct, higher-value buyer in an under-served gap.
 
 ## The funnel: "send one project, get a sample report"
 
@@ -57,13 +59,16 @@ Replace the one-pager's placeholder contact with a single, low-friction offer:
 Keep the offer honest: the sample report shows exactly what CIA does and does not cover, so the buyer trusts
 the number. That honesty is the differentiator — lean on it, don't paper over it.
 
-## The D365 moat
+## Leading with D365
 
-The D365 F&O module has no real competitor. Treat it as the **spearhead vertical**: lead with it into D365
-accounts, land with the add-on, then expand to the rest of the portfolio with Pro. (Roadmap Horizon 3.)
+The D365 F&O module has no direct equivalent today, so it's the natural **place to lead**: open D365
+accounts with it, land with the add-on, then expand to the rest of the portfolio with Pro. (Roadmap Horizon 3.)
+Lead with it because it's under-served, not because CIA claims to beat anyone there.
 
 ## What not to do (guardrails)
 
 - Never market CIA as a penetration test, a "full security audit", or proof of security.
+- Never position CIA as beating or replacing another tool (SAST/DAST vendor, the Microsoft compiler, human
+  review). It **complements** them — say so, and name what each does better.
 - Never inflate the accuracy number; cite the measured OWASP/benchmark figures and the date.
 - Never require sending source to a cloud service — local-first is the product.

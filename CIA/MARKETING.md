@@ -23,6 +23,11 @@ Avoid turning any line into "full security audit" / "finds all vulnerabilities" 
 **Elevator pitch (30 ثانية):**
 > "لو عندكم عشرات المشاريع لعملاء — كود موروث، due diligence، أو تسليمات — CIA بيفحصهم كلهم محلياً على جهازكم، ويطلّع تقارير جاهزة للعميل (PDF/DOCX/XLSX) بأدلّة على كل نتيجة: ثغرات أمنية معروفة، أسرار متسرّبة، مشاكل جودة، خرائط معمارية وERD، وتكرار/إعادة استخدام عبر المشاريع. من غير ما الكود يخرج من عندكم — وده أهم حاجة لما تكون شغّال تحت NDA."
 
+**CIA بيكمّل، مش بينافس:**
+> CIA طبقة أولى (first-pass) محلية بتشتغل **جنب** أدواتك الأمنية، مش بديل عنها. **مش** بديل عن أداة SAST/DAST متخصّصة، ولا pentest، ولا مراجعة بشرية، ولا كومبايلر X++ بتاع مايكروسوفت — للّي الأدوات دي بتعمله كويس، كمّل بيها. CIA بيحاول يكون مفيد في الفجوة اللي بيسيبوها: شغل offline كامل تحت NDA، فحص بورتفوليو كامل في مرّة واحدة، وقراءة X++/D365 F&O اللي أدوات SAST الكبيرة مابتحلّلهاش. كل نتيجة candidate للمراجعة مش إثبات، و«غياب النتائج لا يعني الأمان».
+>
+> *EN:* CIA is a local-first, first-pass layer that works **alongside** your security tools — not a competitor to them and not a replacement for a dedicated SAST/DAST product, a penetration test, human review, or the Microsoft X++ compiler. It aims to be useful in the gap they leave (offline under NDA, portfolio-scale, X++/D365 that mainstream SAST doesn't parse). Every finding is a candidate to review, never proof.
+
 ---
 
 ## 2) المشكلة اللي بنحلّها لـ software houses
@@ -65,7 +70,7 @@ Avoid turning any line into "full security audit" / "finds all vulnerabilities" 
 - **ذكاء عبر المشاريع** — اكتشاف التكرار وفرص إعادة الاستخدام عبر البورتفوليو.  
   *القيمة:* pitch توفير تكلفة للعميل (توحيد، أقل صيانة).
 - **موديول Microsoft Dynamics 365 F&O** — تحليل متعمّق للموديلات، خريطة العمليات (incl. القطاع الحكومي)، diagnostics، **وطبقة أمان لـ X++ عبر 27 عائلة**: حقن SQL (`executeQuery`/`executeUpdate`)، حقن range الكويري (مدخل في `QueryBuildRange.value()` من غير `queryValue`/`SysQuery::value`)، SQL مباشر بيتخطّى أمان الـ AOS (`Connection`/`UserConnection`)، reflection غير آمن (`SysDictClass`/`DictClass` بكلاس مختار من المدخل)، deserialization غير آمن (`BinaryFormatter`/`NetDataContractSerializer`)، crypto ضعيف (MD5/SHA-1/DES/RC4/ECB)، credentials متحطّطة في الكود (`set_Password`/`NetworkCredential`)، مفتاح تشفير متحطّط في الكود (key/IV/salt literal في `set_Key`/`Rfc2898DeriveBytes`)، عشوائية غير آمنة/PRNG ضعيف (`System.Random`/`RandomGenerate` لقيمة أمنية)، حقن LDAP/AD (مدخل في فلتر `DirectorySearcher`)، XSS (مدخل بيتكتب HTML من غير encoding عبر `setHtml`/`Response.Write`)، حقن XPath (مدخل في `SelectNodes`/`SelectSingleNode`)، open redirect (`Response.Redirect` لوجهة من المدخل)، حقن ترويسة الإيميل/SMTP (مدخل في `addTo`/`setSubject`)، حقن اللوجز/log forging (مدخل في `info`/`error`/`infolog.add` من غير تنظيف CR/LF)، تسريب بيانات حساسة في اللوجز (password/token/connection string في log sink)، format string غير متحكَّم فيه (مدخل مستخدم كـ format string في `strFmt`/`String::Format`)، رفع صلاحيات خطر عبر `.assert()` على صلاحية CAS (`SqlStatementExecutePermission`/`InteropPermission`)، تعريض الـ exception (stack trace/`ToString()` بيتكتب لمستخدم عبر log)، صلاحية ناقصة على entry point (ميثود متعرّضة للـ client بـ `[SysEntryPointAttribute(false)]` بتطفّي فحص الصلاحيات)، ملف مؤقّت غير آمن (اسم متوقَّع عبر `System.IO.Path::GetTempFileName()` أو مسار temp ثابت زي `C:\Temp`/`/tmp`)، حقن الكود (`runBuf`/`evalBuf`)، حقن الأوامر، path traversal، SSRF، XXE (إعداد XML غير آمن)، وعزل الكيانات القانونية/cross-company — مع تمييز **data-flow** (مدخل مستخدم فعلاً وصل للـ sink) مقابل **pattern**، وقواعد Best-Practice إضافية.  
-  *القيمة:* تخصّص نادر = تمايز قوي لاستشاريي ERP — **ومفيش أداة SAST كبيرة بتحلّل X++ أصلاً**. **بصدق:** تحليل static داخل العنصر (element-scoped)، مش الـ compiler بتاع مايكروسوفت، وكل نتيجة candidate للمراجعة مش إثبات استغلال.
+  *القيمة:* تخصّص نادر مفيد لاستشاريي ERP — أدوات SAST الكبيرة مابتحلّلش X++ عادةً، فـ CIA بيملا الفجوة دي بدل ما ينافس. **بصدق:** تحليل static داخل العنصر (element-scoped)، مش الـ compiler بتاع مايكروسوفت وبيكمّله مش بيستبدله، وكل نتيجة candidate للمراجعة مش إثبات استغلال.
 - **مؤشّر مخاطر للمحفظة + تتبّعه عبر الزمن** — رقم واحد (0–100) بنطاق (low/medium/high/critical) لكل تشغيل، ولوحة بتوضّح المؤشّر طالع ولا نازل عبر كل تشغيلات نفس المحفظة.  
   *القيمة:* رقم تنفيذي واحد تتابع بيه تحسّن الأمن (أو تدهوره) عبر الزمن — مقياس حتمي قابل للتفسير، **مش تنبؤ ولا ضمان**.
 - **فحص حزم Android (APK)** — manifest، صلاحيات، مكوّنات مكشوفة، توقيع، أسرار — من غير decompile.
@@ -78,12 +83,14 @@ Avoid turning any line into "full security audit" / "finds all vulnerabilities" 
 
 ---
 
-## 5) ليه CIA مختلف (المميّزات التنافسية)
+## 5) ليه CIA مفيد ومختلف (من غير ما يدّعي إنه "أحسن" من حد)
 
-1. **Local-first حقيقي** — مقابل أدوات SAST/SCA السحابية اللي بترفع الكود. ده قاتل للمنافسة في سياق NDA/حكومي/بنوك.
+> النبرة هنا متواضعة بقصد: دي حاجات CIA بيعملها كويس في سياقه، **مش** مقارنة تقول إنه يغلب أدوات تانية.
+
+1. **Local-first حقيقي** — بيشتغل كله على جهازك، مفيش رفع للكود. ده بيخلّيه **ممكن أصلاً** في سياق NDA/حكومي/بنوك اللي أدوات الـ cloud ممنوعة فيه — فجوة بيملاها، مش منافسة.
 2. **مستوى البورتفوليو** — مش أداة لـ repo واحد؛ بتفحص أرشيف مشاريع كامل وتطلّع ذكاء عبرها (تكرار/إعادة استخدام).
-3. **الصدق كسياسة** — مفيش "we find all vulnerabilities". ده بيبني ثقة بدل ما يكسرها.
-4. **تخصّص D365 F&O** — قليل جداً من الأدوات بتعمل ده.
+3. **الصدق كسياسة** — مفيش "we find all vulnerabilities"، ومفيش ادّعاء إننا بديل عن أي أداة قائمة. ده بيبني ثقة بدل ما يكسرها.
+4. **تخصّص D365 F&O** — قليل جداً من الأدوات بتقرا X++/الـ AOT، فـ CIA بيملا فجوة هنا بدل ما ينافس في حتة مليانة أدوات.
 5. **تقارير عربي (RTL)** — ميزة نادرة للسوق العربي والحكومي.
 6. **مخرجات جاهزة للتسليم** — التقرير نفسه هو المنتج اللي العميل بيدفع فيه.
 
@@ -152,7 +159,7 @@ Avoid turning any line into "full security audit" / "finds all vulnerabilities" 
 - 🛡️ Security layer — live SCA (OSV/Trivy), leaked secrets, IaC misconfig (Checkov), Semgrep, Python taint.
 - 🗺️ Architecture + ERD + DFD diagrams (draw.io → Visio) for fast onboarding.
 - ♻️ Cross-project reuse & duplication intelligence.
-- 🧩 Dynamics 365 F&O specialized module — X++ security across 27 families (SQL / query-range / code / command / path / SSRF / LDAP / XSS / XPath / open-redirect / e-mail-header / log injection / format string, XXE, cross-company legal-entity isolation, direct SQL bypassing AOS security, unsafe reflection, insecure deserialization, weak cryptography, hard-coded credentials, hard-coded cryptographic keys, insecure randomness / weak PRNG, sensitive data in logs, dangerous privilege assertion, exception exposure, missing authorization on an entry point, insecure temporary file), data-flow vs pattern, plus best-practice rules. No mainstream SAST analyses X++ at all.
+- 🧩 Dynamics 365 F&O specialized module — X++ security across 27 families (SQL / query-range / code / command / path / SSRF / LDAP / XSS / XPath / open-redirect / e-mail-header / log injection / format string, XXE, cross-company legal-entity isolation, direct SQL bypassing AOS security, unsafe reflection, insecure deserialization, weak cryptography, hard-coded credentials, hard-coded cryptographic keys, insecure randomness / weak PRNG, sensitive data in logs, dangerous privilege assertion, exception exposure, missing authorization on an entry point, insecure temporary file), data-flow vs pattern, plus best-practice rules. Mainstream SAST tools don't parse X++, so this fills a gap rather than competing with them — and it complements, never replaces, the Microsoft compiler and Best Practice checks.
 - 🧮 Portfolio security risk index (0–100) with a trend board across runs — a deterministic, explainable heuristic (never a prediction).
 - 🌐 Arabic (RTL) reports — PDF/DOCX/XLSX/HTML/JSON.
 
@@ -172,8 +179,9 @@ Avoid turning any line into "full security audit" / "finds all vulnerabilities" 
 - ❌ "فحص أمني كامل / شامل" أو "full security audit".
 - ❌ "بيلاقي كل الثغرات" / "guarantees your code is secure".
 - ❌ "بديل عن pentest / DAST / مراجعة بشرية".
+- ❌ "أحسن من" أو "بينافس" أو "بيغلب" أداة قائمة (SAST/DAST/أي vendor).
 - ❌ أي رقم دقّة (accuracy %) من غير سند.
-- ✅ بدالهم: "طبقة static آمنة"، "مبني على أدلّة"، "غياب النتائج لا يعني الأمان"، "يتكامل مع pentest للـ audit الرسمي".
+- ✅ بدالهم: "طبقة static آمنة"، "مبني على أدلّة"، "غياب النتائج لا يعني الأمان"، "**بيكمّل** الأدوات القائمة ويتكامل مع pentest للـ audit الرسمي".
 
 ---
 

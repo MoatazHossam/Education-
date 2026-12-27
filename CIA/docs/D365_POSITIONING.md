@@ -1,10 +1,16 @@
 # D365 F&O positioning (GTM working doc)
 
-Internal go-to-market doc. It explains **why CIA's Dynamics 365 Finance & Operations module is the wedge** —
-the capability with no real equivalent — and how to lead with it. Pairs with [PRICING.md](PRICING.md); the
-technical reference is [D365_FO.md](D365_FO.md). Honesty guardrails apply here as everywhere: CIA is a static
-analysis layer, never a compiler, a runtime check, or a "full audit", and every claim below is a capability CIA
-actually has today.
+Internal go-to-market doc. It explains **why CIA's Dynamics 365 Finance & Operations module is the natural place
+to lead** — the capability with no direct equivalent today — and how to open a conversation with it. Pairs with
+[PRICING.md](PRICING.md); the technical reference is [D365_FO.md](D365_FO.md). Honesty guardrails apply here as
+everywhere: CIA is a static analysis layer, never a compiler, a runtime check, or a "full audit", and every claim
+below is a capability CIA actually has today.
+
+> **Tone, on purpose: a complement, not a competitor.** Nothing here claims CIA beats or replaces another tool.
+> CIA is a local-first, first-pass layer that works *alongside* the Microsoft toolchain and whatever SAST/DAST a
+> client already runs. We lead with D365 F&O not because we "win" there but because it is an under-served gap:
+> mainstream SAST tools don't parse X++, so CIA adds something where little else does — while staying a candidate
+> generator for review, never a replacement for the compiler, a pentest, or human judgement.
 
 ## The one-line pitch
 
@@ -12,11 +18,12 @@ actually has today.
 > assessment (code quality, extension/upgrade risk, performance, a role→duty→privilege security graph, an ERP
 > business-process map) without sending a byte of source to the cloud.**
 
-## Why it's a moat (not just a feature)
+## Why it's distinctive (and where it fits)
 
-- **No real competitor.** General SAST tools don't understand X++ or the AOT; D365 ALM tooling
+- **An under-served gap, not a contest.** General SAST tools don't understand X++ or the AOT; D365 ALM tooling
   (Lifecycle Services, the Best Practice compiler) checks compile-time rules but doesn't produce a
-  portfolio-level, evidence-based *assessment* a consultancy can hand to a client. CIA sits in that gap.
+  portfolio-level, evidence-based *assessment* a consultancy can hand to a client. CIA sits in that gap as a
+  complement — it doesn't try to out-do the compiler or any SAST/DAST product, it covers ground they leave open.
 - **It understands both halves of D365.** A real X++ tokenizer + structural parser (classes, methods,
   delegates, event handlers, Chain of Command incl. wrappers missing `next`, select/while-select, tts, batch
   classes) **and** a metadata engine over the AOT (tables, forms, data entities, queries, EDTs, enums, SSRS,
@@ -97,7 +104,8 @@ Concrete, evidence-backed outputs that a D365 practice lead immediately recognis
   rules are committed-*file* classifiers, the generic `format_string` rule is C/C++-only and the generic CWE-209
   rules are config/ASP.NET-only, so these X++ code-level detectors are additive. Element-scoped
   static text analysis of the
-  extracted X++ — never the compiler, never a runtime assertion. No mainstream SAST tool analyses X++ at all.
+  extracted X++ — never the compiler, never a runtime assertion. Mainstream SAST tools don't parse X++, so this
+  is a gap CIA fills rather than a tool it competes with.
 - **Cross-company / legal-entity isolation in X++ (CWE-284)** — the DataAreaId isolation boundary read as a
   *security* concern, not just a performance one: an unrestricted `crossCompany` select reads across every legal
   entity the user can see, and a `changeCompany()` whose target comes from user input lets the caller choose whose

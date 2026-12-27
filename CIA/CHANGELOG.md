@@ -13,6 +13,15 @@
   plainly and records the corpus bias. Linked from `docs/BENCHMARK.md`.
 
 ### Changed
+- **Docs & one-pager: positioning retuned to "a complement, not a competitor" — humble and professional.**
+  Across `README.md`, `MARKETING.md`, `docs/LIMITATIONS.md`, `docs/D365_POSITIONING.md`, `docs/PRICING.md`,
+  `docs/ROADMAP.md` and `docs/BENCHMARK.md`, boastful competitive language ("moat", "wedge", "no real
+  competitor", "spearhead", "قاتل للمنافسة", "competitors don't have") was replaced with a consistent,
+  understated message: CIA is a local-first, first-pass layer that works *alongside* established SAST/DAST
+  tools, the Microsoft X++ compiler, pentests and human review — never a replacement for them, never a claim to
+  beat them. Factual gap statements (mainstream SAST doesn't parse X++) are kept but framed as a gap CIA fills,
+  not a contest it wins. New "Where CIA fits (and where it doesn't)" sections in `README.md` and
+  `LIMITATIONS.md`, and a "CIA بيكمّل، مش بينافس" block in the one-pager. No product behaviour changed.
 - **X++ query-range-injection detector now follows a multi-hop data-flow chain (fewer false negatives)** —
   `XPP-SEC-QRANGE` (CWE-89) flags user input placed into a `QueryBuildRange.value(...)` without the escaping
   helpers `queryValue()` / `SysQuery::value()`. It previously resolved the range argument through a single

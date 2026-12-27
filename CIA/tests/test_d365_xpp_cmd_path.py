@@ -492,6 +492,37 @@ def test_hardcred_non_literal_or_placeholder_not_flagged():
         assert find_xpp_hardcred(src) == []
 
 
+def test_hardcred_cross_line_local_literal_flagged():
+    # password literal stashed in an innocuously-named local first, then passed to the sink on a later line
+    setpwd = (
+        "void a(System.Net.NetworkCredential _cred)\n{\n"
+        "    str v = \"Zr5Tq8Lm2Wx\";\n    _cred.set_Password(v);\n}\n"
+    )
+    hits = find_xpp_hardcred(setpwd)
+    assert len(hits) == 1
+    assert hits[0]["line"] == 4 and hits[0]["sink"] == "set_Password"
+    assert hits[0]["cwe"] == "CWE-798" and hits[0]["rule_id"] == "XPP-SEC-HARDCRED"
+    # same across the NetworkCredential password (2nd) argument
+    nc = find_xpp_hardcred(
+        "System.Net.NetworkCredential a()\n{\n  str tok = \"Zr5Tq8Lm2Wx\";\n"
+        "  return new System.Net.NetworkCredential(\"svc\", tok);\n}\n")
+    assert len(nc) == 1 and nc[0]["line"] == 4 and nc[0]["sink"] == "NetworkCredential"
+
+
+def test_hardcred_cross_line_non_literal_resolution_not_flagged():
+    for src in (
+        # resolves to a credential-store lookup (non-literal)
+        "void a(System.Net.NetworkCredential _cred)\n{\n  str v = SysCredentialStore::getPassword(\"svc\");\n  _cred.set_Password(v);\n}\n",
+        # resolves to a template placeholder
+        "void a(System.Net.NetworkCredential _cred)\n{\n  str v = \"<set-in-deployment>\";\n  _cred.set_Password(v);\n}\n",
+        # resolves to another variable (no literal)
+        "void a(System.Net.NetworkCredential _cred, str _pwd)\n{\n  str v = _pwd;\n  _cred.set_Password(v);\n}\n",
+        # an empty literal through a local
+        "void a(System.Net.NetworkCredential _cred)\n{\n  str v = \"\";\n  _cred.set_Password(v);\n}\n",
+    ):
+        assert find_xpp_hardcred(src) == []
+
+
 def test_hardcred_in_comment_not_flagged():
     assert find_xpp_hardcred('void a(){ /* conn.set_Password("Hunter2Secret") */ info("x"); }') == []
 

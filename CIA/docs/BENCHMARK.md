@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (381 labelled cases across 85 files; 33 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (383 labelled cases across 85 files; 33 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -353,12 +353,21 @@ That took several find → fix → re-measure loops, which is exactly what this 
     through locals, and a class id from a record's type (`classIdGet(record)`), reach no source and stay unflagged.
     The `unsafe_reflection` category gained a laundered-input vulnerable case and a laundered-literal safe case and
     still scores 100%.
+34. **X++ hard-coded-credential detector now catches a password held in a variable** (fewer false negatives, no
+    new false positives): `XPP-SEC-HARDCRED` (CWE-798) flagged a literal passed straight to a .NET credential sink
+    (`set_Password("...")` / `new NetworkCredential(user, "...")`). It now also resolves a bare-variable password
+    argument to its nearest assignment, so `str v = "...";` … `cred.set_Password(v);` is caught. This matters where
+    the generic secrets scanner misses it: that scanner flags a secret-*named* assignment (`pwd = "..."`), so an
+    innocuously-named local (`str v = "..."`) slips past it, and the sink is then the only signal the value is a
+    password. A variable resolving to a credential-store lookup, another variable, an empty string or a
+    `<placeholder>` / `${template}` is not flagged. The `hardcoded_secret` category gained a via-local vulnerable
+    case and a via-local-from-store safe case and still scores 100%.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 381 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 383 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

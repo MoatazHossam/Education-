@@ -207,14 +207,18 @@ tools or partially analysed files). This page lists the standing ones.
   traced, a weak provider reached through a non-standard wrapper can be missed, and a `Create("…")` factory on an
   unrelated object whose string argument happens to be a weak-algorithm name could be mis-flagged. It does not
   judge *use* — a broken hash computed for a non-security checksum is still reported as a candidate to review.
-- X++ hard-coded credentials (`XPP-SEC-HARDCRED`, CWE-798) flags a password string literal passed to a .NET
-  credential sink — `set_Password("...")` or `new NetworkCredential(user, "...")`. It is a *pattern* detector and
-  deliberately covers only the .NET-interop credential sinks; connection strings and `password = "..."`
-  assignments are already reported by CIA's generic secrets scanner (which runs on X++ too), so this detector does
-  not re-implement them. A non-empty, non-template literal is a candidate; a variable, a credential-store lookup,
-  an empty string or a `<placeholder>` / `${...}` template is not flagged. A password reached through a computed
-  username argument, a differently-named setter, or built by concatenation beyond the leading literal can be
-  missed, and a literal that is a genuine non-secret can be a false positive.
+- X++ hard-coded credentials (`XPP-SEC-HARDCRED`, CWE-798) flags a password passed to a .NET credential sink —
+  `set_Password(...)` or `new NetworkCredential(user, ...)` — either as a string literal in the call or, across
+  lines, as a bare local variable whose nearest preceding assignment is a literal (`str v = "..."; cred`
+  `.set_Password(v);`). It is a *pattern* detector and deliberately covers only the .NET-interop credential sinks;
+  connection strings and secret-*named* `password = "..."` assignments are already reported by CIA's generic
+  secrets scanner (which runs on X++ too), so this detector does not re-implement them — the cross-line form adds
+  the sink-side signal that scanner misses when the local is innocuously named (`str v = "..."`), where the sink
+  is the only evidence the value is a password. A non-empty, non-template literal is a candidate; a variable
+  resolving to a credential-store lookup, another variable, an empty string or a `<placeholder>` / `${...}`
+  template is not flagged. The cross-line resolution is a single nearest-preceding assignment (not full
+  data-flow), so a password built by concatenation, returned from a helper, or reached through a computed
+  username argument can be missed, and a literal that is a genuine non-secret can be a false positive.
 - X++ insecure randomness (`XPP-SEC-WEAKRAND`, CWE-338) flags a non-cryptographic PRNG — .NET `System.Random` or
   the X++ `RandomGenerate` class — used *on the same statement* as a security-value keyword (token / password /
   salt / nonce / otp / session / ...). It is a *pattern* detector: the same-statement requirement mirrors CIA's

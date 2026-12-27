@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added
+- **External measurement of the X++ security detectors on real third-party code** — a new honest
+  cross-check (`docs/EXTERNAL_MEASUREMENT.md`, reproduce with `scripts/measure_external_xpp.py`) running
+  the production `find_xpp_security` aggregate over ~95.9 KLOC of genuine Dynamics 365 F&O / AX X++ (628
+  `.xpp` files across eight public repositories), with every hit manually triaged. Headline: zero false
+  pattern matches and zero crashes on real code; 49 hits (0.51/KLOC), dominated by PRIVASSERT's idiomatic
+  ClrInterop asserts — faithful detections but mostly candidates-to-review, consistent with how the docs
+  already classify that heuristic. Recall is not measurable on unlabelled real code; the doc says so
+  plainly and records the corpus bias. Linked from `docs/BENCHMARK.md`.
+
 ### Changed
 - **X++ query-range-injection detector now follows a multi-hop data-flow chain (fewer false negatives)** —
   `XPP-SEC-QRANGE` (CWE-89) flags user input placed into a `QueryBuildRange.value(...)` without the escaping

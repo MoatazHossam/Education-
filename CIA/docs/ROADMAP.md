@@ -25,11 +25,12 @@ parser — this is the single highest-ROI step (see *Assessment* and *Horizon 1b
 A candid read of where CIA stands after the depth + GTM work above landed. Written in CIA's own spirit:
 the measured number beats the flattering one.
 
-**Real strengths (hard to copy):**
+**Real strengths (where CIA adds something others don't — a complement, not a claim to beat them):**
 - **Privacy by design** — local-only, nothing uploaded, nothing executed. This opens the NDA / banking /
-  government segment that cloud scanners are locked out of. It is the strongest, least-contested moat.
+  government segment that cloud scanners are locked out of — the least-contested gap CIA fills.
 - **D365 F&O module** — reading X++ *and* AOT metadata, the business-process map, and role→duty→privilege
-  security analysis has **no direct competitor**. This is the spearhead, not a side feature.
+  security analysis has **no direct equivalent today**. This is where to lead — not because it beats another
+  tool, but because little else covers it.
 - **Measured honesty** — scoring against the external OWASP Benchmark and publishing a modest number (rather
   than claiming) is rare in this space and is itself a trust asset.
 - **CI-readiness** — SARIF / code-scanning, baseline/diff, confidence tiers and suggested fixes make it a
@@ -65,11 +66,11 @@ more rules or languages. Ordered by impact.
 | 1b.3 | Honest target: **recall ≥ 60%** on OWASP while holding **precision ≥ 75%**, each jump documented like the ones above | Turns "modest" into "credible SAST gate" | — |
 | 1b.4 | Path-sensitivity + a wider sanitiser/validator library | Cuts the remaining same-file false positives | Medium |
 
-**Mid-term (coverage & trust):** **C# taint** — not generic language sprawl, but moat-aligned (D365 / .NET
-shops); **call-graph + reachability for SCA** to prioritise genuinely exploitable dependencies; a **VS Code
-extension** surfacing findings inline.
+**Mid-term (coverage & trust):** **C# taint** — not generic language sprawl, but aligned with where CIA is
+strongest (D365 / .NET shops); **call-graph + reachability for SCA** to prioritise genuinely exploitable
+dependencies; a **VS Code extension** surfacing findings inline.
 
-**Longer-term (deepen the moat):** **landed** — data-driven Segregation of Duties (a business SoD matrix +
+**Longer-term (deepen the D365 strength):** **landed** — data-driven Segregation of Duties (a business SoD matrix +
 user-role assignments → rule-based role/user conflicts `SEC-D365-006/007`, a `cia check-sod` validator, and a
 dedicated section in the D365 report), deployable-package detection (warn and point the user at model source
 when they feed a compiled build artifact), OData / data-entity exposure analysis (`SEC-D365-008/009`), an X++
@@ -106,8 +107,8 @@ flagged data-flow when a user-input getter feeds the sink else as a pattern — 
 scoring + trend over time** (a single heuristic portfolio risk index + band on the dashboard, a risk trend in
 `cia compare`, and a **multi-run risk board** — `GET /api/runs/<run>/risk-trend` plus a dashboard chart of the index
 across every completed run of the portfolio), and more **X++ Best-Practice rules** (`XPP-BP-010` leftover
-`print`/`pause`, `XPP-BP-011` hardcoded file-system paths). This "deepen the moat" track is now broadly complete;
-further rules are added on demand.
+`print`/`pause`, `XPP-BP-011` hardcoded file-system paths). This "deepen the D365 strength" track is now broadly
+complete; further rules are added on demand.
 
 **⚠️ Strategic tension to decide consciously:** any move toward **LLM-assisted triage / fix drafting** collides
 with the "code never leaves the machine" promise. If pursued, it must be **optional and local-model only** —
@@ -217,10 +218,11 @@ and the docs.
   The tier story and funnel are drafted in [PRICING.md](PRICING.md) (a GTM working doc; prices are owner-set
   placeholders). Still open: setting real prices and wiring the one-pager contact to the offer — a
   business/content step, not code.
-- ◐ **Lean into D365 as the moat**: it has no real competitor. Consider making the D365 module the spearhead
-  vertical for entering accounts. Positioning drafted in [D365_POSITIONING.md](D365_POSITIONING.md) (the pitch,
-  why it's a moat, the sell motion, and the honest limits). Still open: building the actual sales collateral /
-  deck and running the motion — a business step, not code.
+- ◐ **Lead with D365**: it has no direct equivalent today — an under-served gap, not a tool CIA claims to beat.
+  Consider making the D365 module the place to enter accounts. Positioning drafted in
+  [D365_POSITIONING.md](D365_POSITIONING.md) (the pitch, why it's distinctive, the sell motion as a complement,
+  and the honest limits). Still open: building the actual sales collateral / deck and running the motion — a
+  business step, not code.
 - ◐ **Demo & sales collateral**: an Arabic one-pager (EN + AR, v4), a ~10-minute explainer video (slides + real
   dashboard screens with captions and a calm music bed), a fully-diacritised Egyptian-Arabic voice-over script,
   and a synced SRT now exist as working assets. Still open: recording the Egyptian voice-over (needs an external

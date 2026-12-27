@@ -11,6 +11,17 @@ Operations repositories in depth, and produces evidence-based PDF, DOCX, XLSX, H
 - **Honest coverage**: inventory coverage and content-analysis coverage are reported separately; reports say **INCOMPLETE - FULL COVERAGE NOT ACHIEVED** unless every condition is met.
 - **Resumable**: interrupted runs continue where they stopped; unchanged files are not re-analysed (content-addressed cache).
 
+## Where CIA fits (and where it doesn't)
+
+CIA is meant to **complement** the tools you already use, not to compete with or replace them. It is a
+local-first, first-pass layer that surfaces evidence-based *candidates* and gives you a client-ready picture of a
+whole portfolio without any source leaving the machine. It is **not** a replacement for a dedicated SAST/DAST
+product, a penetration test, human code review, or the Microsoft X++ compiler — where those do a job well, keep
+using them. CIA tries to be useful in the gap they leave: running entirely offline under NDA, auditing many
+projects in one pass, and reading X++ / Dynamics 365 F&O that mainstream SAST tools don't parse. Every finding is
+a candidate to review, never proof, and absence of findings is not evidence of security. See
+[LIMITATIONS](docs/LIMITATIONS.md) for the full, honest scope.
+
 ## Quick start (Windows)
 
 1. Install Python 3.11+ from python.org (tick "Add python.exe to PATH").
@@ -62,7 +73,7 @@ Samples generated from the synthetic sample archive are in [`samples/`](samples/
 | [SECURITY_ROADMAP](docs/SECURITY_ROADMAP.md) | prioritised plan to strengthen security coverage (and what it can never claim) |
 | [ROADMAP](docs/ROADMAP.md) | next-steps plan: detection depth, external benchmark, GTM — ordered by impact |
 | [PRICING](docs/PRICING.md) | GTM working doc: proposed tiers (free CLI / paid dashboard / D365 add-on / consultancy) and the sample-report funnel |
-| [D365_POSITIONING](docs/D365_POSITIONING.md) | GTM working doc: why the D365 F&O module is the wedge/moat and how to lead with it |
+| [D365_POSITIONING](docs/D365_POSITIONING.md) | GTM working doc: why the D365 F&O module is distinctive, where it fits (a complement, not a competitor), and how to lead with it |
 | [BENCHMARK](docs/BENCHMARK.md) | measuring detection precision/recall on a labelled corpus (`cia benchmark`) |
 | [OWASP_BENCHMARK](docs/OWASP_BENCHMARK.md) | CIA scored on the external OWASP Benchmark (Java) — an honest independent number (`scripts/owasp_benchmark.py`) |
 | [COVERAGE](docs/COVERAGE.md) | which CWE Top 25 / OWASP Top 10 weaknesses CIA has a detector for (`cia coverage`) |

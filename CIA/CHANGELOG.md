@@ -3,6 +3,18 @@
 ## Unreleased
 
 ### Changed
+- **X++ weak-crypto and hard-coded-key detectors now resolve a value held in a variable (fewer false
+  negatives)** — `XPP-SEC-WEAKCRYPTO` (CWE-327/328) flagged a broken algorithm named as a literal; it now also
+  resolves an algorithm name passed to `CryptoConfig::CreateFromName` / `Create` through a local
+  (`str algo = "MD5"; …CreateFromName(algo)`), gated on the known-weak-name set so a strong (SHA-256, AES) or
+  unrelated name is not flagged. `XPP-SEC-CRYPTOKEY` (CWE-321) flagged literal key material on the cipher-setter
+  line; it now also resolves a `set_Key` / `set_IV` variable to its nearest assignment, so key bytes built from a
+  literal into a local (`var key = Encoding::get_UTF8().GetBytes("..."); aes.set_Key(key);`) are caught — a shape
+  the generic secrets scanner misses, since it classifies a literal as a crypto key only when the `set_` sink is
+  on the same line. A key/IV variable resolving to a vault lookup, a secure RNG, a placeholder or an empty literal
+  is not flagged — no new false positives. Benchmark corpus at 387 labelled cases (`insecure_crypto` and
+  `hardcoded_crypto_key` each gained a via-local vulnerable and a via-local safe case); overall precision/recall
+  stay 100%. (`cia/d365/rules.py`; `tests/test_d365_xpp_cmd_path.py`, `cia/benchmark/corpus/xpp/injections.xpp`.)
 - **X++ hard-coded-credential detector now catches a password held in a variable (fewer false negatives)** —
   `XPP-SEC-HARDCRED` (CWE-798) flagged a literal passed straight to a .NET credential sink
   (`set_Password("...")` / `new NetworkCredential(user, "...")`); it now also resolves a bare-variable password

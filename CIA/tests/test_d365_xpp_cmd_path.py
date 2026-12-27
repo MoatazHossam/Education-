@@ -461,6 +461,27 @@ def test_weakcrypto_one_hit_per_line():
     assert len(find_xpp_weakcrypto(src)) == 1
 
 
+def test_weakcrypto_cross_line_algorithm_name_in_local_flagged():
+    # the algorithm name is chosen into a local, then passed to the factory by variable
+    md5 = find_xpp_weakcrypto('System.Object a()\n{\n  str algo = "MD5";\n  return CryptoConfig::CreateFromName(algo);\n}\n')
+    assert len(md5) == 1 and md5[0]["line"] == 4 and md5[0]["sink"] == "MD5" and md5[0]["cwe"] == "CWE-328"
+    des = find_xpp_weakcrypto('System.Object a()\n{\n  str algo = "DES";\n  return CryptoConfig::CreateFromName(algo);\n}\n')
+    assert len(des) == 1 and des[0]["cwe"] == "CWE-327"
+    # name normalisation: "sha-1" -> SHA1 (broken hash)
+    sha1 = find_xpp_weakcrypto('System.Object a()\n{\n  str algo = "sha-1";\n  return CryptoConfig::CreateFromName(algo);\n}\n')
+    assert len(sha1) == 1 and sha1[0]["sink"] == "SHA1" and sha1[0]["cwe"] == "CWE-328"
+
+
+def test_weakcrypto_cross_line_strong_or_unrelated_name_not_flagged():
+    for src in (
+        'System.Object a()\n{\n  str algo = "SHA256";\n  return CryptoConfig::CreateFromName(algo);\n}\n',
+        'System.Object a()\n{\n  str algo = "AES";\n  return CryptoConfig::CreateFromName(algo);\n}\n',
+        'System.Object a()\n{\n  str name = "customer";\n  return SysObj::Create(name);\n}\n',
+        'System.Object a(str _algo){ return CryptoConfig::CreateFromName(_algo); }',  # no assignment
+    ):
+        assert find_xpp_weakcrypto(src) == []
+
+
 def test_find_xpp_security_merges_weakcrypto():
     src = "void a(){ var h = System.Security.Cryptography.MD5::Create(); }"
     by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
@@ -785,6 +806,32 @@ def test_cryptokey_vault_placeholder_or_variable_not_flagged():
         'void a(){ aes.set_Key(Encoding::get_UTF8().GetBytes("${AES_KEY}")); }',  # placeholder literal
         'void a(){ var k = new Rfc2898DeriveBytes(pwd, saltBytes); }',     # salt from a variable
         '// aes.set_Key(Encoding::get_UTF8().GetBytes("HardCodedAesKey1"));',    # commented out
+    ):
+        assert find_xpp_cryptokey(src) == []
+
+
+def test_cryptokey_cross_line_key_built_in_local_flagged():
+    # key bytes built from a literal in a local, then handed to the cipher on a later line
+    key = find_xpp_cryptokey(
+        'void a(System.Security.Cryptography.Aes _aes)\n{\n'
+        '  var key = System.Text.Encoding::get_UTF8().GetBytes("HardCodedAesKey1");\n  _aes.set_Key(key);\n}\n')
+    assert len(key) == 1 and key[0]["line"] == 4 and key[0]["sink"] == "set_Key" and key[0]["cwe"] == "CWE-321"
+    iv = find_xpp_cryptokey(
+        'void a(System.Security.Cryptography.Aes _aes)\n{\n'
+        '  var iv = System.Text.Encoding::get_ASCII().GetBytes("1234567890123456");\n  _aes.set_IV(iv);\n}\n')
+    assert len(iv) == 1 and iv[0]["line"] == 4 and iv[0]["sink"] == "set_IV"
+
+
+def test_cryptokey_cross_line_vault_rng_or_placeholder_local_not_flagged():
+    for src in (
+        # local filled from the key vault -> resolves to no literal
+        'void a(System.Security.Cryptography.Aes _aes)\n{\n  var key = this.keyBytesFromKeyVault();\n  _aes.set_Key(key);\n}\n',
+        # local filled from a secure RNG
+        'void a(System.Security.Cryptography.Aes _aes)\n{\n  var key = System.Security.Cryptography.RandomNumberGenerator::GetBytes(32);\n  _aes.set_Key(key);\n}\n',
+        # local holds a placeholder literal
+        'void a(System.Security.Cryptography.Aes _aes)\n{\n  var key = System.Text.Encoding::get_UTF8().GetBytes("${AES_KEY}");\n  _aes.set_Key(key);\n}\n',
+        # no assignment for the key variable (a parameter)
+        'void a(System.Security.Cryptography.Aes _aes, System.Byte[] _key){ _aes.set_Key(_key); }',
     ):
         assert find_xpp_cryptokey(src) == []
 

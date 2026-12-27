@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (383 labelled cases across 85 files; 33 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (387 labelled cases across 85 files; 33 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -362,12 +362,23 @@ That took several find → fix → re-measure loops, which is exactly what this 
     password. A variable resolving to a credential-store lookup, another variable, an empty string or a
     `<placeholder>` / `${template}` is not flagged. The `hardcoded_secret` category gained a via-local vulnerable
     case and a via-local-from-store safe case and still scores 100%.
+35. **X++ weak-crypto and hard-coded-key detectors now resolve a value held in a variable** (fewer false
+    negatives, no new false positives): `XPP-SEC-WEAKCRYPTO` (CWE-327/328) flagged a broken algorithm named as a
+    literal; it now also resolves an algorithm name passed to `CryptoConfig::CreateFromName` / `Create` through a
+    local (`str algo = "MD5"; …CreateFromName(algo)`), with the known-weak-name set as the guard so a strong
+    (SHA-256, AES) or unrelated name is not flagged. `XPP-SEC-CRYPTOKEY` (CWE-321) flagged literal key material on
+    the cipher-setter line; it now also resolves a key/IV variable to its nearest assignment, so key bytes built
+    from a literal into a local (`var key = Encoding::get_UTF8().GetBytes("..."); aes.set_Key(key);`) are caught —
+    a shape the generic secrets scanner misses, since it only classifies a literal as a crypto key when the
+    `set_` sink is on the same line. A key/IV variable resolving to a vault lookup, a secure RNG, a placeholder or
+    an empty literal is not flagged. The `insecure_crypto` and `hardcoded_crypto_key` categories each gained a
+    via-local vulnerable case and a via-local safe case and still score 100%.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 383 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 387 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- **Dashboard: a default start folder for the folder browser.** On the Home page's folder browser, a new
+  **★ Set as default** button pins the folder currently shown so the browser opens there every time — handy when
+  your archives live on a drive other than `C:` and you no longer want to navigate to them on every run. A
+  **Clear default** button forgets it. The default is stored per-browser (localStorage) on the machine running
+  CIA; if the saved folder is gone, the browser falls back to your home folder. Frontend only (`home.html` +
+  `app.js`); no API or server change.
 - **External measurement of the X++ security detectors on real third-party code** — a new honest
   cross-check (`docs/EXTERNAL_MEASUREMENT.md`, reproduce with `scripts/measure_external_xpp.py`) running
   the production `find_xpp_security` aggregate over ~95.9 KLOC of genuine Dynamics 365 F&O / AX X++ (628

@@ -770,6 +770,30 @@ def test_privassert_revert_demand_or_no_permission_not_flagged():
         assert find_xpp_privassert(src) == []
 
 
+def test_privassert_cross_line_local_assert_flagged():
+    # The permission is built into a local, then asserted on a later line (cross-line candidate).
+    src = (
+        "void a(str _s){\n"
+        "    SqlStatementExecutePermission perm = new SqlStatementExecutePermission(_s, 1);\n"
+        "    perm.assert();\n"
+        "}\n"
+    )
+    hits = find_xpp_privassert(src)
+    assert len(hits) == 1
+    assert hits[0]["line"] == 3 and hits[0]["sink"] == "SqlStatementExecutePermission"
+    assert hits[0]["rule_id"] == "XPP-SEC-PRIVASSERT"
+
+
+def test_privassert_cross_line_scope_and_safe_use_not_flagged():
+    # A permission local demanded (not asserted), and a same-named local reused in another method, stay clean.
+    for src in (
+        "void a(){\n  InteropPermission perm = new InteropPermission(InteropKind::ClrInterop);\n  perm.demand();\n}\n",
+        ("void a(){\n  SqlStatementExecutePermission perm = new SqlStatementExecutePermission();\n}\n"
+         "void b(){\n  perm.assert();\n}\n"),   # perm is out of scope in b() -> not matched
+    ):
+        assert find_xpp_privassert(src) == []
+
+
 # ----------------------------------------------------------------- exception exposure (CWE-209)
 def test_excexpose_stack_trace_or_tostring_flagged():
     tostr = find_xpp_excexpose("void a(System.Exception _ex){ error(_ex.ToString()); }")
@@ -786,6 +810,31 @@ def test_excexpose_message_only_static_or_debug_sink_not_flagged():
         'void a(){ error("Operation failed. Contact support."); }',        # static message
         "void a(System.Exception _ex){ error(_ex.get_Message()); }",       # message only, not the trace
         "void a(System.Exception _ex){ Debug::printDebug(_ex.getStackTrace()); }",  # developer-only sink
+    ):
+        assert find_xpp_excexpose(src) == []
+
+
+def test_excexpose_cross_line_local_detail_flagged():
+    # The stack trace is captured into a local, then written to a user-facing log on a later line.
+    src = (
+        "void a(System.Exception _ex){\n"
+        "    str detail = _ex.getStackTrace();\n"
+        "    error(detail);\n"
+        "}\n"
+    )
+    hits = find_xpp_excexpose(src)
+    assert len(hits) == 1
+    assert hits[0]["line"] == 3 and hits[0]["sink"] == "error"
+    assert hits[0]["rule_id"] == "XPP-SEC-EXCEXPOSE"
+
+
+def test_excexpose_cross_line_message_or_scope_not_flagged():
+    for src in (
+        # Only the message is captured, so logging the local later discloses no internals.
+        "void a(System.Exception _ex){\n  str msg = _ex.get_Message();\n  error(msg);\n}\n",
+        # A same-named local reused in another method is out of scope -> not matched.
+        ("void a(System.Exception _ex){\n  str detail = _ex.getStackTrace();\n}\n"
+         "void b(){\n  error(detail);\n}\n"),
     ):
         assert find_xpp_excexpose(src) == []
 

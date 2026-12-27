@@ -1492,28 +1492,49 @@ def find_xpp_logleak(text: str) -> list[dict[str, Any]]:
 # `new InteropPermission(InteropKind::ClrInterop).assert()`. A pattern candidate -- the elevation is the risk and
 # must be reviewed; `revertAssert()` / `.demand()` are the safe counterparts. Distinct from XPP-SEC-DIRECTSQL
 # (a direct Connection) and the XPP-BP-002 skipAOSValidation best-practice rule. Comments/strings blanked first.
-_PRIVASSERT_PERM_RE = re.compile(
+_PRIVASSERT_PERM_NAMES = (
     r"SqlStatementExecutePermission|InteropPermission|FileIOPermission|RunAsPermission|CodeAccessPermission|"
     r"RegistryPermission|SocketPermission|WebRequestPermission|EnvironmentPermission|ReflectionPermission|"
-    r"DirectoryServicesPermission", re.IGNORECASE)
+    r"DirectoryServicesPermission")
+_PRIVASSERT_PERM_RE = re.compile(_PRIVASSERT_PERM_NAMES, re.IGNORECASE)
 _PRIVASSERT_ASSERT_RE = re.compile(r"\.\s*assert\s*\(", re.IGNORECASE)
+# cross-line: a local assigned a freshly constructed CAS permission, then `.assert()`ed on a later line.
+_PRIVASSERT_PERM_ASSIGN_RE = re.compile(
+    r"(\w+)\s*=\s*new\s+(?:\w+\s*\.\s*)*(" + _PRIVASSERT_PERM_NAMES + r")\b", re.IGNORECASE)
+_PRIVASSERT_ASSERT_OBJ_RE = re.compile(r"(\w+)\s*\.\s*assert\s*\(", re.IGNORECASE)
 
 
 def find_xpp_privassert(text: str) -> list[dict[str, Any]]:
     """Dangerous-privilege-assertion candidates in one source block: a `.assert()` on a Code Access Security
-    permission (SqlStatementExecutePermission / InteropPermission / FileIOPermission / ...) on the same statement,
-    which runs the following code with the asserted right regardless of the caller's grants. A pattern candidate --
-    the elevation is the risk; `revertAssert()` / `.demand()` are not flagged. At most one hit per line."""
+    permission (SqlStatementExecutePermission / InteropPermission / FileIOPermission / ...), which runs the
+    following code with the asserted right regardless of the caller's grants. Flagged both when the permission and
+    the `.assert()` are on the same statement (`new SqlStatementExecutePermission(...).assert()`) and across lines
+    (`perm = new SqlStatementExecutePermission(...);` ... `perm.assert();`) via a local tracked within its brace
+    scope, so a later-reused name in another method is not matched. A pattern candidate -- the elevation is the
+    risk; `revertAssert()` / `.demand()` are not flagged. At most one hit per line."""
     code = _blank_xpp_strings(_blank_xpp_comments(text))
     out: list[dict[str, Any]] = []
+    bound: dict[str, tuple[int, str]] = {}  # local -> (declaring brace depth, permission class)
+    depth = 0
     for idx, line in enumerate(code.split("\n"), start=1):
-        if not _PRIVASSERT_ASSERT_RE.search(line):
-            continue
-        m = _PRIVASSERT_PERM_RE.search(line)
-        if not m:
-            continue
-        out.append({"line": idx, "tainted": False, "sink": m.group(0), "category": "unnecessary_privilege",
-                    "cwe": "CWE-250", "rule_id": "XPP-SEC-PRIVASSERT", "basis": "pattern", "detection": True})
+        ma = _PRIVASSERT_PERM_ASSIGN_RE.search(line)
+        if ma:
+            bound[ma.group(1)] = (depth, ma.group(2))
+        if _PRIVASSERT_ASSERT_RE.search(line):
+            perm: str | None = None
+            m = _PRIVASSERT_PERM_RE.search(line)
+            if m:
+                perm = m.group(0)
+            else:
+                mo = _PRIVASSERT_ASSERT_OBJ_RE.search(line)
+                if mo and mo.group(1) in bound:
+                    perm = bound[mo.group(1)][1]
+            if perm is not None:
+                out.append({"line": idx, "tainted": False, "sink": perm, "category": "unnecessary_privilege",
+                            "cwe": "CWE-250", "rule_id": "XPP-SEC-PRIVASSERT", "basis": "pattern", "detection": True})
+        depth += line.count("{") - line.count("}")
+        if bound:
+            bound = {v: d for v, d in bound.items() if d[0] <= depth}
     return out
 
 
@@ -1527,22 +1548,39 @@ _EXCEXPOSE_SINK_RE = re.compile(
 _EXCEXPOSE_DETAIL_RE = re.compile(
     r"\bget_?StackTrace\s*\(|\.\s*get_InnerException\s*\("
     r"|(?<![\w])_?(?:ex|exc|exception)\s*\.\s*ToString\s*\(", re.IGNORECASE)
+# cross-line: a local assigned the exception detail, then written to a log sink on a later line.
+_EXCEXPOSE_ASSIGN_RE = re.compile(r"(\w+)\s*=(?!=)\s*(.*)$")
 
 
 def find_xpp_excexpose(text: str) -> list[dict[str, Any]]:
     """Exception-exposure candidates in one source block: an exception stack trace / full ToString() reaching a
-    user-facing log sink (info / warning / error / checkFailed / infolog.add). A pattern candidate -- it leaks
-    server internals to the user; logging only the message (`get_Message()`) or static text is not flagged, and the
-    developer-only Debug::printDebug sink is excluded. At most one hit per line."""
+    user-facing log sink (info / warning / error / checkFailed / infolog.add). Flagged both when the detail is in
+    the sink's own argument (`error(ex.ToString())`) and across lines (`str d = ex.getStackTrace();` ...
+    `error(d);`) via a local tracked within its brace scope, so a later-reused name in another method is not
+    matched. A pattern candidate -- it leaks server internals to the user; logging only the message
+    (`get_Message()`) or static text is not flagged, and the developer-only Debug::printDebug sink is excluded. At
+    most one hit per line."""
     code = _blank_xpp_strings(_blank_xpp_comments(text))
     out: list[dict[str, Any]] = []
+    bound: dict[str, int] = {}  # local -> declaring brace depth (holds an exception's stack trace / ToString())
+    depth = 0
     for idx, line in enumerate(code.split("\n"), start=1):
+        am = _EXCEXPOSE_ASSIGN_RE.search(line)
+        if am and _EXCEXPOSE_DETAIL_RE.search(am.group(2)):
+            bound[am.group(1)] = depth
         m = _EXCEXPOSE_SINK_RE.search(line)
-        if not m or not _EXCEXPOSE_DETAIL_RE.search(line[m.end():]):
-            continue
-        out.append({"line": idx, "tainted": False, "sink": m.group(0).split("(")[0].strip().rstrip(".:").strip(),
-                    "category": "error_exposure", "cwe": "CWE-209", "rule_id": "XPP-SEC-EXCEXPOSE",
-                    "basis": "pattern", "detection": True})
+        if m:
+            args = line[m.end():]
+            leaked = bool(_EXCEXPOSE_DETAIL_RE.search(args)) or any(
+                re.search(r"\b" + re.escape(v) + r"\b", args) for v in bound)
+            if leaked:
+                out.append({"line": idx, "tainted": False,
+                            "sink": m.group(0).split("(")[0].strip().rstrip(".:").strip(),
+                            "category": "error_exposure", "cwe": "CWE-209", "rule_id": "XPP-SEC-EXCEXPOSE",
+                            "basis": "pattern", "detection": True})
+        depth += line.count("{") - line.count("}")
+        if bound:
+            bound = {v: d for v, d in bound.items() if d <= depth}
     return out
 
 

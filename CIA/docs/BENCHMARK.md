@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (373 labelled cases across 85 files; 33 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (377 labelled cases across 85 files; 33 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -327,12 +327,20 @@ That took several find → fix → re-measure loops, which is exactly what this 
     pre-create). A single-line pattern candidate; a cryptographically random name (`GetRandomFileName`), a
     per-user / configured directory, and a commented-out path are not flagged. No existing detector covered
     CWE-377, so it is additive. X++ now scores 100% including insecure_temp_file.
+31. **X++ privilege-assertion and exception-exposure detectors now reason across lines** (fewer false negatives,
+    no new false positives): `XPP-SEC-PRIVASSERT` (CWE-250) catches `perm = new SqlStatementExecutePermission(...);`
+    … `perm.assert();` (a local bound to a freshly constructed CAS permission, then asserted on a later line), and
+    `XPP-SEC-EXCEXPOSE` (CWE-209) catches `str d = ex.getStackTrace();` … `error(d);` (a local bound to an
+    exception's stack trace / `ToString()`, then written to a user-facing log later), in addition to the
+    original same-line forms. Each tracks the local only within its brace scope, so a same-named local reused in
+    another method is not matched — the `unnecessary_privilege` and `error_exposure` categories each gained a
+    cross-line vulnerable + safe case and still score 100%.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 373 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 377 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

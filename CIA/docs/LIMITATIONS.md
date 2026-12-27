@@ -112,16 +112,20 @@ tools or partially analysed files). This page lists the standing ones.
   additive, not a duplicate.
 - X++ dangerous privilege assertion (`XPP-SEC-PRIVASSERT`, CWE-250) and exception exposure (`XPP-SEC-EXCEXPOSE`,
   CWE-209) are *pattern* checks, not taint. PRIVASSERT flags a Code Access Security permission
-  (`SqlStatementExecutePermission` / `InteropPermission` / `FileIOPermission` / …) and a `.assert()` on the same
-  line — the common `new …Permission(…).assert()` idiom; an assert whose permission is constructed on an earlier
-  line is missed, and the assert is a reviewable elevation (sometimes legitimate), a candidate, not proof of a flaw.
-  `revertAssert()` and `.demand()` are not flagged, and it does not duplicate the `skipAOSValidation`
-  best-practice rule (`XPP-BP-002`). EXCEXPOSE flags an exception stack trace / `ToString()` reaching a
-  user-facing log sink (`info`/`warning`/`error`/`checkFailed`/`infolog.add`); it is a single-line heuristic, so a
-  trace routed through a variable before the log is missed, logging only the exception message (`get_Message()`) is
-  not flagged, and the developer-only `Debug::printDebug` sink is excluded. Both are single-line, element-scoped.
-  The generic `format_string` rule is C/C++-only and the generic CWE-209 rules are config/ASP.NET/PHP-only, so the
-  X++ format-string, privilege-assertion and exception-exposure detectors are additive, not duplicates.
+  (`SqlStatementExecutePermission` / `InteropPermission` / `FileIOPermission` / …) reaching a `.assert()` — both
+  the same-line `new …Permission(…).assert()` idiom and the cross-line form where the permission is built into a
+  local and asserted on a later line (`perm = new …Permission(…);` … `perm.assert();`). The assert is a reviewable
+  elevation (sometimes legitimate), a candidate, not proof of a flaw. `revertAssert()` and `.demand()` are not
+  flagged, and it does not duplicate the `skipAOSValidation` best-practice rule (`XPP-BP-002`). EXCEXPOSE flags an
+  exception stack trace / `ToString()` reaching a user-facing log sink
+  (`info`/`warning`/`error`/`checkFailed`/`infolog.add`), both when the trace is in the sink's own argument and
+  when it is captured into a local first (`str d = ex.getStackTrace();` … `error(d);`); logging only the exception
+  message (`get_Message()`) is not flagged, and the developer-only `Debug::printDebug` sink is excluded. The
+  cross-line reasoning for both tracks a local only within its **brace scope** (so a same-named local reused in
+  another method is not matched); a value passed through a method call, a field, or a return value is still missed
+  — this is a light intra-scope heuristic, not full taint. Both are element-scoped. The generic `format_string`
+  rule is C/C++-only and the generic CWE-209 rules are config/ASP.NET/PHP-only, so the X++ format-string,
+  privilege-assertion and exception-exposure detectors are additive, not duplicates.
 - X++ missing authorization on an entry point (`XPP-SEC-ENTRYAUTH`, CWE-862) is a single-line *pattern* check: it
   flags a `[SysEntryPointAttribute(false)]` annotation, which turns off the automatic server-side authorization
   (customized-permission) check on a client-callable entry point. It reasons only about that attribute literal, so

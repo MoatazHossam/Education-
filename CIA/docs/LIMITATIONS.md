@@ -130,6 +130,13 @@ tools or partially analysed files). This page lists the standing ones.
   `[SysEntryPointAttribute(true)]`, the default (no attribute) and a commented-out attribute are not flagged. It is
   distinct from the security graph's role→privilege→entry-point metadata (which is not an X++ code check), so it is
   additive, not a duplicate.
+- X++ insecure temporary file (`XPP-SEC-TEMPFILE`, CWE-377) is a single-line *pattern* check with two shapes: a
+  `System.IO.Path::GetTempFileName()` call (a predictably-named temp file with a creation/use race) and a
+  hard-coded temp-directory path literal (`C:\Temp\...`, `C:\Windows\Temp\...`, `/tmp/...`, a fixed, shared,
+  attacker-predictable location). It reasons only about the call and the literal, so it does not confirm the file
+  is actually created, opened insecurely, or reachable by an attacker — the construct is a candidate to review,
+  not proof. A cryptographically random name (`System.IO.Path::GetRandomFileName()`), a per-user / configured
+  directory, and a commented-out path are not flagged. No existing detector covered CWE-377, so it is additive.
 - X++ unsafe-XML (XXE, `XPP-SEC-XXE`, CWE-611) is a *configuration* check, not taint: it flags an XML reader or
   document explicitly set to resolve DTDs/external entities (`DtdProcessing::Parse`, or an `XmlResolver` left
   non-null) and treats the hardened forms (`Prohibit`/`Ignore`, `XmlResolver = null`) as safe. It reasons about the

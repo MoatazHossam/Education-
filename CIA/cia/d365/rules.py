@@ -101,6 +101,10 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                           "(customized-permission) check for a method reachable from the client. Use "
                           "SysEntryPointAttribute(true) (the default) so the entry point is access-checked, or if the "
                           "check is genuinely not required, document why and enforce authorization explicitly."),
+    "XPP-SEC-TEMPFILE": ("security", "medium", "static_risk_indicator", "Insecure temporary file (predictable name via Path::GetTempFileName, or a hard-coded temp-directory path)",
+                         "Create the temporary file with a cryptographically random name (System.IO.Path::GetRandomFileName) "
+                         "in a per-user or configured directory, open it exclusively (create-new, not create-or-open), and "
+                         "avoid fixed, world-writable locations such as C:\\Temp or /tmp."),
     "XPP-SEC-XXE": ("security", "high", "static_risk_indicator", "XML parser configured to resolve DTDs / external entities (XML external entity risk)",
                     "Harden the XML reader/document before loading untrusted XML: set DtdProcessing to Prohibit (or "
                     "Ignore) and XmlResolver to null, so external entities and DTDs are not resolved."),
@@ -1565,21 +1569,55 @@ def find_xpp_entryauth(text: str) -> list[dict[str, Any]]:
     return out
 
 
+# Insecure temporary file (CWE-377): a temporary file created with a predictable name, or in a fixed, shared
+# location. Two shapes. (1) The .NET temp-file API `System.IO.Path::GetTempFileName()`, which returns a
+# predictably-named file in the common temp directory and leaves a race window between creation and use. (2) A
+# hard-coded path literal into a world-writable temp directory (`C:\Temp\...`, `C:\Windows\Temp\...`, `/tmp/...`)
+# -- a fixed location an attacker can predict and pre-create (symlink / TOCTOU / information disclosure). The
+# hardened counterparts -- `System.IO.Path::GetRandomFileName()` for a cryptographically random name, or a
+# per-user / configured directory -- are not flagged. A pattern candidate. Comments are blanked first; string
+# contents are kept (the path literal lives inside a string).
+_TEMPFILE_CALL_RE = re.compile(
+    r"\b(?:System\s*\.\s*IO\s*\.\s*)?Path\s*::\s*GetTempFileName\s*\(", re.IGNORECASE)
+_TEMPFILE_PATH_RE = re.compile(
+    r'"[^"\n]*?(?:[A-Za-z]:\\(?:Windows\\)?T(?:e)?mp\\|\\Te?mp\\|/(?:var/)?tmp/)[^"\n]*"', re.IGNORECASE)
+
+
+def find_xpp_tempfile(text: str) -> list[dict[str, Any]]:
+    """Insecure-temporary-file candidates in one source block: a `Path::GetTempFileName()` call (a
+    predictably-named temp file with a creation/use race) or a hard-coded temp-directory path literal
+    (``C:\\Temp\\...``, ``/tmp/...`` -- a fixed, shared, attacker-predictable location). A pattern candidate;
+    ``System.IO.Path::GetRandomFileName()`` and a per-user / configured directory are not flagged. At most one hit
+    per line."""
+    code = _blank_xpp_comments(text)
+    out: list[dict[str, Any]] = []
+    for idx, line in enumerate(code.split("\n"), start=1):
+        if _TEMPFILE_CALL_RE.search(line):
+            sink = "Path::GetTempFileName"
+        elif _TEMPFILE_PATH_RE.search(line):
+            sink = "a hard-coded temp path"
+        else:
+            continue
+        out.append({"line": idx, "tainted": False, "sink": sink, "category": "insecure_temp_file",
+                    "cwe": "CWE-377", "rule_id": "XPP-SEC-TEMPFILE", "basis": "pattern", "detection": True})
+    return out
+
+
 def find_xpp_security(text: str) -> list[dict[str, Any]]:
     """Every X++ security candidate in one source block: the twelve dynamic-code injection families
     (SQL / code / command / path / SSRF / LDAP / XSS / XPath / open-redirect / e-mail-header / log / format-string),
     unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
     access, query range injection, direct-SQL AOS-security bypass, unsafe reflection, insecure deserialization,
     weak cryptography, hard-coded credentials, insecure randomness (weak PRNG), hard-coded cryptographic keys,
-    sensitive data in logs, dangerous privilege assertion, exception exposure, and missing authorization on an
-    entry point. Each hit carries {line, tainted,
+    sensitive data in logs, dangerous privilege assertion, exception exposure, missing authorization on an
+    entry point, and insecure temporary file. Each hit carries {line, tainted,
     sink, category, cwe, rule_id, basis, detection}. Used by the D365 phase to raise `XPP-SEC-*` and by the
     benchmark harness (which scores the `detection` hits) against the same shipping detectors."""
     return (find_xpp_injections(text) + find_xpp_xxe(text) + find_xpp_xcompany(text) + find_xpp_qrange(text)
             + find_xpp_directsql(text) + find_xpp_reflection(text) + find_xpp_deserialization(text)
             + find_xpp_weakcrypto(text) + find_xpp_hardcred(text) + find_xpp_weakrand(text)
             + find_xpp_cryptokey(text) + find_xpp_logleak(text) + find_xpp_privassert(text)
-            + find_xpp_excexpose(text) + find_xpp_entryauth(text))
+            + find_xpp_excexpose(text) + find_xpp_entryauth(text) + find_xpp_tempfile(text))
 
 
 # ------------------------------------------------------------------------ reporting audit

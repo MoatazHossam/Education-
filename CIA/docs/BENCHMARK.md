@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (367 labelled cases across 85 files; 32 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (373 labelled cases across 85 files; 33 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -320,12 +320,19 @@ That took several find → fix → re-measure loops, which is exactly what this 
     pattern candidate; `[SysEntryPointAttribute(true)]`, the default (no attribute) and a commented-out attribute
     are not flagged. No existing detector covered this (the security graph's "entry point" is role→privilege
     metadata, not an X++ code check), so it is additive. X++ now scores 100% including missing_authorization.
+30. **X++ insecure temporary file (CWE-377)** added one more X++ security family: **insecure temporary file**
+    (`insecure_temp_file`) — a temporary file created with a predictable name (`System.IO.Path::GetTempFileName()`,
+    which returns a predictably-named file with a creation/use race) or in a fixed, world-writable location
+    (a hard-coded `C:\Temp\...` / `C:\Windows\Temp\...` / `/tmp/...` path literal an attacker can predict and
+    pre-create). A single-line pattern candidate; a cryptographically random name (`GetRandomFileName`), a
+    per-user / configured directory, and a commented-out path are not flagged. No existing detector covered
+    CWE-377, so it is additive. X++ now scores 100% including insecure_temp_file.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 367 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 373 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Changed
+- **X++ unsafe-reflection detector now follows a multi-hop data-flow chain (fewer false negatives)** —
+  `XPP-SEC-REFLECT` (CWE-470) flags a `SysDictClass` / `DictClass` whose class id is chosen by user input. It
+  previously resolved the class-id argument through a single assignment; it now traces it transitively through
+  intermediate locals and wrapper calls, so input laundered across several lines
+  (`name = _args.parm();` … `classId = className2Id(name);` … `new SysDictClass(classId)`) is still caught. The
+  walk has a visited guard (reference cycles terminate) and a hop cap. A compile-time `classNum()` literal copied
+  through locals, and a class id from a record's type (`classIdGet(record)`), reach no source and stay unflagged —
+  no new false positives. Benchmark corpus at 381 labelled cases (the `unsafe_reflection` category gained a
+  laundered-input vulnerable case and a laundered-literal safe case); overall precision/recall stay 100%.
+  (`cia/d365/rules.py`; `tests/test_d365_xpp_cmd_path.py`, `cia/benchmark/corpus/xpp/injections.xpp`.)
 - **X++ direct-SQL detector now catches a handed-in connection (fewer false negatives)** — `XPP-SEC-DIRECTSQL`
   (CWE-285) already flagged `new Connection()` / `new UserConnection()`; it now also flags, across lines within a
   brace scope, `<conn>.createStatement()` on a connection whose declared type is `Connection` / `UserConnection`

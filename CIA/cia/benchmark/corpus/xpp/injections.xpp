@@ -260,6 +260,24 @@ class CIABenchmarkInjections
         Object obj = dictClass.makeObject();
     }
 
+    public void vulnUnsafeReflectionLaundered(Args _args)
+    {
+        // The input is laundered through an intermediate local before the className2Id wrap, so the class id is
+        // still attacker-chosen -- a multi-hop data-flow candidate the single-hop resolution used to miss.
+        str className = _args.parm();
+        int classId = className2Id(className);
+        Object obj = new SysDictClass(classId).makeObject(); // BENCH-VULN: unsafe_reflection cwe=CWE-470
+    }
+
+    public void safeReflectionLiteralLaundered()
+    {
+        // A compile-time class literal copied through locals reaches no user input, so it stays safe even though
+        // the class id is assembled across several lines like the vulnerable case above.
+        int baseId = classNum(CustTable);
+        int classId = baseId;
+        Object obj = new SysDictClass(classId).makeObject(); // BENCH-SAFE: unsafe_reflection
+    }
+
     public void vulnInsecureDeserialization(System.IO.Stream _stream)
     {
         // BinaryFormatter reconstructs arbitrary types from the payload -> object injection / code execution.

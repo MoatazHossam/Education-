@@ -1274,16 +1274,38 @@ def find_xpp_directsql(text: str) -> list[dict[str, Any]]:
 _REFLECT_RE = re.compile(r"\bnew\s+(SysDictClass|DictClass)\s*\(", re.IGNORECASE)
 
 
+def _xpp_expr_tainted(code: str, expr: str, before: int, hops: int = 6, seen: frozenset[str] | None = None) -> bool:
+    """Whether ``expr`` carries user input, following bare-variable assignments transitively (not just one hop).
+    ``_resolve_expr`` rewrites a single bare variable to its nearest preceding assignment; this walks the chain,
+    so input laundered through an intermediate local or a wrapper call -- ``name = _args.parm(); id =
+    className2Id(name); new SysDictClass(id)`` -- is still seen. Every identifier in ``expr`` is resolved and
+    recursed into, with a visited set (cycle guard) and a hop cap to bound the walk; a literal or a value from a
+    record's type resolves to no source and stays untainted."""
+    if any(s in expr.lower() for s in _XPP_SOURCES):
+        return True
+    if hops <= 0:
+        return False
+    seen = seen or frozenset()
+    for ident in set(re.findall(r"[A-Za-z_]\w*", expr)):
+        if ident in seen:
+            continue
+        resolved = _resolve_expr(code, ident, before)
+        if resolved != ident and _xpp_expr_tainted(code, resolved, before, hops - 1, seen | {ident}):
+            return True
+    return False
+
+
 def find_xpp_reflection(text: str) -> list[dict[str, Any]]:
     """Unsafe-reflection candidates in one source block: a ``SysDictClass`` / ``DictClass`` instantiated with a
-    class id derived from user input, so ``makeObject()`` can construct an attacker-chosen class. Comment-aware,
-    element-scoped text analysis; a hit is a data-flow *candidate*, not proof the class is attacker-controlled."""
+    class id derived from user input, so ``makeObject()`` can construct an attacker-chosen class. The class-id
+    argument is traced through intermediate locals and wrapper calls (``className2Id`` / ``classIdGet``)
+    transitively, so input laundered across several assignments is still caught. Comment-aware, element-scoped
+    text analysis; a hit is a data-flow *candidate*, not proof the class is attacker-controlled."""
     code = _blank_xpp_comments(text)
     out: list[dict[str, Any]] = []
     for m in _REFLECT_RE.finditer(code):
         arg = _first_arg(_xpp_arg(code, m.end() - 1))
-        eff = _resolve_expr(code, arg, m.start())
-        if any(s in eff.lower() for s in _XPP_SOURCES):
+        if _xpp_expr_tainted(code, arg, m.start()):
             out.append({"line": code.count("\n", 0, m.start()) + 1, "tainted": True, "sink": m.group(1),
                         "category": "unsafe_reflection", "cwe": "CWE-470", "rule_id": "XPP-SEC-REFLECT",
                         "basis": "data_flow", "detection": True})

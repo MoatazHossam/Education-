@@ -114,6 +114,7 @@ CWE_NAMES: dict[str, str] = {
     "CWE-94": "Code Injection",
     "CWE-95": "Eval Injection",
     "CWE-98": "PHP Remote/Local File Inclusion",
+    "CWE-117": "Improper Output Neutralization for Logs (Log Injection)",
     "CWE-119": "Improper Restriction of Memory Buffer Operations",
     "CWE-125": "Out-of-bounds Read",
     "CWE-190": "Integer Overflow or Wraparound",
@@ -192,16 +193,18 @@ EXTRA_DETECTORS: tuple[ExtraDetector, ...] = (
     ExtraDetector(
         "data-flow", "cia-d365-xpp",
         cwes=frozenset({"CWE-89", "CWE-94", "CWE-78", "CWE-22", "CWE-918", "CWE-90", "CWE-79", "CWE-643", "CWE-601",
-                        "CWE-93", "CWE-611", "CWE-284", "CWE-285", "CWE-470", "CWE-502", "CWE-327", "CWE-328",
-                        "CWE-798", "CWE-338"}),
+                        "CWE-93", "CWE-117", "CWE-611", "CWE-284", "CWE-285", "CWE-470", "CWE-502", "CWE-327",
+                        "CWE-328", "CWE-798", "CWE-338", "CWE-321", "CWE-532"}),
         note="X++ (Dynamics 365 F&O) security candidates: dynamic-code injection reaching "
         "executeQuery/executeUpdate (SQL), runBuf/evalBuf (code), WinAPI::createProcess/Process::Start (command), "
         "TextIo/BinaryIo/System.IO (path), System.Net WebRequest/WebClient/HttpClient (SSRF), a .NET "
         "DirectorySearcher filter (LDAP/AD injection -- new DirectorySearcher(...) / set_Filter(...)), an "
         "unencoded HTML sink (cross-site scripting -- a FormHtmlControl setHtml()/set_Html() setter or a raw "
         "Response.Write), an XPath expression reaching SelectNodes()/SelectSingleNode() (XPath injection), a "
-        "redirect target reaching Response.Redirect()/set_RedirectLocation() (open redirect) and an e-mail header "
-        "(addTo/setSubject/setFrom or a .NET MailMessage header setter -- SMTP header injection); query range "
+        "redirect target reaching Response.Redirect()/set_RedirectLocation() (open redirect), an e-mail header "
+        "(addTo/setSubject/setFrom or a .NET MailMessage header setter -- SMTP header injection) and a log entry "
+        "written from input to info()/warning()/error()/infolog.add()/Debug::printDebug() without CR/LF "
+        "neutralisation (log injection / forging); query range "
         "injection (user input in a QueryBuildRange/QueryFilter value() without queryValue/SysQuery::value "
         "escaping); direct SQL via Connection/UserConnection that bypasses the AOS data-security layer "
         "(table/field/record/company); unsafe reflection (SysDictClass/DictClass instantiating an input-chosen "
@@ -212,8 +215,12 @@ EXTRA_DETECTORS: tuple[ExtraDetector, ...] = (
         "\"...\"` are covered by the generic secrets scanner); insecure randomness (a security value -- token / "
         "salt / nonce / OTP / session -- built on the same statement as a non-cryptographic PRNG, .NET System.Random "
         "or the X++ RandomGenerate class); unsafe XML parser configuration (DtdProcessing::Parse / non-null "
-        "XmlResolver -> XXE); and cross-company access that crosses the legal-entity (DataAreaId) isolation boundary "
-        "(unrestricted crossCompany / input-chosen changeCompany). Element-scoped, comment/string-aware text "
+        "XmlResolver -> XXE); cross-company access that crosses the legal-entity (DataAreaId) isolation boundary "
+        "(unrestricted crossCompany / input-chosen changeCompany); a hard-coded cryptographic key / IV / salt handed "
+        "to a .NET cipher key/IV setter or a Rfc2898DeriveBytes/PasswordDeriveBytes KDF (distinct from the "
+        "credential and algorithm families); and a secret-looking value (password / token / connection string / key) "
+        "written to a log sink (sensitive data in logs). The generic CWE-321 / CWE-532 rules are committed-file "
+        "classifiers, so these X++ code-level detectors are additive. Element-scoped, comment/string-aware text "
         "analysis.",
         languages=frozenset({"xpp"}),
     ),

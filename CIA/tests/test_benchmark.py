@@ -100,9 +100,10 @@ def test_run_benchmark_on_default_corpus():
     # C# and X++ (BinaryFormatter / NetDataContractSerializer flagged; DataContractSerializer / XmlSerializer not).
     assert m["by_category"]["deserialization"]["recall"] == 1.0
     assert m["by_category"]["deserialization"]["precision"] == 1.0
-    # X++ / D365 injection (SQL/code/command/path/SSRF/LDAP/XSS/XPath/open-redirect/e-mail-header) + unsafe-XML
-    # (XXE) are scored from the shipping D365 detectors. ssrf, ldap, xss, xpath, open_redirect, email and xxe
-    # precision additionally exercises the X++ safe look-alikes.
+    # X++ / D365 injection (SQL/code/command/path/SSRF/LDAP/XSS/XPath/open-redirect/e-mail-header/log) + unsafe-XML
+    # (XXE) + hard-coded crypto keys + sensitive-data-in-logs are scored from the shipping D365 detectors. ssrf,
+    # ldap, xss, xpath, open_redirect, email, log_injection, hardcoded_crypto_key, sensitive_log and xxe precision
+    # additionally exercises the X++ safe look-alikes.
     assert m["by_category"]["code_injection"]["precision"] == 1.0
     assert m["by_category"]["path_traversal"]["recall"] == 1.0
     assert m["by_category"]["path_traversal"]["precision"] == 1.0
@@ -124,6 +125,18 @@ def test_run_benchmark_on_default_corpus():
     # flagged, a static / non-input header not.
     assert m["by_category"]["email_injection"]["recall"] == 1.0
     assert m["by_category"]["email_injection"]["precision"] == 1.0
+    # Log injection / forging (CWE-117): a log entry (info/error/infolog.add) built from a user-input getter
+    # flagged, a static / internal-counter log not.
+    assert m["by_category"]["log_injection"]["recall"] == 1.0
+    assert m["by_category"]["log_injection"]["precision"] == 1.0
+    # Hard-coded cryptographic key (CWE-321): a literal key/IV/salt handed to a .NET cipher / KDF flagged, a
+    # vault / placeholder / variable key not.
+    assert m["by_category"]["hardcoded_crypto_key"]["recall"] == 1.0
+    assert m["by_category"]["hardcoded_crypto_key"]["precision"] == 1.0
+    # Sensitive data in logs (CWE-532): a secret-looking value logged flagged, a keyword only in the message /
+    # a non-secret variable not.
+    assert m["by_category"]["sensitive_log"]["recall"] == 1.0
+    assert m["by_category"]["sensitive_log"]["precision"] == 1.0
     assert m["by_category"]["xxe"]["precision"] == 1.0
     # X++ cross-company / legal-entity isolation (CWE-284): unrestricted crossCompany + input-chosen changeCompany
     # flagged, company-restricted / literal-company look-alikes not.

@@ -22,6 +22,24 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O log-injection, hard-coded-cryptographic-key and sensitive-data-in-logs detection
+  (roadmap: "unrivalled" X++ security slice)** — adds three more X++ security families, taking the X++ security
+  layer to twenty-two families: `XPP-SEC-LOGINJECT` (**CWE-117**) for user input written to a log sink
+  (`info` / `warning` / `error` / `checkFailed`, `infolog.add`, `Debug::printDebug`) without neutralising CR/LF —
+  a data-flow family reusing the injection machinery (with `all_args`, since the message is often the second
+  argument of `infolog.add(enum, msg)`), **data-flow** when a user-input getter feeds (or is passed directly as)
+  the message else a **pattern**; `XPP-SEC-CRYPTOKEY` (**CWE-321**) for a literal key / IV / salt (`GetBytes("…")`
+  or a literal KDF argument) handed to a .NET cipher key/IV setter (`set_Key` / `set_IV`) or a `Rfc2898DeriveBytes`
+  / `PasswordDeriveBytes` KDF — a **pattern** family distinct from the credential family (CWE-798, a password to a
+  credential sink) and the algorithm family (CWE-327, a broken algorithm); and `XPP-SEC-LOGLEAK` (**CWE-532**) for a
+  secret-looking value (password / token / connection string / key) written to a log sink — a **pattern**
+  (name-based) family. The generic CWE-321 / CWE-532 rules are committed-*file* classifiers (a file named like a
+  private key; a shell-history file), never X++ code, so all three are additive. Wired into `find_xpp_security`,
+  the D365 phase (three new diagnostics) and the coverage matrix (`cia-d365-xpp` now also maps CWE-117 / CWE-321 /
+  CWE-532; `CWE_NAMES` gains CWE-117). Three new benchmark categories (`log_injection` / `hardcoded_crypto_key` /
+  `sensitive_log`); corpus at 343 labelled cases (29 categories), each new category and overall precision 100% /
+  recall 100%, 0 unmatched. Unit tests, benchmark assertions and docs updated. (`cia/d365/rules.py`,
+  `cia/d365/phase.py`, `cia/coverage/reference.py`, corpus + tests.)
 - **X++ / Dynamics 365 F&O XPath-injection, open-redirect and e-mail/SMTP-header-injection detection (roadmap:
   "unrivalled" X++ security slice)** — adds three more X++ dynamic-code injection families (the eighth, ninth and
   tenth): `XPP-SEC-XPATH` (**CWE-643**) for an XPath expression built from input reaching `SelectNodes()` /

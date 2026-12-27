@@ -75,14 +75,16 @@ tools or partially analysed files). This page lists the standing ones.
   `WinAPI::createProcess`/`Process::Start`, path `TextIo`/`BinaryIo`/`System.IO`, SSRF `System.Net`
   `WebRequest`/`WebClient`/`HttpClient`, LDAP/AD `DirectorySearcher`/`set_Filter`, XSS `setHtml`/`set_Html`/
   `set_InnerHtml`/`Response.Write`, XPath `SelectNodes`/`SelectSingleNode`, open-redirect `Response.Redirect`/
-  `set_RedirectLocation`, e-mail-header `addTo`/`setSubject`/`MailMessage` setters) is comment- and string-aware
+  `set_RedirectLocation`, e-mail-header `addTo`/`setSubject`/`MailMessage` setters, log `info`/`warning`/`error`/
+  `checkFailed`/`infolog.add`/`Debug::printDebug`) is comment- and string-aware
   text analysis scoped to one AOT element
-  (`XPP-SEC-SQLI`/`-EXEC`/`-CMDI`/`-PATH`/`-SSRF`/`-LDAP`/`-XSS`/`-XPATH`/`-REDIRECT`/`-MAILHEADER`). Variable
-  tracking follows the assignment nearest *before* the
+  (`XPP-SEC-SQLI`/`-EXEC`/`-CMDI`/`-PATH`/`-SSRF`/`-LDAP`/`-XSS`/`-XPATH`/`-REDIRECT`/`-MAILHEADER`/`-LOGINJECT`).
+  Variable tracking follows the assignment nearest *before* the
   sink; it does not resolve values passed across methods, through fields/tables, or returned from helper functions,
   and a flagged finding is a *candidate*, not proof the input is attacker-controlled. A finding is raised at higher
   confidence (`tainted`, data-flow) only when a known D365 user-input getter (form control, dialog field,
-  `args`/`parm`, web/OData request) feeds the argument — for SSRF, XSS, XPath, open-redirect and e-mail-header,
+  `args`/`parm`, web/OData request) feeds the argument — for SSRF, XSS, XPath, open-redirect, e-mail-header and
+  log injection,
   this includes a value taken wholly from
   an input getter, not only a concatenated one; otherwise it is a dynamic-code *pattern*. For LDAP the detector
   does not model an LDAP-filter escaper, so an input value escaped for RFC 4515 before reaching the filter is still
@@ -92,10 +94,22 @@ tools or partially analysed files). This page lists the standing ones.
   ends in `Response` (e.g. `httpResponse.Write`), so a response reached through a chained getter such as
   `get_Response().Write` is missed. Likewise, the XPath detector models no XPath-variable binding / escaper, the
   open-redirect detector no allow-list check (and its sink is matched only on a `*Response.Redirect` receiver or
-  `set_RedirectLocation`), and the e-mail-header detector no CR/LF stripper — so a value sanitised by one of those
-  before the sink is still rated `tainted` (a candidate to review, not proof). The analysis is intraprocedural
+  `set_RedirectLocation`), the e-mail-header detector no CR/LF stripper, and the log-injection detector no CR/LF
+  stripper either (so a value with newlines removed before it is logged is still rated `tainted`) — so a value
+  sanitised by one of those before the sink is still rated `tainted` (a candidate to review, not proof). The
+  analysis is intraprocedural
   text matching, so a value laundered through a sanitiser/validator CIA does not model, or through control flow it
   cannot see, may be mis-rated.
+- X++ hard-coded cryptographic keys (`XPP-SEC-CRYPTOKEY`, CWE-321) and sensitive-data-in-logs (`XPP-SEC-LOGLEAK`,
+  CWE-532) are *pattern* checks, not taint. CRYPTOKEY flags a literal key/IV/salt (via `GetBytes("…")` or a literal
+  KDF argument) handed to a .NET cipher key/IV setter or a `Rfc2898DeriveBytes`/`PasswordDeriveBytes` KDF; a key
+  loaded indirectly (a byte array built elsewhere, or read from a vault/config without a literal on the sink line)
+  is not flagged, and the literal check skips placeholders (`<key>`, `${…}`). LOGLEAK flags a secret-looking
+  *identifier* (password / token / connection string / key) on a log-sink line; it is a name-based heuristic, so a
+  secret in a differently-named variable is missed and a non-secret value in a secret-named one is a candidate to
+  review, not proof. Both are single-line, element-scoped. The generic CWE-321/CWE-532 rules are committed-*file*
+  classifiers (a file named like a private key; a shell-history file), so these X++ code-level detectors are
+  additive, not a duplicate.
 - X++ unsafe-XML (XXE, `XPP-SEC-XXE`, CWE-611) is a *configuration* check, not taint: it flags an XML reader or
   document explicitly set to resolve DTDs/external entities (`DtdProcessing::Parse`, or an `XmlResolver` left
   non-null) and treats the hardened forms (`Prohibit`/`Ignore`, `XmlResolver = null`) as safe. It reasons about the

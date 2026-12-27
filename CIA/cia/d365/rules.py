@@ -1389,24 +1389,52 @@ _WEAKCRYPTO_RULES: list[tuple[re.Pattern[str], str]] = [
 ]
 
 
+# Cross-line: the algorithm name handed to a factory as a bare *variable* rather than a literal
+# (`str algo = "MD5"; CryptoConfig::CreateFromName(algo);`). Resolving the variable to its nearest assignment and
+# matching the normalised name against the known-weak set catches it; the name set is the guard, so a factory call
+# whose variable resolves to a strong name (SHA-256, AES) or anything else is not flagged.
+_WEAKCRYPTO_CREATE_VAR_RE = re.compile(r"\b(?:CreateFromName|Create)\s*\(\s*([A-Za-z_]\w*)\s*\)", re.IGNORECASE)
+_WEAKCRYPTO_LITERAL_RE = re.compile(r'^\s*"([^"]*)"\s*$')
+_WEAKCRYPTO_NAME_CWE: dict[str, str] = {
+    "MD5": "CWE-328", "MD4": "CWE-328", "MD2": "CWE-328", "SHA1": "CWE-328", "SHA0": "CWE-328",
+    "RIPEMD160": "CWE-328", "RIPEMD": "CWE-328",
+    "DES": "CWE-327", "TRIPLEDES": "CWE-327", "3DES": "CWE-327", "DESEDE": "CWE-327",
+    "RC2": "CWE-327", "RC4": "CWE-327", "ARCFOUR": "CWE-327",
+}
+
+
 def find_xpp_weakcrypto(text: str) -> list[dict[str, Any]]:
     """Weak-cryptography candidates in one source block: a broken hash (MD5 / SHA-1 / RIPEMD), a weak cipher
-    (DES / 3DES / RC2 / RC4) or ECB mode, named through the .NET crypto classes X++ calls. A pattern candidate --
-    the algorithm is the risk, independent of data flow; strong algorithms (SHA-256+/SHA-3, AES) and modes
-    (CBC/GCM/CTR) are not flagged. At most one hit per line."""
+    (DES / 3DES / RC2 / RC4) or ECB mode, named through the .NET crypto classes X++ calls -- the name given as a
+    literal, or, across lines, through a local whose nearest assignment is a weak-algorithm name string
+    (``str algo = "MD5"; ...CreateFromName(algo)``). A pattern candidate -- the algorithm is the risk, independent
+    of data flow; strong algorithms (SHA-256+/SHA-3, AES) and modes (CBC/GCM/CTR) are not flagged. At most one hit
+    per line."""
     code = _blank_xpp_comments(text)
     seen: set[int] = set()
     out: list[dict[str, Any]] = []
-    for patt, cwe in _WEAKCRYPTO_RULES:
-        for m in patt.finditer(code):
-            line = code.count("\n", 0, m.start()) + 1
-            if line in seen:
-                continue
+
+    def add(line: int, sink: str, cwe: str) -> None:
+        if line not in seen:
             seen.add(line)
-            sink = m.group(1)
-            sink = "ECB mode" if sink.upper() == "ECB" else sink.upper()
             out.append({"line": line, "tainted": False, "sink": sink, "category": "insecure_crypto",
                         "cwe": cwe, "rule_id": "XPP-SEC-WEAKCRYPTO", "basis": "pattern", "detection": True})
+
+    for patt, cwe in _WEAKCRYPTO_RULES:
+        for m in patt.finditer(code):
+            sink = m.group(1)
+            add(code.count("\n", 0, m.start()) + 1, "ECB mode" if sink.upper() == "ECB" else sink.upper(), cwe)
+    for m in _WEAKCRYPTO_CREATE_VAR_RE.finditer(code):
+        resolved = _resolve_expr(code, m.group(1), m.start())
+        if resolved == m.group(1):
+            continue
+        lm = _WEAKCRYPTO_LITERAL_RE.match(resolved.strip())
+        if not lm:
+            continue
+        name = lm.group(1).strip().upper().replace("-", "")
+        cwe = _WEAKCRYPTO_NAME_CWE.get(name)
+        if cwe:
+            add(code.count("\n", 0, m.start()) + 1, name, cwe)
     return sorted(out, key=lambda h: h["line"])
 
 
@@ -1519,16 +1547,31 @@ _CRYPTOKEY_LITERAL_RE = re.compile(
     re.IGNORECASE)
 _CRYPTOKEY_CSPRNG_RE = re.compile(r"RNGCryptoServiceProvider|RandomNumberGenerator|KeyVault|getSecret|fromConfig",
                                   re.IGNORECASE)
+# Cross-line: a cipher key/IV setter handed a bare *variable* whose nearest assignment builds the key material from
+# a literal (`var key = Encoding::get_UTF8().GetBytes("...");` … `aes.set_Key(key);`). The literal is on the
+# assignment line, the sink on another, so the same-line scan above (and the generic secrets scanner, which only
+# classifies a literal as a crypto key when the `set_` sink is on the same line) both miss it.
+_CRYPTOKEY_SETTER_VAR_RE = re.compile(r"\.\s*set_(Key|IV)\s*\(\s*([A-Za-z_]\w*)\s*\)", re.IGNORECASE)
 
 
 def find_xpp_cryptokey(text: str) -> list[dict[str, Any]]:
     """Hard-coded-cryptographic-key candidates in one source block: a literal key / IV / salt (via ``GetBytes("...")``
     or a literal key-derivation constructor argument) handed to a .NET cipher key/IV setter or a
-    ``Rfc2898DeriveBytes`` / ``PasswordDeriveBytes`` KDF. A pattern candidate -- the constant key is the risk,
-    independent of data flow. A key read from a vault / config / secure RNG on the same line is not flagged, nor is
-    a placeholder (``<key>`` / ``${...}``) or empty literal. At most one hit per line."""
+    ``Rfc2898DeriveBytes`` / ``PasswordDeriveBytes`` KDF -- directly on the sink line, or, across lines, through a
+    local whose nearest assignment builds the key material from such a literal (``var key = ...GetBytes("...");``
+    ``aes.set_Key(key);``). A pattern candidate -- the constant key is the risk, independent of data flow. A key
+    read from a vault / config / secure RNG, or a variable resolving to one, is not flagged, nor is a placeholder
+    (``<key>`` / ``${...}``) or empty literal. At most one hit per line."""
     code = _blank_xpp_comments(text)
+    seen: set[int] = set()
     out: list[dict[str, Any]] = []
+
+    def add(line: int, sink: str) -> None:
+        if line not in seen:
+            seen.add(line)
+            out.append({"line": line, "tainted": False, "sink": sink, "category": "hardcoded_crypto_key",
+                        "cwe": "CWE-321", "rule_id": "XPP-SEC-CRYPTOKEY", "basis": "pattern", "detection": True})
+
     for idx, line in enumerate(code.split("\n"), start=1):
         m = _CRYPTOKEY_SINK_RE.search(line)
         if not m or _CRYPTOKEY_CSPRNG_RE.search(line):
@@ -1536,10 +1579,15 @@ def find_xpp_cryptokey(text: str) -> list[dict[str, Any]]:
         lit = _CRYPTOKEY_LITERAL_RE.search(line)
         if not lit or not _hardcred_is_literal_secret(next(g for g in lit.groups() if g is not None)):
             continue
-        sink = f"set_{m.group(1)}" if m.group(1) else m.group(2)
-        out.append({"line": idx, "tainted": False, "sink": sink, "category": "hardcoded_crypto_key",
-                    "cwe": "CWE-321", "rule_id": "XPP-SEC-CRYPTOKEY", "basis": "pattern", "detection": True})
-    return out
+        add(idx, f"set_{m.group(1)}" if m.group(1) else m.group(2))
+    for m in _CRYPTOKEY_SETTER_VAR_RE.finditer(code):
+        resolved = _resolve_expr(code, m.group(2), m.start())
+        if resolved == m.group(2) or _CRYPTOKEY_CSPRNG_RE.search(resolved):
+            continue
+        lit = _CRYPTOKEY_LITERAL_RE.search(resolved)
+        if lit and _hardcred_is_literal_secret(next(g for g in lit.groups() if g is not None)):
+            add(code.count("\n", 0, m.start()) + 1, f"set_{m.group(1)}")
+    return sorted(out, key=lambda h: h["line"])
 
 
 # Sensitive data written to a log: a secret-looking identifier (password / token / secret / connection string /

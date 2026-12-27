@@ -102,9 +102,14 @@ tools or partially analysed files). This page lists the standing ones.
   cannot see, may be mis-rated.
 - X++ hard-coded cryptographic keys (`XPP-SEC-CRYPTOKEY`, CWE-321) and sensitive-data-in-logs (`XPP-SEC-LOGLEAK`,
   CWE-532) are *pattern* checks, not taint. CRYPTOKEY flags a literal key/IV/salt (via `GetBytes("…")` or a literal
-  KDF argument) handed to a .NET cipher key/IV setter or a `Rfc2898DeriveBytes`/`PasswordDeriveBytes` KDF; a key
-  loaded indirectly (a byte array built elsewhere, or read from a vault/config without a literal on the sink line)
-  is not flagged, and the literal check skips placeholders (`<key>`, `${…}`). LOGLEAK flags a secret-looking
+  KDF argument) handed to a .NET cipher key/IV setter or a `Rfc2898DeriveBytes`/`PasswordDeriveBytes` KDF; it also
+  resolves a key/IV variable one hop to its nearest assignment, so key bytes built from a literal into a local
+  (`var key = …GetBytes("…"); aes.set_Key(key);`) are caught — a cross-line shape the generic secrets scanner
+  misses, as that scanner only classifies a literal as a crypto key when the `set_` sink is on the same line. A
+  key/IV variable resolving to a vault/config lookup, a secure RNG, a placeholder (`<key>`, `${…}`) or an empty
+  literal is not flagged. The cross-line resolution is a single nearest-preceding assignment (not full data-flow)
+  and covers the `set_Key`/`set_IV` setters only, so a key built over several hops, or a KDF whose literal salt is
+  passed by variable, can still be missed. LOGLEAK flags a secret-looking
   *identifier* (password / token / connection string / key) on a log-sink line; it is a name-based heuristic, so a
   secret in a differently-named variable is missed and a non-secret value in a secret-named one is a candidate to
   review, not proof. Both are single-line, element-scoped. The generic CWE-321/CWE-532 rules are committed-*file*
@@ -203,10 +208,13 @@ tools or partially analysed files). This page lists the standing ones.
   weak cipher (DES / 3DES / RC2 / RC4) or ECB mode named through the .NET crypto classes — a `new <provider>()`,
   a `<algo>::Create()`, a `CreateFromName("...")` string, or `CipherMode::ECB`. It is a *pattern* detector (the
   algorithm is the risk, not data flow) and leaves strong algorithms (SHA-256+/SHA-3, AES) and modes (CBC/GCM/CTR)
-  alone. It matches literal algorithm names only: an algorithm read from configuration or chosen at runtime is not
-  traced, a weak provider reached through a non-standard wrapper can be missed, and a `Create("…")` factory on an
-  unrelated object whose string argument happens to be a weak-algorithm name could be mis-flagged. It does not
-  judge *use* — a broken hash computed for a non-security checksum is still reported as a candidate to review.
+  alone. Besides a literal algorithm name in the call, it resolves an algorithm name passed to
+  `CreateFromName`/`Create` through a local one hop to its nearest assignment (`str algo = "MD5"; …CreateFromName`
+  `(algo)`), with the known-weak-name set as the guard so a strong or unrelated name is not flagged. An algorithm
+  read from configuration, assembled over several hops or chosen at runtime beyond that one assignment is not
+  traced, a weak provider reached through a non-standard wrapper can be missed, and a `Create(var)` whose variable
+  resolves to a weak-algorithm-name string on an unrelated object could be mis-flagged. It does not judge *use* —
+  a broken hash computed for a non-security checksum is still reported as a candidate to review.
 - X++ hard-coded credentials (`XPP-SEC-HARDCRED`, CWE-798) flags a password passed to a .NET credential sink —
   `set_Password(...)` or `new NetworkCredential(user, ...)` — either as a string literal in the call or, across
   lines, as a bare local variable whose nearest preceding assignment is a literal (`str v = "..."; cred`

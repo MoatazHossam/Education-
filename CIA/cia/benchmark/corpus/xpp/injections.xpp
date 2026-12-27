@@ -346,6 +346,20 @@ class CIABenchmarkInjections
         return System.Security.Cryptography.CryptoConfig::CreateFromName("SHA256"); // BENCH-SAFE: insecure_crypto
     }
 
+    public System.Object vulnWeakCipherByNameViaLocal()
+    {
+        // The algorithm name is chosen into a local first, so the literal is not on the factory line.
+        str algo = "RC4";
+        return System.Security.Cryptography.CryptoConfig::CreateFromName(algo); // BENCH-VULN: insecure_crypto cwe=CWE-327
+    }
+
+    public System.Object safeStrongHashByNameViaLocal()
+    {
+        // Same shape as above but the name resolves to a strong algorithm, so it is not flagged.
+        str algo = "SHA256";
+        return System.Security.Cryptography.CryptoConfig::CreateFromName(algo); // BENCH-SAFE: insecure_crypto
+    }
+
     public void vulnHardcodedPasswordSetter(System.Net.NetworkCredential _cred)
     {
         _cred.set_Password("P@ssw0rd123!"); // BENCH-VULN: hardcoded_secret cwe=CWE-798
@@ -665,6 +679,20 @@ class CIABenchmarkInjections
     public void safeCryptoSaltFromVar(str _password, System.Byte[] _saltBytes)
     {
         var kdf = new System.Security.Cryptography.Rfc2898DeriveBytes(_password, _saltBytes); // BENCH-SAFE: hardcoded_crypto_key
+    }
+
+    public void vulnCryptoKeyViaLocal(System.Security.Cryptography.Aes _aes)
+    {
+        // The key bytes are built from a literal into a local first, then handed to the cipher on a later line.
+        var key = System.Text.Encoding::get_UTF8().GetBytes("HardCodedAesKey1");
+        _aes.set_Key(key); // BENCH-VULN: hardcoded_crypto_key cwe=CWE-321
+    }
+
+    public void safeCryptoKeyFromVaultViaLocal(System.Security.Cryptography.Aes _aes)
+    {
+        // Same shape but the local is filled from the key vault, so resolving it reaches no literal.
+        var key = this.keyBytesFromKeyVault();
+        _aes.set_Key(key); // BENCH-SAFE: hardcoded_crypto_key
     }
 
     // ---- Sensitive data in logs (CWE-532): a secret-looking value written to a log sink.

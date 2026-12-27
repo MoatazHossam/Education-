@@ -718,6 +718,20 @@ class CIABenchmarkInjections
         info("No elevation performed"); // BENCH-SAFE: unnecessary_privilege
     }
 
+    public void vulnPrivAssertCrossLine(str _sqlStatement)
+    {
+        // The permission is built into a local, then asserted on a later line (cross-line candidate).
+        SqlStatementExecutePermission perm = new SqlStatementExecutePermission(_sqlStatement, 1);
+        perm.assert(); // BENCH-VULN: unnecessary_privilege cwe=CWE-250
+    }
+
+    public void safePrivDemandCrossLine()
+    {
+        // The permission is built into a local, but only demanded (checked), never asserted (no elevation).
+        InteropPermission perm = new InteropPermission(InteropKind::ClrInterop);
+        perm.demand(); // BENCH-SAFE: unnecessary_privilege
+    }
+
     // ---- exception exposure: an exception stack trace / ToString() written to a user-facing log (CWE-209) ----
 
     public void vulnExcExposeToString(System.Exception _ex)
@@ -750,6 +764,20 @@ class CIABenchmarkInjections
     {
         // Debug::printDebug is a developer-only sink, not surfaced to the user.
         Debug::printDebug(_ex.getStackTrace()); // BENCH-SAFE: error_exposure
+    }
+
+    public void vulnExcExposeCrossLine(System.Exception _ex)
+    {
+        // The stack trace is captured into a local, then written to a user-facing log on a later line.
+        str detail = _ex.getStackTrace();
+        error(detail); // BENCH-VULN: error_exposure cwe=CWE-209
+    }
+
+    public void safeExcMessageOnlyCrossLine(System.Exception _ex)
+    {
+        // Only the message is captured into the local, so logging it later discloses no internals.
+        str message = _ex.get_Message();
+        error(message); // BENCH-SAFE: error_exposure
     }
 
     // ---- missing authorization: a client-callable entry point disables the server auth check (CWE-862) ----

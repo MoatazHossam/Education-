@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Changed
+- **X++ privilege-assertion and exception-exposure detectors now reason across lines (fewer false negatives)** —
+  `XPP-SEC-PRIVASSERT` (CWE-250) now also flags a Code Access Security permission built into a local and asserted
+  on a later line (`perm = new SqlStatementExecutePermission(...);` … `perm.assert();`), and `XPP-SEC-EXCEXPOSE`
+  (CWE-209) now also flags an exception stack trace / `ToString()` captured into a local and written to a
+  user-facing log later (`str d = ex.getStackTrace();` … `error(d);`), in addition to the original same-line
+  forms. Each tracks the local only within its brace scope, so a same-named local reused in another method is not
+  matched — no new false positives. The `revertAssert()` / `.demand()` and message-only (`get_Message()`) safe
+  counterparts are still not flagged. Benchmark corpus at 377 labelled cases (the `unnecessary_privilege` and
+  `error_exposure` categories each gained a cross-line vulnerable + safe case); overall precision/recall stay 100%.
+  (`cia/d365/rules.py`; `tests/test_d365_xpp_cmd_path.py`, `tests/test_benchmark.py`,
+  `cia/benchmark/corpus/xpp/injections.xpp`.)
 - **Architecture diagrams (.drawio) redesigned for clarity** — the `CIA_Architecture_<RUN>.drawio` pages now read as
   professional diagrams in diagrams.net: **ERDs render as proper entity tables** (a coloured header bar + one row per
   column, primary keys marked) joined by **crow's-foot** foreign-key edges; every box is **sized to its content** with

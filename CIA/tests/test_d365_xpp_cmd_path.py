@@ -1,21 +1,24 @@
-"""X++ command-injection, path-traversal, SSRF, LDAP/AD-injection, XSS, XPath-injection, open-redirect and
-e-mail/SMTP-header-injection taint, unsafe-XML (XXE) configuration,
+"""X++ command-injection, path-traversal, SSRF, LDAP/AD-injection, XSS, XPath-injection, open-redirect,
+e-mail/SMTP-header-injection and log-injection taint, hard-coded cryptographic keys, sensitive data in logs,
+unsafe-XML (XXE) configuration,
 cross-company (legal-entity isolation) access, query range injection, direct-SQL (AOS security bypass), unsafe
 reflection, insecure deserialization, weak cryptography, hard-coded credentials, insecure randomness (weak PRNG),
 the unified X++ security finder and comment stripping.
 
 See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_dynamic_ldap / find_dynamic_xss /
-find_dynamic_xpath / find_dynamic_redirect / find_dynamic_mailheader / find_xpp_xxe / find_xpp_xcompany /
+find_dynamic_xpath / find_dynamic_redirect / find_dynamic_mailheader / find_dynamic_loginject / find_xpp_cryptokey /
+find_xpp_logleak / find_xpp_xxe / find_xpp_xcompany /
 find_xpp_qrange / find_xpp_directsql / find_xpp_reflection /
 find_xpp_deserialization / find_xpp_weakcrypto / find_xpp_hardcred / find_xpp_weakrand / find_xpp_security and the
-d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -LDAP / -XSS / -XPATH / -REDIRECT / -MAILHEADER / -XXE / -XCOMPANY /
--QRANGE / -DIRECTSQL / -REFLECT / -DESER / -WEAKCRYPTO / -HARDCRED / -WEAKRAND)."""
+d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -LDAP / -XSS / -XPATH / -REDIRECT / -MAILHEADER / -LOGINJECT / -CRYPTOKEY /
+-LOGLEAK / -XXE / -XCOMPANY / -QRANGE / -DIRECTSQL / -REFLECT / -DESER / -WEAKCRYPTO / -HARDCRED / -WEAKRAND)."""
 
 from __future__ import annotations
 
 from cia.d365.rules import (
     find_dynamic_cmd,
     find_dynamic_ldap,
+    find_dynamic_loginject,
     find_dynamic_mailheader,
     find_dynamic_path,
     find_dynamic_redirect,
@@ -23,10 +26,12 @@ from cia.d365.rules import (
     find_dynamic_ssrf,
     find_dynamic_xpath,
     find_dynamic_xss,
+    find_xpp_cryptokey,
     find_xpp_deserialization,
     find_xpp_directsql,
     find_xpp_hardcred,
     find_xpp_injections,
+    find_xpp_logleak,
     find_xpp_qrange,
     find_xpp_reflection,
     find_xpp_security,
@@ -630,6 +635,84 @@ def test_find_xpp_security_merges_xpath_redirect_mailheader():
         assert by_rule[rid]["category"] == category
         assert by_rule[rid]["cwe"] == cwe
         assert by_rule[rid]["basis"] == "data_flow" and by_rule[rid]["detection"] is True
+
+
+# ----------------------------------------------------------------- log injection / forging (CWE-117)
+def test_loginject_user_input_is_tainted():
+    direct = find_dynamic_loginject("info(_args.parm());")
+    assert len(direct) == 1 and direct[0]["tainted"] is True and direct[0]["sink"] == "info"
+    concat = find_dynamic_loginject('error("search " + _ctrl.valueStr());')
+    assert len(concat) == 1 and concat[0]["tainted"] is True and concat[0]["sink"] == "error"
+    # the logged message is the SECOND argument of infolog.add(enum, msg): all_args must reach it
+    infolog = find_dynamic_loginject('infolog.add(SysInfologEnum::Info, this.webRequest().queryValue("f"));')
+    assert len(infolog) == 1 and infolog[0]["tainted"] is True and infolog[0]["sink"] == "infolog.add"
+    dbg = find_dynamic_loginject("Debug::printDebug(_args.parm());")
+    assert len(dbg) == 1 and dbg[0]["tainted"] is True and dbg[0]["sink"] == "Debug::printDebug"
+
+
+def test_loginject_dynamic_without_source_is_pattern_not_detection():
+    r = find_dynamic_loginject('info(strFmt("processed %1 rows", _localCount));')
+    assert len(r) == 1 and r[0]["tainted"] is False
+
+
+def test_loginject_static_not_flagged():
+    for src in (
+        'info("batch job finished");',
+        'infolog.add(SysInfologEnum::Info, this.statusMessage());',  # value from a helper, not input
+    ):
+        assert find_dynamic_loginject(src) == []
+
+
+# ----------------------------------------------------------------- hard-coded cryptographic key (CWE-321)
+def test_cryptokey_literal_key_iv_salt_flagged():
+    key = find_xpp_cryptokey('void a(){ aes.set_Key(Encoding::get_UTF8().GetBytes("HardCodedAesKey1")); }')
+    assert len(key) == 1 and key[0]["sink"] == "set_Key" and key[0]["cwe"] == "CWE-321"
+    iv = find_xpp_cryptokey('void a(){ aes.set_IV(Encoding::get_ASCII().GetBytes("1234567890123456")); }')
+    assert len(iv) == 1 and iv[0]["sink"] == "set_IV"
+    salt = find_xpp_cryptokey('void a(){ var k = new System.Security.Cryptography.Rfc2898DeriveBytes(p, Encoding::get_UTF8().GetBytes("StaticSalt1")); }')
+    assert len(salt) == 1 and salt[0]["sink"] == "Rfc2898DeriveBytes"
+
+
+def test_cryptokey_vault_placeholder_or_variable_not_flagged():
+    for src in (
+        'void a(){ aes.set_Key(this.keyBytesFromKeyVault()); }',           # no literal, vault helper
+        'void a(){ aes.set_Key(Encoding::get_UTF8().GetBytes("${AES_KEY}")); }',  # placeholder literal
+        'void a(){ var k = new Rfc2898DeriveBytes(pwd, saltBytes); }',     # salt from a variable
+        '// aes.set_Key(Encoding::get_UTF8().GetBytes("HardCodedAesKey1"));',    # commented out
+    ):
+        assert find_xpp_cryptokey(src) == []
+
+
+# ----------------------------------------------------------------- sensitive data in logs (CWE-532)
+def test_logleak_secret_value_logged_flagged():
+    pwd = find_xpp_logleak('void a(){ error(strFmt("auth failed %1", _password)); }')
+    assert len(pwd) == 1 and pwd[0]["cwe"] == "CWE-532" and pwd[0]["sink"] == "error"
+    tok = find_xpp_logleak('void a(){ infolog.add(SysInfologEnum::Info, strFmt("bearer %1", authToken)); }')
+    assert len(tok) == 1 and tok[0]["sink"] == "infolog.add"
+    cs = find_xpp_logleak('void a(){ info(strFmt("db %1", conn.get_ConnectionString())); }')
+    assert len(cs) == 1 and cs[0]["sink"] == "info"
+
+
+def test_logleak_keyword_in_message_or_non_secret_not_flagged():
+    for src in (
+        'void a(){ info("Password successfully changed"); }',            # keyword only inside the message string
+        'void a(){ info(strFmt("user %1 opened %2", userId, recId)); }',  # no secret identifier
+    ):
+        assert find_xpp_logleak(src) == []
+
+
+def test_find_xpp_security_merges_loginject_cryptokey_logleak():
+    cases = {
+        "info(_args.parm());": ("XPP-SEC-LOGINJECT", "log_injection", "CWE-117", "data_flow"),
+        'aes.set_Key(Encoding::get_UTF8().GetBytes("HardCodedAesKey1"));':
+            ("XPP-SEC-CRYPTOKEY", "hardcoded_crypto_key", "CWE-321", "pattern"),
+        'error(strFmt("auth failed %1", _password));': ("XPP-SEC-LOGLEAK", "sensitive_log", "CWE-532", "pattern"),
+    }
+    for body, (rid, category, cwe, basis) in cases.items():
+        by_rule = {h["rule_id"]: h for h in find_xpp_security("void a(){ " + body + " }")}
+        assert by_rule[rid]["category"] == category
+        assert by_rule[rid]["cwe"] == cwe
+        assert by_rule[rid]["basis"] == basis and by_rule[rid]["detection"] is True
 
 
 # ----------------------------------------------------------------- unified finder

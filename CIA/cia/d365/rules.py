@@ -71,6 +71,18 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                            "Do not place form, dialog, args or request values into an e-mail header (addTo / setSubject / "
                            "setFrom / MailMessage headers) without stripping CR/LF first. Reject or encode newline "
                            "characters in the value, so extra headers cannot be injected into the message."),
+    "XPP-SEC-LOGINJECT": ("security", "medium", "static_risk_indicator", "Log entry built from input written to a log sink without neutralising CR/LF (log injection / forging risk)",
+                          "Do not write a form, dialog, args or request value straight to info() / warning() / error() / "
+                          "infolog.add() / Debug::printDebug(). Strip or encode CR/LF (and other control characters) "
+                          "first, so an attacker cannot forge extra log lines or corrupt the log."),
+    "XPP-SEC-CRYPTOKEY": ("security", "high", "static_risk_indicator", "Hard-coded cryptographic key / IV / salt handed to a .NET cipher or key-derivation primitive",
+                          "Do not bake key material into source (set_Key / set_IV / Rfc2898DeriveBytes with a literal "
+                          "GetBytes(\"...\") key, IV or salt): anyone with the source can decrypt. Load keys from a key "
+                          "vault or secure configuration, use a random salt per operation, and rotate compromised keys."),
+    "XPP-SEC-LOGLEAK": ("security", "medium", "static_risk_indicator", "Secret-looking value (password / token / connection string / key) written to a log sink (sensitive data in logs)",
+                        "Do not log passwords, tokens, secrets, connection strings or keys via info() / warning() / "
+                        "error() / infolog.add() / Debug::printDebug(). Remove the secret from the message or mask it, "
+                        "so it is not persisted in logs readable beyond its intended audience."),
     "XPP-SEC-XXE": ("security", "high", "static_risk_indicator", "XML parser configured to resolve DTDs / external entities (XML external entity risk)",
                     "Harden the XML reader/document before loading untrusted XML: set DtdProcessing to Prohibit (or "
                     "Ignore) and XmlResolver to null, so external entities and DTDs are not resolved."),
@@ -744,6 +756,14 @@ _REDIRECT_SINK_RE = re.compile(
 _MAILHEADER_SINK_RE = re.compile(
     r"\.\s*(addTo|addCc|addBcc|setSubject|setFrom|setReplyTo|set_Subject|set_To|set_From|set_Cc|set_Bcc)\s*\(",
     re.IGNORECASE)
+# Log sinks reachable from X++: the global infolog entry points (info / warning / error / checkFailed), the
+# `infolog.add(...)` method and `Debug::printDebug(...)`. A log line built from user input that is not neutralised
+# for CR/LF lets an attacker forge extra log entries (log injection / forging). The message is the dynamic
+# argument; a value built from (or supplied directly as) user input is a candidate.
+_LOGINJECT_SINK_RE = re.compile(
+    r"\b(info|warning|error|checkFailed)\s*\("
+    r"|\b(infolog\s*\.\s*add)\s*\("
+    r"|\b(Debug\s*::\s*printDebug)\s*\(", re.IGNORECASE)
 # High-precision X++ user-input getters (form controls, dialogs, args, web/OData requests); their presence in
 # the dynamic chain marks a data-flow (tainted) hit rather than a bare dynamic-code pattern.
 _XPP_SOURCES = ("valuestr(", "args.parm(", "args.parmobject(", "args().parm", ".parmstring(", "webrequest",
@@ -938,6 +958,14 @@ def find_dynamic_mailheader(text: str) -> list[dict[str, Any]]:
     return _find_dynamic_calls(text, _MAILHEADER_SINK_RE, direct_source=True)
 
 
+def find_dynamic_loginject(text: str) -> list[dict[str, Any]]:
+    """A user-input value written to an X++ log sink (info / warning / error / checkFailed, infolog.add or
+    Debug::printDebug) from X++ -> log injection / forging. ``all_args`` is set because the logged message is often
+    not the first argument (``infolog.add(SysInfologEnum::Info, msg)``); ``direct_source`` because a getter logged
+    directly (carrying CR/LF) is the classic log-forging shape. See `_find_dynamic_calls`."""
+    return _find_dynamic_calls(text, _LOGINJECT_SINK_RE, all_args=True, direct_source=True)
+
+
 # (finder, category, CWE, rule_id) for every X++ dynamic-code injection family, in report order.
 _XPP_INJECTION_SPECS: tuple[tuple[Any, str, str, str], ...] = (
     (find_dynamic_sql, "sql_injection", "CWE-89", "XPP-SEC-SQLI"),
@@ -950,12 +978,13 @@ _XPP_INJECTION_SPECS: tuple[tuple[Any, str, str, str], ...] = (
     (find_dynamic_xpath, "xpath_injection", "CWE-643", "XPP-SEC-XPATH"),
     (find_dynamic_redirect, "open_redirect", "CWE-601", "XPP-SEC-REDIRECT"),
     (find_dynamic_mailheader, "email_injection", "CWE-93", "XPP-SEC-MAILHEADER"),
+    (find_dynamic_loginject, "log_injection", "CWE-117", "XPP-SEC-LOGINJECT"),
 )
 
 
 def find_xpp_injections(text: str) -> list[dict[str, Any]]:
     """Every X++ dynamic-code injection candidate (SQL / code / command / path / SSRF / LDAP / XSS / XPath /
-    open-redirect / e-mail-header) in one source block, each
+    open-redirect / e-mail-header / log) in one source block, each
     as {line, tainted, sink, category, cwe, rule_id, basis, detection}. `basis` is ``data_flow`` for a tainted
     (user-input) hit and ``pattern`` otherwise; `detection` (= tainted here) marks the high-confidence hits the
     benchmark scores. Used by the D365 phase to raise `XPP-SEC-*`."""
@@ -1351,16 +1380,89 @@ def find_xpp_weakrand(text: str) -> list[dict[str, Any]]:
     return out
 
 
+# Hard-coded cryptographic key / IV / salt: key material baked into source as a literal and handed to a .NET crypto
+# primitive X++ reaches -- a symmetric-cipher key/IV setter (`set_Key(...)` / `set_IV(...)`) or a key-derivation
+# constructor (`Rfc2898DeriveBytes` / `PasswordDeriveBytes`). This is distinct from XPP-SEC-HARDCRED (a password to
+# a credential sink, CWE-798) and XPP-SEC-WEAKCRYPTO (the choice of a broken algorithm, CWE-327): here the algorithm
+# may be strong yet the key is a constant, so the ciphertext is reversible by anyone with the source. The generic
+# CWE-321 rule is a committed-*file* classifier (a file named like a private key), never X++ code, so this is
+# additive. Comments are stripped but string literals are kept; the literal must be a real, non-placeholder value.
+_CRYPTOKEY_SINK_RE = re.compile(
+    r"\.\s*set_(Key|IV)\s*\(|\bnew\s+(?:[\w.]+\.)?(Rfc2898DeriveBytes|PasswordDeriveBytes)\b", re.IGNORECASE)
+_CRYPTOKEY_LITERAL_RE = re.compile(
+    r"\bGetBytes\s*\(\s*\"([^\"]*)\""                                          # Encoding...GetBytes("literal")
+    r"|\bnew\s+(?:[\w.]+\.)?(?:Rfc2898DeriveBytes|PasswordDeriveBytes)\s*\(\s*\"([^\"]*)\"",  # KDF("literal", ...)
+    re.IGNORECASE)
+_CRYPTOKEY_CSPRNG_RE = re.compile(r"RNGCryptoServiceProvider|RandomNumberGenerator|KeyVault|getSecret|fromConfig",
+                                  re.IGNORECASE)
+
+
+def find_xpp_cryptokey(text: str) -> list[dict[str, Any]]:
+    """Hard-coded-cryptographic-key candidates in one source block: a literal key / IV / salt (via ``GetBytes("...")``
+    or a literal key-derivation constructor argument) handed to a .NET cipher key/IV setter or a
+    ``Rfc2898DeriveBytes`` / ``PasswordDeriveBytes`` KDF. A pattern candidate -- the constant key is the risk,
+    independent of data flow. A key read from a vault / config / secure RNG on the same line is not flagged, nor is
+    a placeholder (``<key>`` / ``${...}``) or empty literal. At most one hit per line."""
+    code = _blank_xpp_comments(text)
+    out: list[dict[str, Any]] = []
+    for idx, line in enumerate(code.split("\n"), start=1):
+        m = _CRYPTOKEY_SINK_RE.search(line)
+        if not m or _CRYPTOKEY_CSPRNG_RE.search(line):
+            continue
+        lit = _CRYPTOKEY_LITERAL_RE.search(line)
+        if not lit or not _hardcred_is_literal_secret(next(g for g in lit.groups() if g is not None)):
+            continue
+        sink = f"set_{m.group(1)}" if m.group(1) else m.group(2)
+        out.append({"line": idx, "tainted": False, "sink": sink, "category": "hardcoded_crypto_key",
+                    "cwe": "CWE-321", "rule_id": "XPP-SEC-CRYPTOKEY", "basis": "pattern", "detection": True})
+    return out
+
+
+# Sensitive data written to a log: a secret-looking identifier (password / token / secret / connection string /
+# API key / private key / ...) passed to an X++ log sink (info / warning / error / checkFailed, infolog.add or
+# Debug::printDebug). Distinct from XPP-SEC-LOGINJECT (CWE-117, attacker *input* forging log lines): here the risk
+# is a *secret* landing in a persisted, widely readable log (CWE-532). The generic CWE-532 rule is a committed-file
+# classifier (shell-history files), never X++ code, so this is additive. Comments and string literals are blanked
+# first, so the keyword must be a real identifier (a secret value), not a word inside a logged message.
+_LOGLEAK_SINK_RE = re.compile(
+    r"\b(?:info|warning|error|checkFailed)\s*\(|\binfolog\s*\.\s*add\s*\(|\bDebug\s*::\s*printDebug\s*\(",
+    re.IGNORECASE)
+_LOGLEAK_KEY_RE = re.compile(
+    r"password|passwd|pwd|secret|token|apikey|api_key|privatekey|private_key|connectionstring|connstring|"
+    r"credential|authtoken|accesskey|clientsecret|sessionkey|cryptokey", re.IGNORECASE)
+
+
+def find_xpp_logleak(text: str) -> list[dict[str, Any]]:
+    """Sensitive-data-in-log candidates in one source block: an X++ log sink (info / warning / error / checkFailed,
+    infolog.add or Debug::printDebug) whose arguments reference a secret-looking identifier (password / token /
+    secret / connection string / API key / ...). A pattern candidate -- a secret in a persisted log is readable far
+    beyond its intended audience. Comments and string literals are blanked first, so a secret *value* (an
+    identifier) is required, not merely the word appearing in a static message. At most one hit per line."""
+    code = _blank_xpp_strings(_blank_xpp_comments(text))
+    out: list[dict[str, Any]] = []
+    for idx, line in enumerate(code.split("\n"), start=1):
+        m = _LOGLEAK_SINK_RE.search(line)
+        if not m or not _LOGLEAK_KEY_RE.search(line[m.end():]):
+            continue
+        out.append({"line": idx, "tainted": False, "sink": m.group(0).split("(")[0].strip().rstrip(".:").strip(),
+                    "category": "sensitive_log", "cwe": "CWE-532", "rule_id": "XPP-SEC-LOGLEAK",
+                    "basis": "pattern", "detection": True})
+    return out
+
+
 def find_xpp_security(text: str) -> list[dict[str, Any]]:
-    """Every X++ security candidate in one source block: the ten dynamic-code injection families
-    (SQL / code / command / path / SSRF / LDAP / XSS / XPath / open-redirect / e-mail-header), unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
+    """Every X++ security candidate in one source block: the eleven dynamic-code injection families
+    (SQL / code / command / path / SSRF / LDAP / XSS / XPath / open-redirect / e-mail-header / log), unsafe-XML (XXE)
+    configuration, cross-company (legal-entity isolation)
     access, query range injection, direct-SQL AOS-security bypass, unsafe reflection, insecure deserialization,
-    weak cryptography, hard-coded credentials, and insecure randomness (weak PRNG). Each hit carries {line, tainted,
+    weak cryptography, hard-coded credentials, insecure randomness (weak PRNG), hard-coded cryptographic keys, and
+    sensitive data in logs. Each hit carries {line, tainted,
     sink, category, cwe, rule_id, basis, detection}. Used by the D365 phase to raise `XPP-SEC-*` and by the
     benchmark harness (which scores the `detection` hits) against the same shipping detectors."""
     return (find_xpp_injections(text) + find_xpp_xxe(text) + find_xpp_xcompany(text) + find_xpp_qrange(text)
             + find_xpp_directsql(text) + find_xpp_reflection(text) + find_xpp_deserialization(text)
-            + find_xpp_weakcrypto(text) + find_xpp_hardcred(text) + find_xpp_weakrand(text))
+            + find_xpp_weakcrypto(text) + find_xpp_hardcred(text) + find_xpp_weakrand(text)
+            + find_xpp_cryptokey(text) + find_xpp_logleak(text))
 
 
 # ------------------------------------------------------------------------ reporting audit

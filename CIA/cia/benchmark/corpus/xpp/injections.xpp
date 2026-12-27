@@ -15,7 +15,10 @@
 // write input as HTML without encoding (a FormHtmlControl setHtml()/set_Html()/set_InnerHtml() setter or a raw
 // Response.Write) -- cross-site scripting, build an XPath expression from input for SelectNodes()/SelectSingleNode()
 // (XPath injection), send a redirect to an input-controlled target (Response.Redirect / set_RedirectLocation --
-// open redirect), or place input into an e-mail header (addTo / setSubject / set_Subject -- SMTP header injection);
+// open redirect), place input into an e-mail header (addTo / setSubject / set_Subject -- SMTP header injection),
+// write input to a log sink (info / error / infolog.add) without CR/LF neutralisation (log injection / forging),
+// hand a literal key / IV / salt to a .NET cipher or Rfc2898DeriveBytes KDF (hard-coded cryptographic key), or
+// write a secret-looking value (password / token / connection string) to a log sink (sensitive data in logs);
 // SAFE look-alikes use a literal, a value not derived from input, a hardened XML configuration, a company-restricted
 // access, an escaped range value, the typed query API / an external OdbcConnection, a literal / record-typed class
 // id, a type-bound deserializer (DataContractSerializer / XmlSerializer), a strong algorithm (SHA-256+, AES,
@@ -539,5 +542,100 @@ class CIABenchmarkInjections
     {
         str subject = "Invoice " + this.fixedInvoicePrefix();
         _builder.setSubject(subject); // BENCH-SAFE: email_injection
+    }
+
+    // ---- Log injection / forging (CWE-117): user input written to a log sink without neutralising CR/LF.
+    public void vulnLogInjectFromArgs(Args _args)
+    {
+        info(_args.parm()); // BENCH-VULN: log_injection cwe=CWE-117
+    }
+
+    public void vulnLogInjectConcatFromControl(FormStringControl _searchControl)
+    {
+        error(strFmt("Search '%1' returned no rows", _searchControl.valueStr())); // BENCH-VULN: log_injection cwe=CWE-117
+    }
+
+    public void vulnLogInjectInfologFromRequest()
+    {
+        infolog.add(SysInfologEnum::Warning, "Requested file: " + this.webRequest().queryValue("file")); // BENCH-VULN: log_injection cwe=CWE-117
+    }
+
+    public void safeLogStatic()
+    {
+        info("Nightly reconciliation finished"); // BENCH-SAFE: log_injection
+    }
+
+    public void safeLogFromHelper()
+    {
+        infolog.add(SysInfologEnum::Info, this.statusMessage()); // BENCH-SAFE: log_injection
+    }
+
+    public void safeLogDynamicNoInput(int _importedRows, int _totalRows)
+    {
+        // Dynamically built, but from internal counters only -- not attacker input (pattern, not a detection).
+        info(strFmt("Imported %1 of %2 rows", _importedRows, _totalRows)); // BENCH-SAFE: log_injection
+    }
+
+    // ---- Hard-coded cryptographic key / IV / salt (CWE-321): constant key material handed to a .NET crypto primitive.
+    public void vulnCryptoKeyLiteral(System.Security.Cryptography.Aes _aes)
+    {
+        _aes.set_Key(System.Text.Encoding::get_UTF8().GetBytes("HardCodedAesKey1")); // BENCH-VULN: hardcoded_crypto_key cwe=CWE-321
+    }
+
+    public void vulnCryptoIvLiteral(System.Security.Cryptography.Aes _aes)
+    {
+        _aes.set_IV(System.Text.Encoding::get_ASCII().GetBytes("1234567890123456")); // BENCH-VULN: hardcoded_crypto_key cwe=CWE-321
+    }
+
+    public void vulnCryptoSaltLiteral(str _password)
+    {
+        var kdf = new System.Security.Cryptography.Rfc2898DeriveBytes(_password, System.Text.Encoding::get_UTF8().GetBytes("StaticSaltValue")); // BENCH-VULN: hardcoded_crypto_key cwe=CWE-321
+    }
+
+    public void safeCryptoKeyFromVault(System.Security.Cryptography.Aes _aes)
+    {
+        _aes.set_Key(this.keyBytesFromKeyVault()); // BENCH-SAFE: hardcoded_crypto_key
+    }
+
+    public void safeCryptoKeyPlaceholder(System.Security.Cryptography.Aes _aes)
+    {
+        _aes.set_Key(System.Text.Encoding::get_UTF8().GetBytes("${AES_KEY}")); // BENCH-SAFE: hardcoded_crypto_key
+    }
+
+    public void safeCryptoSaltFromVar(str _password, System.Byte[] _saltBytes)
+    {
+        var kdf = new System.Security.Cryptography.Rfc2898DeriveBytes(_password, _saltBytes); // BENCH-SAFE: hardcoded_crypto_key
+    }
+
+    // ---- Sensitive data in logs (CWE-532): a secret-looking value written to a log sink.
+    public void vulnLogLeakPassword(str _password)
+    {
+        error(strFmt("Authentication failed with value %1", _password)); // BENCH-VULN: sensitive_log cwe=CWE-532
+    }
+
+    public void vulnLogLeakToken(str _authToken)
+    {
+        infolog.add(SysInfologEnum::Info, strFmt("Issued bearer %1", _authToken)); // BENCH-VULN: sensitive_log cwe=CWE-532
+    }
+
+    public void vulnLogLeakConnString(System.Data.SqlClient.SqlConnection _conn)
+    {
+        info(strFmt("Opening database %1", _conn.get_ConnectionString())); // BENCH-VULN: sensitive_log cwe=CWE-532
+    }
+
+    public void safeLogNoSecret(str _userId, RecId _recId)
+    {
+        info(strFmt("User %1 opened record %2", _userId, _recId)); // BENCH-SAFE: sensitive_log
+    }
+
+    public void safeLogWordInMessageOnly()
+    {
+        // The word "password" appears only in a static message, not as a logged secret value.
+        info("Password successfully changed"); // BENCH-SAFE: sensitive_log
+    }
+
+    public void safeLogNonSecretVar(int _orderCount)
+    {
+        infolog.add(SysInfologEnum::Info, strFmt("Processed %1 orders", _orderCount)); // BENCH-SAFE: sensitive_log
     }
 }

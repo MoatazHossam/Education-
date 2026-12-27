@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (325 labelled cases across 85 files; 26 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (343 labelled cases across 85 files; 29 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -288,12 +288,25 @@ That took several find → fix → re-measure loops, which is exactly what this 
     a static / non-input / allow-listed value is not flagged. No generic rule covers any of the three, so they are
     additive. X++ now scores 100% across sql/query/code/command/path/ssrf/ldap/xss/xpath/open_redirect/email/xxe/
     cross_company/direct_sql/unsafe_reflection/deserialization/insecure_crypto/hardcoded_secret.
+27. **X++ log injection, hard-coded cryptographic keys and sensitive data in logs (CWE-117 / CWE-321 / CWE-532)**
+    added three more X++ security families, each a new benchmark category with no prior X++ coverage:
+    **log injection / forging** (`log_injection`) — user input written to a log sink (`info` / `warning` / `error` /
+    `checkFailed`, `infolog.add`, `Debug::printDebug`) without neutralising CR/LF, a data-flow family reusing the
+    injection machinery (data-flow when a user-input getter feeds the message, else a pattern); **hard-coded
+    cryptographic key / IV / salt** (`hardcoded_crypto_key`) — a literal key/IV/salt (`GetBytes("…")` or a literal
+    KDF argument) handed to a .NET cipher key/IV setter or a `Rfc2898DeriveBytes` / `PasswordDeriveBytes` KDF, a
+    pattern family distinct from the credential family (CWE-798, a password to a credential sink) and the algorithm
+    family (CWE-327, a broken algorithm); and **sensitive data in logs** (`sensitive_log`) — a secret-looking value
+    (password / token / connection string / key) written to a log sink, a pattern family. The generic CWE-321 and
+    CWE-532 rules are committed-*file* classifiers (a file named like a private key; a shell-history file), never
+    X++ code, so all three are additive. X++ now scores 100% across the above plus
+    log_injection/hardcoded_crypto_key/sensitive_log.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 325 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 343 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

@@ -482,6 +482,10 @@ def run_d365(ctx) -> None:
                                "a dynamically built e-mail header is passed to {s}()",
                                "Strip CR/LF from the value (or reject newlines) before it reaches {s}(), so extra "
                                "headers cannot be injected into the message."),
+        "XPP-SEC-LOGINJECT": ("user input is written to the log by {s}() without neutralising CR/LF",
+                              "a dynamically built log entry is written by {s}()",
+                              "Strip or encode CR/LF (and other control characters) from the value before it reaches "
+                              "{s}(), so an attacker cannot forge extra log lines or corrupt the log."),
         "XPP-SEC-XXE": ("an XML reader with external entities enabled ({s}) is used on untrusted XML",
                         "{s} is set to resolve DTDs / external entities (XML external entity risk)",
                         "Set DtdProcessing to Prohibit (or Ignore) and XmlResolver to null before loading untrusted XML."),
@@ -520,6 +524,14 @@ def run_d365(ctx) -> None:
                              "System.Random and RandomGenerate are predictable, clock-seeded generators; generate "
                              "tokens, salts, nonces, OTPs and session ids with a CSPRNG "
                              "(System.Security.Cryptography.RandomNumberGenerator) instead."),
+        "XPP-SEC-CRYPTOKEY": ("a hard-coded cryptographic key / IV / salt is handed to {s}",
+                              "a hard-coded cryptographic key / IV / salt is handed to {s}",
+                              "Do not bake key material into source; load keys from a key vault or secure "
+                              "configuration, use a random per-operation salt, and rotate compromised keys."),
+        "XPP-SEC-LOGLEAK": ("a secret-looking value is written to the log by {s}()",
+                            "a secret-looking value is written to the log by {s}()",
+                            "Do not log passwords, tokens, secrets, connection strings or keys; remove the secret "
+                            "from the message or mask it, so it is not persisted in logs."),
     }
     for e, line, hit in xpp_inj_hits:
         rid, sink_name, tainted, basis = hit["rule_id"], hit["sink"], hit["tainted"], hit["basis"]

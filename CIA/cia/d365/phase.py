@@ -548,6 +548,10 @@ def run_d365(ctx) -> None:
                               "a client-callable entry point disables the server authorization check ({s}(false))",
                               "Use {s}(true) (the default) so the entry point is access-checked, or enforce "
                               "authorization explicitly if the automatic check is genuinely not required."),
+        "XPP-SEC-TEMPFILE": ("an insecure temporary file is created ({s})",
+                             "an insecure temporary file is created ({s})",
+                             "Use System.IO.Path::GetRandomFileName() for a random name in a per-user / configured "
+                             "directory and open it exclusively, instead of a predictable name or a fixed temp path."),
     }
     for e, line, hit in xpp_inj_hits:
         rid, sink_name, tainted, basis = hit["rule_id"], hit["sink"], hit["tainted"], hit["basis"]

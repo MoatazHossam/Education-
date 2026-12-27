@@ -102,9 +102,10 @@ def test_run_benchmark_on_default_corpus():
     assert m["by_category"]["deserialization"]["precision"] == 1.0
     # X++ / D365 injection (SQL/code/command/path/SSRF/LDAP/XSS/XPath/open-redirect/e-mail-header/log/format-string)
     # + unsafe-XML (XXE) + hard-coded crypto keys + sensitive-data-in-logs + dangerous privilege assertion +
-    # exception exposure + missing authorization are scored from the shipping D365 detectors. ssrf, ldap, xss, xpath, open_redirect, email,
+    # exception exposure + missing authorization + insecure temporary file are scored from the shipping D365
+    # detectors. ssrf, ldap, xss, xpath, open_redirect, email,
     # log_injection, format_string, hardcoded_crypto_key, sensitive_log, unnecessary_privilege, error_exposure,
-    # missing_authorization and xxe precision additionally exercises the X++ safe look-alikes.
+    # missing_authorization, insecure_temp_file and xxe precision additionally exercises the X++ safe look-alikes.
     assert m["by_category"]["code_injection"]["precision"] == 1.0
     assert m["by_category"]["path_traversal"]["recall"] == 1.0
     assert m["by_category"]["path_traversal"]["precision"] == 1.0
@@ -155,6 +156,10 @@ def test_run_benchmark_on_default_corpus():
     # true / default (no attribute) / commented forms not.
     assert m["by_category"]["missing_authorization"]["recall"] == 1.0
     assert m["by_category"]["missing_authorization"]["precision"] == 1.0
+    # X++ insecure temporary file (CWE-377): Path::GetTempFileName() / a hard-coded temp path flagged, a random
+    # name (GetRandomFileName) / a configured directory / a commented path not.
+    assert m["by_category"]["insecure_temp_file"]["recall"] == 1.0
+    assert m["by_category"]["insecure_temp_file"]["precision"] == 1.0
     assert m["by_category"]["xxe"]["precision"] == 1.0
     # X++ cross-company / legal-entity isolation (CWE-284): unrestricted crossCompany + input-chosen changeCompany
     # flagged, company-restricted / literal-company look-alikes not.

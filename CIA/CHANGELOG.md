@@ -22,6 +22,18 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O insecure-temporary-file detection (roadmap: "unrivalled" X++ security slice)** — adds
+  one more X++ security family, taking the X++ security layer to twenty-seven families: `XPP-SEC-TEMPFILE`
+  (**CWE-377**) for a temporary file created with a predictable name (`System.IO.Path::GetTempFileName()`, which
+  returns a predictably-named file with a creation/use race) or in a fixed, world-writable location (a hard-coded
+  `C:\Temp\...` / `C:\Windows\Temp\...` / `/tmp/...` path literal an attacker can predict and pre-create). A
+  single-line, comment/string-aware *pattern* candidate; a cryptographically random name
+  (`System.IO.Path::GetRandomFileName()`), a per-user / configured directory, and a commented-out path are not
+  flagged. No existing detector covered CWE-377, so it is additive. Corpus at 373 labelled cases (33 categories);
+  the new category and overall precision 100% / recall 100%. Unit tests, benchmark assertions, coverage, and the
+  D365/benchmark/limitations/positioning/coverage docs and MARKETING/ROADMAP updated. (`cia/d365/rules.py`,
+  `cia/d365/phase.py`, `cia/coverage/reference.py`, `cia/benchmark/corpus/xpp/injections.xpp`;
+  `tests/test_d365_xpp_cmd_path.py`, `tests/test_benchmark.py`.)
 - **X++ / Dynamics 365 F&O missing-authorization-on-entry-point detection (roadmap: "unrivalled" X++ security
   slice)** — adds one more X++ security family, taking the X++ security layer to twenty-six families:
   `XPP-SEC-ENTRYAUTH` (**CWE-862**) for a client-callable entry point (a service operation, or a method reached

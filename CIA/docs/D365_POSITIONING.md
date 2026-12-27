@@ -90,7 +90,10 @@ Concrete, evidence-backed outputs that a D365 practice lead immediately recognis
   an entry point** (CWE-862): a client-callable method (service operation, or one reached via menu item / AIF /
   OData) annotated `[SysEntryPointAttribute(false)]`, which turns off the automatic server-side authorization check
   — a **candidate** to review (the disabled check may be intentional; `[SysEntryPointAttribute(true)]` and the
-  default are not flagged). The generic CWE-321 / CWE-532
+  default are not flagged). Plus **insecure temporary file** (CWE-377): a temp file with a predictable name
+  (`System.IO.Path::GetTempFileName()`) or a fixed, world-writable location (a hard-coded `C:\Temp` / `/tmp` path)
+  — a **candidate** (a random name via `GetRandomFileName()` and a per-user / configured directory are not
+  flagged). The generic CWE-321 / CWE-532
   rules are committed-*file* classifiers, the generic `format_string` rule is C/C++-only and the generic CWE-209
   rules are config/ASP.NET-only, so these X++ code-level detectors are additive. Element-scoped
   static text analysis of the

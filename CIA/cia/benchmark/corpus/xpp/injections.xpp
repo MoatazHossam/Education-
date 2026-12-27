@@ -21,17 +21,19 @@
 // write a secret-looking value (password / token / connection string) to a log sink (sensitive data in logs),
 // use a user-input value as the format string of strFmt() / String::Format() (uncontrolled format string),
 // assert a Code Access Security permission with .assert() -- elevating code beyond the caller (unnecessary
-// privilege), write an exception stack trace / ToString() to a user-facing log (information exposure), or disable
+// privilege), write an exception stack trace / ToString() to a user-facing log (information exposure), disable
 // the server-side authorization check on a client-callable entry point via [SysEntryPointAttribute(false)]
-// (missing authorization);
+// (missing authorization), or create an insecure temporary file -- a predictable name via
+// System.IO.Path::GetTempFileName() or a hard-coded temp-directory path (C:\Temp, /tmp) (insecure temp file);
 // SAFE look-alikes use a literal, a value not derived from input, a hardened XML configuration, a company-restricted
 // access, an escaped range value, the typed query API / an external OdbcConnection, a literal / record-typed class
 // id, a type-bound deserializer (DataContractSerializer / XmlSerializer), a strong algorithm (SHA-256+, AES,
 // CBC/GCM), a credential read from a store / config / placeholder, a CSPRNG / non-security randomness, a static /
 // non-input LDAP filter, static / non-input HTML, a static / non-input XPath, an allow-listed / fixed redirect
 // target, a static / non-input e-mail header, a constant format string with input as an argument, a
-// revertAssert() / .demand() in place of an assert, an exception message (not its stack trace) in the log, or a
-// [SysEntryPointAttribute(true)] / default (no attribute) entry point, so
+// revertAssert() / .demand() in place of an assert, an exception message (not its stack trace) in the log, a
+// [SysEntryPointAttribute(true)] / default (no attribute) entry point, or a cryptographically random temp name
+// (GetRandomFileName) / a per-user / configured directory (not a fixed temp literal), so
 // they must not be flagged. (Connection strings and
 // `password = "..."` assignments are covered by the generic secrets scanner, not the X++ engine.)
 class CIABenchmarkInjections
@@ -786,5 +788,51 @@ class CIABenchmarkInjections
     {
         // [SysEntryPointAttribute(false)] -- the check is left enabled (attribute removed)
         this.deleteRecord(_recId); // BENCH-SAFE: missing_authorization
+    }
+
+    // ---- insecure temporary file: predictable name or a fixed, shared temp location (CWE-377) ----
+
+    public str vulnTempPredictableName()
+    {
+        // GetTempFileName creates a predictably-named file in the common temp dir, with a creation/use race.
+        str fileName = System.IO.Path::GetTempFileName(); // BENCH-VULN: insecure_temp_file cwe=CWE-377
+        this.writeExport(fileName);
+        return fileName;
+    }
+
+    public void vulnTempFixedWindowsPath()
+    {
+        str exportPath = @"C:\Windows\Temp\cia_export.xml"; // BENCH-VULN: insecure_temp_file cwe=CWE-377
+        this.writeExport(exportPath);
+    }
+
+    public void vulnTempFixedUnixPath()
+    {
+        str scratch = "/tmp/cia_scratch.dat"; // BENCH-VULN: insecure_temp_file cwe=CWE-377
+        this.writeExport(scratch);
+    }
+
+    public str safeTempRandomName()
+    {
+        // A cryptographically random name under a per-user / configured directory.
+        str dir = this.configuredExportDirectory();
+        str fileName = dir + System.IO.Path::GetRandomFileName(); // BENCH-SAFE: insecure_temp_file
+        this.writeExport(fileName);
+        return fileName;
+    }
+
+    public void safeTempUserDirectory()
+    {
+        // Built from the resolved per-user temp directory, no fixed literal path.
+        str dir = WinAPI::getTempPath();
+        str fileName = dir + guid2Str(newGuid()) + ".dat"; // BENCH-SAFE: insecure_temp_file
+        this.writeExport(fileName);
+    }
+
+    public void safeTempCommentedPath()
+    {
+        // str old = @"C:\Temp\legacy.xml"; -- replaced by the configured directory below
+        str exportPath = this.configuredExportDirectory() + "export.xml"; // BENCH-SAFE: insecure_temp_file
+        this.writeExport(exportPath);
     }
 }

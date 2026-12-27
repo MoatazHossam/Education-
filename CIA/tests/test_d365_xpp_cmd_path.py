@@ -1,7 +1,7 @@
 """X++ command-injection, path-traversal, SSRF, LDAP/AD-injection, XSS, XPath-injection, open-redirect,
 e-mail/SMTP-header-injection, log-injection and format-string taint, hard-coded cryptographic keys, sensitive data
 in logs, dangerous privilege assertion, exception exposure, missing authorization on an entry point,
-unsafe-XML (XXE) configuration,
+insecure temporary file, unsafe-XML (XXE) configuration,
 cross-company (legal-entity isolation) access, query range injection, direct-SQL (AOS security bypass), unsafe
 reflection, insecure deserialization, weak cryptography, hard-coded credentials, insecure randomness (weak PRNG),
 the unified X++ security finder and comment stripping.
@@ -41,6 +41,7 @@ from cia.d365.rules import (
     find_xpp_qrange,
     find_xpp_reflection,
     find_xpp_security,
+    find_xpp_tempfile,
     find_xpp_weakcrypto,
     find_xpp_weakrand,
     find_xpp_xcompany,
@@ -829,6 +830,46 @@ def test_find_xpp_security_merges_entryauth():
     by_rule = {h["rule_id"]: h for h in find_xpp_security("[SysEntryPointAttribute(false)]\npublic void svc(){}")}
     h = by_rule["XPP-SEC-ENTRYAUTH"]
     assert h["category"] == "missing_authorization" and h["cwe"] == "CWE-862"
+    assert h["basis"] == "pattern" and h["detection"] is True
+
+
+# ----------------------------------------------------------------- insecure temporary file (CWE-377)
+def test_tempfile_predictable_name_flagged():
+    pos = find_xpp_tempfile("str f = System.IO.Path::GetTempFileName();")
+    assert pos == [{"line": 1, "tainted": False, "sink": "Path::GetTempFileName",
+                    "category": "insecure_temp_file", "cwe": "CWE-377", "rule_id": "XPP-SEC-TEMPFILE",
+                    "basis": "pattern", "detection": True}]
+    short = find_xpp_tempfile("str f = Path::GetTempFileName();")
+    assert short and short[0]["rule_id"] == "XPP-SEC-TEMPFILE"
+
+
+def test_tempfile_hardcoded_temp_path_flagged():
+    for src in (
+        r'str p = @"C:\Temp\export.xml";',          # fixed Windows temp dir
+        r'str p = "C:\Windows\Temp\report.csv";',   # fixed Windows temp dir (system)
+        r'str p = "/tmp/cia_scratch.dat";',         # fixed Unix temp dir
+        r'str p = "/var/tmp/cache.dat";',           # fixed Unix temp dir
+    ):
+        hits = find_xpp_tempfile(src)
+        assert hits and hits[0]["rule_id"] == "XPP-SEC-TEMPFILE" and hits[0]["sink"] == "a hard-coded temp path"
+
+
+def test_tempfile_random_name_or_configured_dir_or_comment_not_flagged():
+    for src in (
+        "str f = System.IO.Path::GetRandomFileName();",        # cryptographically random name
+        "str d = WinAPI::getTempPath();",                      # dynamic temp dir, no fixed literal
+        "str p = parameters.ExportDirectory() + name;",        # configured directory
+        r'// str p = @"C:\Temp\legacy.xml";',                  # commented out
+        r'str label = "Temperature reading";',                 # a "temp" substring, not a temp path
+        r'str ok = "C:\Program Files\App\data.xml";',          # a non-temp absolute path
+    ):
+        assert find_xpp_tempfile(src) == []
+
+
+def test_find_xpp_security_merges_tempfile():
+    by_rule = {h["rule_id"]: h for h in find_xpp_security("str f = System.IO.Path::GetTempFileName();")}
+    h = by_rule["XPP-SEC-TEMPFILE"]
+    assert h["category"] == "insecure_temp_file" and h["cwe"] == "CWE-377"
     assert h["basis"] == "pattern" and h["detection"] is True
 
 

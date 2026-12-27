@@ -137,6 +137,7 @@ CWE_NAMES: dict[str, str] = {
     "CWE-347": "Improper Verification of Cryptographic Signature",
     "CWE-352": "Cross-Site Request Forgery (CSRF)",
     "CWE-362": "Race Condition",
+    "CWE-377": "Insecure Temporary File",
     "CWE-416": "Use After Free",
     "CWE-434": "Unrestricted Upload of File with Dangerous Type",
     "CWE-476": "NULL Pointer Dereference",
@@ -196,7 +197,7 @@ EXTRA_DETECTORS: tuple[ExtraDetector, ...] = (
         cwes=frozenset({"CWE-89", "CWE-94", "CWE-78", "CWE-22", "CWE-918", "CWE-90", "CWE-79", "CWE-643", "CWE-601",
                         "CWE-93", "CWE-117", "CWE-134", "CWE-611", "CWE-284", "CWE-285", "CWE-470", "CWE-502",
                         "CWE-327", "CWE-328", "CWE-798", "CWE-338", "CWE-321", "CWE-532", "CWE-250", "CWE-209",
-                        "CWE-862"}),
+                        "CWE-862", "CWE-377"}),
         note="X++ (Dynamics 365 F&O) security candidates: dynamic-code injection reaching "
         "executeQuery/executeUpdate (SQL), runBuf/evalBuf (code), WinAPI::createProcess/Process::Start (command), "
         "TextIo/BinaryIo/System.IO (path), System.Net WebRequest/WebClient/HttpClient (SSRF), a .NET "
@@ -225,8 +226,10 @@ EXTRA_DETECTORS: tuple[ExtraDetector, ...] = (
         "written to a log sink (sensitive data in logs); a Code Access Security permission asserted with .assert() "
         "(SqlStatementExecutePermission / InteropPermission / FileIOPermission / ...), elevating code beyond the "
         "caller (execution with unnecessary privilege); an exception stack trace / ToString() written to a "
-        "user-facing log (information exposure); and a client-callable entry point that disables the server-side "
-        "authorization check via [SysEntryPointAttribute(false)] (missing authorization). The generic CWE-321 / "
+        "user-facing log (information exposure); a client-callable entry point that disables the server-side "
+        "authorization check via [SysEntryPointAttribute(false)] (missing authorization); and an insecure "
+        "temporary file -- a predictable name via System.IO.Path::GetTempFileName() or a hard-coded temp-directory "
+        "path literal (C:\\Temp, /tmp). The generic CWE-321 / "
         "CWE-532 rules are committed-file classifiers, "
         "and the generic CWE-134 / CWE-209 rules are scoped to other languages / config, so these X++ code-level "
         "detectors are additive. Element-scoped, comment/string-aware text "

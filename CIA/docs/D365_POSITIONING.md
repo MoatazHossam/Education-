@@ -41,7 +41,7 @@ Concrete, evidence-backed outputs that a D365 practice lead immediately recognis
   entry points, and segregation-of-duties **candidates** (honestly: a full SoD finding needs the client's
   business rules and user-role assignments).
 - **Injection & unsafe-XML risk in X++** — the four main injection shapes plus SSRF, LDAP/AD, XSS, XPath,
-  open-redirect, e-mail-header and log, each flagged
+  open-redirect, e-mail-header, log and format-string, each flagged
   **data-flow** when a user-input getter (form / dialog / args / web / OData request) feeds the sink, otherwise as
   a pattern: dynamically built SQL reaching `executeQuery` / `executeUpdate` (CWE-89); dynamically built X++
   reaching `runBuf` / `evalBuf` (code injection, CWE-94); OS commands reaching `WinAPI::createProcess` /
@@ -52,8 +52,10 @@ Concrete, evidence-backed outputs that a D365 practice lead immediately recognis
   scripting, CWE-79); XPath expressions reaching `SelectNodes` / `SelectSingleNode` (XPath injection, CWE-643);
   redirect targets reaching `Response.Redirect` / `set_RedirectLocation` (open redirect, CWE-601); user input
   placed into an e-mail header via `SysMailerMessageBuilder` (`addTo` / `setSubject` / `setFrom`) or a `.NET`
-  `MailMessage` setter (SMTP header injection, CWE-93); and user input written to a log sink (`info` / `error` /
-  `infolog.add` / `Debug::printDebug`) without CR/LF neutralisation (log injection / forging, CWE-117). Plus **XXE**
+  `MailMessage` setter (SMTP header injection, CWE-93); user input written to a log sink (`info` / `error` /
+  `infolog.add` / `Debug::printDebug`) without CR/LF neutralisation (log injection / forging, CWE-117); and a
+  user-input value used as the *format string* of `strFmt` / `String::Format` (uncontrolled format string, CWE-134 —
+  input passed as a format *argument* is the safe usage and is not flagged). Plus **XXE**
   (CWE-611): an XML reader
   or document configured to resolve DTDs / external entities (`DtdProcessing::Parse`, non-null `XmlResolver`).
   Plus **query range injection** (CWE-89): user input placed into a `QueryBuildRange` / `QueryFilter` `.value()`
@@ -79,8 +81,14 @@ Concrete, evidence-backed outputs that a D365 practice lead immediately recognis
   key/IV setter or a `Rfc2898DeriveBytes` / `PasswordDeriveBytes` KDF — distinct from the credential family
   (a password to a credential sink) and the algorithm family (a broken algorithm): here the cipher may be strong
   yet the constant key makes the ciphertext reversible from source. Plus **sensitive data in logs** (CWE-532): a
-  secret-looking value (password / token / connection string / key) written to a log sink. The generic CWE-321 /
-  CWE-532 rules are committed-*file* classifiers, so these X++ code-level detectors are additive. Element-scoped
+  secret-looking value (password / token / connection string / key) written to a log sink. Plus **dangerous
+  privilege assertion** (CWE-250): a Code Access Security permission (`SqlStatementExecutePermission` /
+  `InteropPermission` / `FileIOPermission` / …) elevated with `.assert()`, which runs the following code beyond the
+  caller's rights — a **candidate** to review (an assert is sometimes legitimate; `revertAssert()` / `.demand()`
+  are not flagged). Plus **exception exposure** (CWE-209): an exception stack trace / `ToString()` written to a
+  user-facing log, leaking server internals (a message-only log is not flagged). The generic CWE-321 / CWE-532
+  rules are committed-*file* classifiers, the generic `format_string` rule is C/C++-only and the generic CWE-209
+  rules are config/ASP.NET-only, so these X++ code-level detectors are additive. Element-scoped
   static text analysis of the
   extracted X++ — never the compiler, never a runtime assertion. No mainstream SAST tool analyses X++ at all.
 - **Cross-company / legal-entity isolation in X++ (CWE-284)** — the DataAreaId isolation boundary read as a

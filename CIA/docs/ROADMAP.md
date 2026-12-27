@@ -73,7 +73,7 @@ extension** surfacing findings inline.
 user-role assignments → rule-based role/user conflicts `SEC-D365-006/007`, a `cia check-sod` validator, and a
 dedicated section in the D365 report), deployable-package detection (warn and point the user at model source
 when they feed a compiled build artifact), OData / data-entity exposure analysis (`SEC-D365-008/009`), an X++
-security layer now spanning **twenty-two families** — dynamic SQL (`XPP-SEC-SQLI`), query range injection
+security layer now spanning **twenty-five families** — dynamic SQL (`XPP-SEC-SQLI`), query range injection
 (`XPP-SEC-QRANGE` — input into a `QueryBuildRange`/`QueryFilter` `.value()` without `queryValue`/`SysQuery::value`
 escaping), dynamic code via `runBuf`/`evalBuf` (`XPP-SEC-EXEC`), command injection (`XPP-SEC-CMDI`), path
 traversal (`XPP-SEC-PATH`), SSRF (`XPP-SEC-SSRF`), LDAP/AD injection (`XPP-SEC-LDAP` — input concatenated into a
@@ -94,7 +94,11 @@ from a non-cryptographic PRNG such as `System.Random`/`RandomGenerate`), log inj
 (`XPP-SEC-LOGINJECT` — input written to a log sink `info`/`error`/`infolog.add`/`Debug::printDebug` without CR/LF
 neutralisation), hard-coded cryptographic keys (`XPP-SEC-CRYPTOKEY` — a literal key/IV/salt handed to a .NET cipher
 or `Rfc2898DeriveBytes`/`PasswordDeriveBytes` KDF) and sensitive data in logs (`XPP-SEC-LOGLEAK` — a secret-looking
-value written to a log sink), the injection, reflection and log families
+value written to a log sink), uncontrolled format string (`XPP-SEC-FORMATSTR` — a user-input value used as the
+`strFmt`/`String::Format` format string, not a format argument), dangerous privilege assertion
+(`XPP-SEC-PRIVASSERT` — a Code Access Security permission `SqlStatementExecutePermission`/`InteropPermission`/…
+elevated with `.assert()` beyond the caller) and exception exposure (`XPP-SEC-EXCEXPOSE` — an exception stack
+trace / `ToString()` written to a user-facing log), the injection, reflection, log and format-string families
 flagged data-flow when a user-input getter feeds the sink else as a pattern — and **portfolio risk
 scoring + trend over time** (a single heuristic portfolio risk index + band on the dashboard, a risk trend in
 `cia compare`, and a **multi-run risk board** — `GET /api/runs/<run>/risk-trend` plus a dashboard chart of the index

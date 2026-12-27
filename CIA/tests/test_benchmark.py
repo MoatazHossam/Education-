@@ -100,10 +100,11 @@ def test_run_benchmark_on_default_corpus():
     # C# and X++ (BinaryFormatter / NetDataContractSerializer flagged; DataContractSerializer / XmlSerializer not).
     assert m["by_category"]["deserialization"]["recall"] == 1.0
     assert m["by_category"]["deserialization"]["precision"] == 1.0
-    # X++ / D365 injection (SQL/code/command/path/SSRF/LDAP/XSS/XPath/open-redirect/e-mail-header/log) + unsafe-XML
-    # (XXE) + hard-coded crypto keys + sensitive-data-in-logs are scored from the shipping D365 detectors. ssrf,
-    # ldap, xss, xpath, open_redirect, email, log_injection, hardcoded_crypto_key, sensitive_log and xxe precision
-    # additionally exercises the X++ safe look-alikes.
+    # X++ / D365 injection (SQL/code/command/path/SSRF/LDAP/XSS/XPath/open-redirect/e-mail-header/log/format-string)
+    # + unsafe-XML (XXE) + hard-coded crypto keys + sensitive-data-in-logs + dangerous privilege assertion +
+    # exception exposure are scored from the shipping D365 detectors. ssrf, ldap, xss, xpath, open_redirect, email,
+    # log_injection, format_string, hardcoded_crypto_key, sensitive_log, unnecessary_privilege, error_exposure and
+    # xxe precision additionally exercises the X++ safe look-alikes.
     assert m["by_category"]["code_injection"]["precision"] == 1.0
     assert m["by_category"]["path_traversal"]["recall"] == 1.0
     assert m["by_category"]["path_traversal"]["precision"] == 1.0
@@ -137,6 +138,19 @@ def test_run_benchmark_on_default_corpus():
     # a non-secret variable not.
     assert m["by_category"]["sensitive_log"]["recall"] == 1.0
     assert m["by_category"]["sensitive_log"]["precision"] == 1.0
+    # X++ format string (CWE-134): user input used as the strFmt()/String::Format() format string flagged, a static
+    # format / input passed as a format argument not. (The format_string category is shared with the generic
+    # C/C++ printf-family rule, so recall/precision cover both languages.)
+    assert m["by_category"]["format_string"]["recall"] == 1.0
+    assert m["by_category"]["format_string"]["precision"] == 1.0
+    # X++ dangerous privilege assertion (CWE-250): a CAS permission .assert() flagged, revertAssert() / .demand() /
+    # a non-permission assert not.
+    assert m["by_category"]["unnecessary_privilege"]["recall"] == 1.0
+    assert m["by_category"]["unnecessary_privilege"]["precision"] == 1.0
+    # X++ exception exposure (CWE-209): an exception stack trace / ToString() reaching a user-facing log flagged,
+    # a message-only / static / developer-only-sink log not.
+    assert m["by_category"]["error_exposure"]["recall"] == 1.0
+    assert m["by_category"]["error_exposure"]["precision"] == 1.0
     assert m["by_category"]["xxe"]["precision"] == 1.0
     # X++ cross-company / legal-entity isolation (CWE-284): unrestricted crossCompany + input-chosen changeCompany
     # flagged, company-restricted / literal-company look-alikes not.

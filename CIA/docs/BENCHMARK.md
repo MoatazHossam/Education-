@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (343 labelled cases across 85 files; 29 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (361 labelled cases across 85 files; 31 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -301,12 +301,24 @@ That took several find → fix → re-measure loops, which is exactly what this 
     CWE-532 rules are committed-*file* classifiers (a file named like a private key; a shell-history file), never
     X++ code, so all three are additive. X++ now scores 100% across the above plus
     log_injection/hardcoded_crypto_key/sensitive_log.
+28. **X++ format string, dangerous privilege assertion and exception exposure (CWE-134 / CWE-250 / CWE-209)** added
+    three more X++ security families: **format string** (`format_string`) — a user-input value used as the *format
+    string* (first argument) of `strFmt()` / `String::Format()`, a data-flow family reusing the injection machinery
+    (input passed as a format *argument*, the correct usage, is not flagged); **dangerous privilege assertion**
+    (`unnecessary_privilege`) — a Code Access Security permission (`SqlStatementExecutePermission` /
+    `InteropPermission` / `FileIOPermission` / …) elevated with `.assert()`, which runs the following code beyond the
+    caller's rights, a pattern family distinct from the direct-SQL family and the `skipAOSValidation` best-practice
+    rule (`revertAssert()` / `.demand()` are not flagged); and **exception exposure** (`error_exposure`) — an
+    exception stack trace / `ToString()` reaching a user-facing log, a pattern family (logging only the message, or
+    the developer-only `Debug::printDebug` sink, is not flagged). The generic `format_string` rule is C/C++-only and
+    the generic CWE-209 rules are config/ASP.NET/PHP-only, so all three X++ code-level detectors are additive. X++
+    now scores 100% across the above plus format_string/unnecessary_privilege/error_exposure.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 343 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 361 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

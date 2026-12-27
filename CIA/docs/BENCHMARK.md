@@ -390,4 +390,6 @@ one safe case.
 **Keep this in proportion:** 100% here means "100% on these 389 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
-any detector change.
+any detector change. For the honest counterpart — the X++ detectors run over real third-party code, where recall
+is not measurable and every hit is a candidate — see [`EXTERNAL_MEASUREMENT.md`](EXTERNAL_MEASUREMENT.md)
+(reproduce with `scripts/measure_external_xpp.py`).

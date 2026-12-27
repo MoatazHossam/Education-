@@ -178,13 +178,18 @@ tools or partially analysed files). This page lists the standing ones.
   heuristic: a connection reached only through a method return value, a container, or a `createStatement` call on
   an expression rather than a plain variable can still be missed, and it is not full type inference.
 - X++ unsafe reflection (`XPP-SEC-REFLECT`, CWE-470) flags a `SysDictClass` / `DictClass` instantiated with a
-  class id derived from user input (directly, via `className2Id` / `classIdGet` wrapping input, or a
-  nearest-preceding assignment), so `makeObject()` could construct an attacker-chosen class. It fires only for
-  the input-derived case, so a hit is a data-flow *candidate*, not proof the class is attacker-controlled; a
-  literal `classNum(...)` and a class id taken from an existing record's type (`classIdGet(record)`) are
-  deliberately left unflagged to keep precision high, so a genuine reflection issue reached only through such a
-  path can be missed. It recognises reflection by the `SysDictClass` / `DictClass` constructor, so a different
-  reflection primitive, or a class id laundered through a path CIA cannot see, may be mis-rated.
+  class id derived from user input (directly, via `className2Id` / `classIdGet` wrapping input, or assigned from
+  input), so `makeObject()` could construct an attacker-chosen class. The class-id argument is traced
+  *transitively* through intermediate locals and wrapper calls — input laundered across several assignments
+  (`name = _args.parm();` … `classId = className2Id(name);` … `new SysDictClass(classId)`) is still caught — with
+  a visited guard so reference cycles terminate and a hop cap that bounds the walk (a chain longer than the cap,
+  or one that leaves the element, can still be missed). It fires only for the input-derived case, so a hit is a
+  data-flow *candidate*, not proof the class is attacker-controlled; a literal `classNum(...)` and a class id
+  taken from an existing record's type (`classIdGet(record)`) reach no source and are deliberately left unflagged
+  to keep precision high, so a genuine reflection issue reached only through such a path can be missed. Resolution
+  uses the nearest-preceding assignment of each variable in the element, not full control-flow, so a value whose
+  provenance depends on branch order may be approximated. It recognises reflection by the `SysDictClass` /
+  `DictClass` constructor, so a different reflection primitive may be mis-rated.
 - X++ insecure deserialization (`XPP-SEC-DESER`, CWE-502) flags a `.Deserialize()` / `.ReadObject()` call on an
   unsafe .NET formatter (`BinaryFormatter`, `NetDataContractSerializer`, `SoapFormatter`, `LosFormatter`,
   `ObjectStateFormatter`) — inline on `new <formatter>()` or through a variable whose nearest preceding

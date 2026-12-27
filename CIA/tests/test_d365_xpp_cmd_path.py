@@ -332,6 +332,34 @@ def test_reflection_literal_and_record_type_class_not_flagged():
     assert find_xpp_reflection("void r(Common _common){ new SysDictClass(classIdGet(_common)); }") == []
 
 
+def test_reflection_multi_hop_laundered_input_flagged():
+    # input laundered through an intermediate local before the className2Id wrap -- a multi-hop chain the
+    # single-hop resolution missed
+    multi = (
+        "void r(Args _args)\n{\n"
+        "    str className = _args.parm();\n"
+        "    int classId = className2Id(className);\n"
+        "    Object o = new SysDictClass(classId).makeObject();\n}\n"
+    )
+    hits = find_xpp_reflection(multi)
+    assert len(hits) == 1
+    assert hits[0]["line"] == 5 and hits[0]["sink"] == "SysDictClass"
+    assert hits[0]["tainted"] is True and hits[0]["basis"] == "data_flow"
+    # a longer copy chain (fsc.valueStr() -> a -> b -> className2Id) is still followed
+    assert find_xpp_reflection(
+        "void r(FormStringControl fsc)\n{\n  str a = fsc.valueStr();\n  str b = a;\n"
+        "  int cid = className2Id(b);\n  new SysDictClass(cid);\n}\n")
+
+
+def test_reflection_multi_hop_literal_and_cycle_not_flagged():
+    # a compile-time class literal copied through locals reaches no user input -> stays safe across hops
+    assert find_xpp_reflection(
+        "void r()\n{\n  int baseId = classNum(CustTable);\n  int classId = baseId;\n"
+        "  new SysDictClass(classId).makeObject();\n}\n") == []
+    # a reference cycle terminates (visited guard) and, with no source reachable, is not flagged
+    assert find_xpp_reflection("void r()\n{\n  int a = b;\n  int b = a;\n  new SysDictClass(a);\n}\n") == []
+
+
 def test_reflection_in_comment_not_flagged():
     assert find_xpp_reflection('void r(Args _args){ /* new SysDictClass(className2Id(_args.parm())) */ info("x"); }') == []
 

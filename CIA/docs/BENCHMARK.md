@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (379 labelled cases across 85 files; 33 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (381 labelled cases across 85 files; 33 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -344,12 +344,21 @@ That took several find → fix → re-measure loops, which is exactly what this 
     `createStatement` is suppressed (no double count), and `OdbcConnection` (an external DB, not an AOS bypass)
     stays excluded whether built with `new` or handed in. The `direct_sql` category gained a handed-in vulnerable
     case and a handed-in-OdbcConnection safe case and still scores 100%.
+33. **X++ unsafe-reflection detector now follows a multi-hop data-flow chain** (fewer false negatives, no new
+    false positives): `XPP-SEC-REFLECT` (CWE-470) flags a `SysDictClass` / `DictClass` whose class id is chosen by
+    user input. It used to resolve the class-id argument through a single assignment; it now traces it
+    transitively through intermediate locals and wrapper calls, so input laundered across several lines —
+    `name = _args.parm();` … `classId = className2Id(name);` … `new SysDictClass(classId)` — is still caught. The
+    walk has a visited guard (reference cycles terminate) and a hop cap. A compile-time `classNum()` literal copied
+    through locals, and a class id from a record's type (`classIdGet(record)`), reach no source and stay unflagged.
+    The `unsafe_reflection` category gained a laundered-input vulnerable case and a laundered-literal safe case and
+    still scores 100%.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 379 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 381 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

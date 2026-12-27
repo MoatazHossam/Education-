@@ -66,6 +66,8 @@ CLI: `cia status <RUN-ID>` and `cia runs`.
 |---|---|
 | Projects | every detected project with ID, kind, primary language, technology stack, statistics, findings counts, analysis status; filters |
 | Project detail | identity, stated purpose with its source, markers, languages, architecture facts and hypotheses (basis labels), Mermaid diagrams, dependencies, findings, quality and risk indices with formulas, recommendations |
+
+**Reading a big diagram.** A database (ERD) or architecture diagram can be very wide. On the project page each diagram shows at its real size inside a scrollable box, so scroll sideways to read it. For a wide one, use **Open full size** (opens the diagram as a vector SVG in a new browser tab, where you can zoom in with Ctrl/⌘ + scroll without any blur) or **Download SVG** to save it and open it in any viewer. The architecture report also writes editable `.drawio` and `.vsdx` copies if you prefer diagrams.net or Visio.
 | Findings | security and quality findings; filters by project, severity, file and free text; CSV export; click a finding to see masked evidence |
 | Evidence viewer | the source lines around a finding (secrets redacted), path and line |
 | Portfolio | project/language distribution, security summary, quality indicators, duplicate candidates, dependency overview, technology map |

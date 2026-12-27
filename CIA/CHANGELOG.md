@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- **Dashboard: wide diagrams are now readable and zoomable.** On the project page, database (ERD) and
+  architecture diagrams are drawn at their real size inside a scrollable box instead of being shrunk to the
+  panel width (which made a large schema an unreadable strip). Each diagram gains **Open full size** (opens the
+  rendered vector SVG in a new tab, where the browser zooms it crisply) and **Download SVG** (saves the vector
+  file to open in any viewer). The diagram was always a vector SVG; it was being scaled down to fit — now it
+  keeps its intrinsic size and the box scrolls. Frontend only (`app.js` + `cia.css`); no API or server change.
 - **Dashboard: a default start folder for the folder browser.** On the Home page's folder browser, a new
   **★ Set as default** button pins the folder currently shown so the browser opens there every time — handy when
   your archives live on a drive other than `C:` and you no longer want to navigate to them on every run. A

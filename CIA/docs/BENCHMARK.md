@@ -67,7 +67,7 @@ corpus honest: never tune a case just to make the score look better.
 
 ## Current results
 
-On the current corpus (307 labelled cases across 85 files; 23 categories; Python, JavaScript, TypeScript, PHP,
+On the current corpus (325 labelled cases across 85 files; 26 categories; Python, JavaScript, TypeScript, PHP,
 Java, C#, X++, Shell, Go, Ruby, Kotlin, Rust, C, C++, Swift, Scala, Dart, Perl, Elixir, Haskell, Lua, PowerShell,
 Groovy) CIA scores **precision 100%, recall 100%** (F1 100%).
 
@@ -276,12 +276,24 @@ That took several find → fix → re-measure loops, which is exactly what this 
     additive — the `xss` category stays precision 100% / recall 100% with the X++ cases added. X++ now scores 100%
     across sql/query/code/command/path/ssrf/ldap/xss/xxe/cross_company/direct_sql/unsafe_reflection/
     deserialization/insecure_crypto/hardcoded_secret.
+26. **X++ XPath injection, open redirect and e-mail/SMTP-header injection (CWE-643 / CWE-601 / CWE-93)** added
+    three more dynamic-code injection families to the X++ engine (eighth, ninth and tenth), each a new benchmark
+    category with no prior coverage anywhere: **XPath injection** (`xpath_injection`) — an XPath expression built
+    from input reaching `SelectNodes()` / `SelectSingleNode()` on the `System.Xml` surface; **open redirect**
+    (`open_redirect`) — a redirect target reaching `Response.Redirect()` / `set_RedirectLocation()`; and **e-mail /
+    SMTP header injection** (`email_injection`) — input placed into an e-mail header (`SysMailerMessageBuilder`
+    `addTo` / `setSubject` / `setFrom` or a `.NET` `MailMessage` header setter). All three reuse the injection
+    data-flow machinery: a value fed by (or passed directly as) a known user-input getter is a **data-flow**
+    (tainted, scored) hit, a dynamically built but non-input value is a **pattern** hit (reported, not scored), and
+    a static / non-input / allow-listed value is not flagged. No generic rule covers any of the three, so they are
+    additive. X++ now scores 100% across sql/query/code/command/path/ssrf/ldap/xss/xpath/open_redirect/email/xxe/
+    cross_company/direct_sql/unsafe_reflection/deserialization/insecure_crypto/hardcoded_secret.
 
 The corpus covers SSRF, authentication/authorization, privilege management and insecure permissions —
 every category the coverage matrix reports as covered for code files has at least one labelled vulnerable and
 one safe case.
 
-**Keep this in proportion:** 100% here means "100% on these 307 labelled cases", not "100% on real code". The
+**Keep this in proportion:** 100% here means "100% on these 325 labelled cases", not "100% on real code". The
 number is only meaningful as the corpus keeps growing to cover more languages, patterns and tricky look-alikes —
 so the right use is to **grow the corpus and watch precision/recall over time**, re-running `cia benchmark` after
 any detector change.

@@ -22,6 +22,22 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O XPath-injection, open-redirect and e-mail/SMTP-header-injection detection (roadmap:
+  "unrivalled" X++ security slice)** — adds three more X++ dynamic-code injection families (the eighth, ninth and
+  tenth): `XPP-SEC-XPATH` (**CWE-643**) for an XPath expression built from input reaching `SelectNodes()` /
+  `SelectSingleNode()` on the `System.Xml` surface; `XPP-SEC-REDIRECT` (**CWE-601**) for a redirect target reaching
+  `Response.Redirect()` / `set_RedirectLocation()`; and `XPP-SEC-MAILHEADER` (**CWE-93**) for input placed into an
+  e-mail header (`SysMailerMessageBuilder` `addTo` / `addCc` / `addBcc` / `setSubject` / `setFrom` / `setReplyTo`,
+  or a `.NET` `MailMessage` header setter). All three reuse the injection data-flow machinery: a value fed by (or
+  passed directly as) a known user-input getter (form control, dialog, args, request) is a **data-flow** (tainted,
+  scored) hit; a dynamically built but non-input value is a **pattern** hit (reported, not scored); a static /
+  non-input / allow-listed value is not flagged. No generic rule covers any of the three, so they are additive.
+  Wired into `find_xpp_security` via `_XPP_INJECTION_SPECS`, the D365 phase (`XPP-SEC-XPATH` / `-REDIRECT` /
+  `-MAILHEADER` diagnostics) and the coverage matrix (`cia-d365-xpp` now also maps CWE-643 / CWE-601 / CWE-93, with
+  three new benchmark categories `xpath_injection` / `open_redirect` / `email_injection`). Corpus at 325 labelled
+  cases (26 categories); each new category and overall precision 100% / recall 100%. Unit tests, benchmark
+  assertions and docs updated (19 families). (`cia/d365/rules.py`, `cia/d365/phase.py`, `cia/coverage/reference.py`,
+  corpus + tests.)
 - **X++ / Dynamics 365 F&O cross-site-scripting detection (roadmap: "unrivalled" X++ security slice)** — adds
   `XPP-SEC-XSS` (**CWE-79**), a seventh X++ dynamic-code injection family. X++ renders HTML through a
   `FormHtmlControl` / `HtmlControl` setter (`setHtml` / `set_Html` / `set_InnerHtml`) or a raw `Response.Write`, so

@@ -100,8 +100,9 @@ def test_run_benchmark_on_default_corpus():
     # C# and X++ (BinaryFormatter / NetDataContractSerializer flagged; DataContractSerializer / XmlSerializer not).
     assert m["by_category"]["deserialization"]["recall"] == 1.0
     assert m["by_category"]["deserialization"]["precision"] == 1.0
-    # X++ / D365 injection (SQL/code/command/path/SSRF/LDAP/XSS) + unsafe-XML (XXE) are scored from the shipping
-    # D365 detectors. ssrf, ldap, xss and xxe precision additionally exercises the X++ safe look-alikes.
+    # X++ / D365 injection (SQL/code/command/path/SSRF/LDAP/XSS/XPath/open-redirect/e-mail-header) + unsafe-XML
+    # (XXE) are scored from the shipping D365 detectors. ssrf, ldap, xss, xpath, open_redirect, email and xxe
+    # precision additionally exercises the X++ safe look-alikes.
     assert m["by_category"]["code_injection"]["precision"] == 1.0
     assert m["by_category"]["path_traversal"]["recall"] == 1.0
     assert m["by_category"]["path_traversal"]["precision"] == 1.0
@@ -111,6 +112,18 @@ def test_run_benchmark_on_default_corpus():
     # a static / non-input filter not.
     assert m["by_category"]["ldap_injection"]["recall"] == 1.0
     assert m["by_category"]["ldap_injection"]["precision"] == 1.0
+    # XPath injection (CWE-643): an XPath for SelectNodes/SelectSingleNode built from a user-input getter flagged,
+    # a static / non-input XPath not.
+    assert m["by_category"]["xpath_injection"]["recall"] == 1.0
+    assert m["by_category"]["xpath_injection"]["precision"] == 1.0
+    # Open redirect (CWE-601): a Response.Redirect / set_RedirectLocation target from a user-input getter flagged,
+    # a static / allow-listed target not.
+    assert m["by_category"]["open_redirect"]["recall"] == 1.0
+    assert m["by_category"]["open_redirect"]["precision"] == 1.0
+    # E-mail / SMTP header injection (CWE-93): an addTo/setSubject/set_Subject value from a user-input getter
+    # flagged, a static / non-input header not.
+    assert m["by_category"]["email_injection"]["recall"] == 1.0
+    assert m["by_category"]["email_injection"]["precision"] == 1.0
     assert m["by_category"]["xxe"]["precision"] == 1.0
     # X++ cross-company / legal-entity isolation (CWE-284): unrestricted crossCompany + input-chosen changeCompany
     # flagged, company-restricted / literal-company look-alikes not.

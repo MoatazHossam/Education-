@@ -486,6 +486,10 @@ def run_d365(ctx) -> None:
                               "a dynamically built log entry is written by {s}()",
                               "Strip or encode CR/LF (and other control characters) from the value before it reaches "
                               "{s}(), so an attacker cannot forge extra log lines or corrupt the log."),
+        "XPP-SEC-FORMATSTR": ("user input is used as the format string of {s}()",
+                              "a dynamically built format string is passed to {s}()",
+                              "Pass a constant format string and put the value in a format argument "
+                              "({s}(\"%1\", value), not {s}(value)), so the input cannot inject placeholders."),
         "XPP-SEC-XXE": ("an XML reader with external entities enabled ({s}) is used on untrusted XML",
                         "{s} is set to resolve DTDs / external entities (XML external entity risk)",
                         "Set DtdProcessing to Prohibit (or Ignore) and XmlResolver to null before loading untrusted XML."),
@@ -532,6 +536,14 @@ def run_d365(ctx) -> None:
                             "a secret-looking value is written to the log by {s}()",
                             "Do not log passwords, tokens, secrets, connection strings or keys; remove the secret "
                             "from the message or mask it, so it is not persisted in logs."),
+        "XPP-SEC-PRIVASSERT": ("a Code Access Security permission ({s}) is asserted, elevating code beyond the caller",
+                               "a Code Access Security permission ({s}) is asserted, elevating code beyond the caller",
+                               "Keep the asserted block minimal and reviewed, revertAssert() immediately after, and "
+                               "prefer .demand() where elevation is not required."),
+        "XPP-SEC-EXCEXPOSE": ("an exception stack trace / ToString() is written to the user by {s}()",
+                              "an exception stack trace / ToString() is written to the user by {s}()",
+                              "Log the exception detail server-side only and show the user a generic message, so "
+                              "server internals (paths, SQL, call stacks) are not disclosed."),
     }
     for e, line, hit in xpp_inj_hits:
         rid, sink_name, tainted, basis = hit["rule_id"], hit["sink"], hit["tainted"], hit["basis"]

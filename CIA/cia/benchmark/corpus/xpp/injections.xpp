@@ -17,14 +17,19 @@
 // (XPath injection), send a redirect to an input-controlled target (Response.Redirect / set_RedirectLocation --
 // open redirect), place input into an e-mail header (addTo / setSubject / set_Subject -- SMTP header injection),
 // write input to a log sink (info / error / infolog.add) without CR/LF neutralisation (log injection / forging),
-// hand a literal key / IV / salt to a .NET cipher or Rfc2898DeriveBytes KDF (hard-coded cryptographic key), or
-// write a secret-looking value (password / token / connection string) to a log sink (sensitive data in logs);
+// hand a literal key / IV / salt to a .NET cipher or Rfc2898DeriveBytes KDF (hard-coded cryptographic key),
+// write a secret-looking value (password / token / connection string) to a log sink (sensitive data in logs),
+// use a user-input value as the format string of strFmt() / String::Format() (uncontrolled format string),
+// assert a Code Access Security permission with .assert() -- elevating code beyond the caller (unnecessary
+// privilege), or write an exception stack trace / ToString() to a user-facing log (information exposure);
 // SAFE look-alikes use a literal, a value not derived from input, a hardened XML configuration, a company-restricted
 // access, an escaped range value, the typed query API / an external OdbcConnection, a literal / record-typed class
 // id, a type-bound deserializer (DataContractSerializer / XmlSerializer), a strong algorithm (SHA-256+, AES,
 // CBC/GCM), a credential read from a store / config / placeholder, a CSPRNG / non-security randomness, a static /
 // non-input LDAP filter, static / non-input HTML, a static / non-input XPath, an allow-listed / fixed redirect
-// target, or a static / non-input e-mail header, so they must not be flagged. (Connection strings and
+// target, a static / non-input e-mail header, a constant format string with input as an argument, a
+// revertAssert() / .demand() in place of an assert, or an exception message (not its stack trace) in the log, so
+// they must not be flagged. (Connection strings and
 // `password = "..."` assignments are covered by the generic secrets scanner, not the X++ engine.)
 class CIABenchmarkInjections
 {
@@ -637,5 +642,108 @@ class CIABenchmarkInjections
     public void safeLogNonSecretVar(int _orderCount)
     {
         infolog.add(SysInfologEnum::Info, strFmt("Processed %1 orders", _orderCount)); // BENCH-SAFE: sensitive_log
+    }
+
+    // ---- format string: user input used as the format string of strFmt() / String::Format() (CWE-134) ----
+
+    public str vulnFormatStrFromArgs(Args _args)
+    {
+        str recId = int2str(_args.record().RecId);
+        return strFmt(_args.parm(), recId); // BENCH-VULN: format_string cwe=CWE-134
+    }
+
+    public str vulnFormatStrConcatFromControl(FormStringControl _idControl, RecId _recId)
+    {
+        return strFmt("Record " + _idControl.valueStr(), _recId); // BENCH-VULN: format_string cwe=CWE-134
+    }
+
+    public str vulnFormatStrDotNetFromRequest(real _amount)
+    {
+        return System.String::Format(this.webRequest().queryValue("tpl"), _amount); // BENCH-VULN: format_string cwe=CWE-134
+    }
+
+    public str safeFormatStrStatic(int _processed, int _total)
+    {
+        return strFmt("Total %1 of %2 records", _processed, _total); // BENCH-SAFE: format_string
+    }
+
+    public str safeFormatStrInputAsArg(Args _args)
+    {
+        // Input is a format *argument*, not the format string -- the correct, safe usage.
+        return strFmt("%1", _args.parm()); // BENCH-SAFE: format_string
+    }
+
+    public str safeFormatStrFromHelper(str _userName)
+    {
+        return strFmt(this.messageTemplate(), _userName); // BENCH-SAFE: format_string
+    }
+
+    // ---- dangerous privilege assertion: a Code Access Security permission .assert() (CWE-250) ----
+
+    public void vulnPrivAssertSql(str _sqlStatement)
+    {
+        new SqlStatementExecutePermission(_sqlStatement, 1).assert(); // BENCH-VULN: unnecessary_privilege cwe=CWE-250
+    }
+
+    public void vulnPrivAssertInterop()
+    {
+        new InteropPermission(InteropKind::ClrInterop).assert(); // BENCH-VULN: unnecessary_privilege cwe=CWE-250
+    }
+
+    public void vulnPrivAssertFileIo(str _fileName)
+    {
+        new FileIOPermission(_fileName, 'RW').assert(); // BENCH-VULN: unnecessary_privilege cwe=CWE-250
+    }
+
+    public void safePrivRevert()
+    {
+        // Reverting an assert restores the caller's rights -- the safe counterpart.
+        CodeAccessPermission::revertAssert(); // BENCH-SAFE: unnecessary_privilege
+    }
+
+    public void safePrivDemand()
+    {
+        // demand() only checks the permission; it does not elevate.
+        new InteropPermission(InteropKind::ClrInterop).demand(); // BENCH-SAFE: unnecessary_privilege
+    }
+
+    public void safePrivCommentedAssert(str _sqlStatement)
+    {
+        // new SqlStatementExecutePermission(_sqlStatement, 1).assert();
+        info("No elevation performed"); // BENCH-SAFE: unnecessary_privilege
+    }
+
+    // ---- exception exposure: an exception stack trace / ToString() written to a user-facing log (CWE-209) ----
+
+    public void vulnExcExposeToString(System.Exception _ex)
+    {
+        error(_ex.ToString()); // BENCH-VULN: error_exposure cwe=CWE-209
+    }
+
+    public void vulnExcExposeStackTrace(System.Exception _exception)
+    {
+        info(_exception.get_StackTrace()); // BENCH-VULN: error_exposure cwe=CWE-209
+    }
+
+    public void vulnExcExposeInfolog(System.Exception _ex)
+    {
+        infolog.add(SysInfologEnum::Error, _ex.getStackTrace()); // BENCH-VULN: error_exposure cwe=CWE-209
+    }
+
+    public void safeExcStaticMessage()
+    {
+        error("The operation could not be completed. Please contact your administrator."); // BENCH-SAFE: error_exposure
+    }
+
+    public void safeExcMessageOnly(System.Exception _ex)
+    {
+        // Logging only the exception message (not the stack trace / ToString()) does not disclose internals.
+        error(_ex.get_Message()); // BENCH-SAFE: error_exposure
+    }
+
+    public void safeExcDebugSink(System.Exception _ex)
+    {
+        // Debug::printDebug is a developer-only sink, not surfaced to the user.
+        Debug::printDebug(_ex.getStackTrace()); // BENCH-SAFE: error_exposure
     }
 }

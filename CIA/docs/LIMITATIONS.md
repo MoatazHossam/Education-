@@ -78,13 +78,13 @@ tools or partially analysed files). This page lists the standing ones.
   `set_RedirectLocation`, e-mail-header `addTo`/`setSubject`/`MailMessage` setters, log `info`/`warning`/`error`/
   `checkFailed`/`infolog.add`/`Debug::printDebug`) is comment- and string-aware
   text analysis scoped to one AOT element
-  (`XPP-SEC-SQLI`/`-EXEC`/`-CMDI`/`-PATH`/`-SSRF`/`-LDAP`/`-XSS`/`-XPATH`/`-REDIRECT`/`-MAILHEADER`/`-LOGINJECT`).
+  (`XPP-SEC-SQLI`/`-EXEC`/`-CMDI`/`-PATH`/`-SSRF`/`-LDAP`/`-XSS`/`-XPATH`/`-REDIRECT`/`-MAILHEADER`/`-LOGINJECT`/`-FORMATSTR`).
   Variable tracking follows the assignment nearest *before* the
   sink; it does not resolve values passed across methods, through fields/tables, or returned from helper functions,
   and a flagged finding is a *candidate*, not proof the input is attacker-controlled. A finding is raised at higher
   confidence (`tainted`, data-flow) only when a known D365 user-input getter (form control, dialog field,
-  `args`/`parm`, web/OData request) feeds the argument — for SSRF, XSS, XPath, open-redirect, e-mail-header and
-  log injection,
+  `args`/`parm`, web/OData request) feeds the argument — for SSRF, XSS, XPath, open-redirect, e-mail-header,
+  log injection and format string (a user-input value used as the format string itself, not a format argument),
   this includes a value taken wholly from
   an input getter, not only a concatenated one; otherwise it is a dynamic-code *pattern*. For LDAP the detector
   does not model an LDAP-filter escaper, so an input value escaped for RFC 4515 before reaching the filter is still
@@ -110,6 +110,18 @@ tools or partially analysed files). This page lists the standing ones.
   review, not proof. Both are single-line, element-scoped. The generic CWE-321/CWE-532 rules are committed-*file*
   classifiers (a file named like a private key; a shell-history file), so these X++ code-level detectors are
   additive, not a duplicate.
+- X++ dangerous privilege assertion (`XPP-SEC-PRIVASSERT`, CWE-250) and exception exposure (`XPP-SEC-EXCEXPOSE`,
+  CWE-209) are *pattern* checks, not taint. PRIVASSERT flags a Code Access Security permission
+  (`SqlStatementExecutePermission` / `InteropPermission` / `FileIOPermission` / …) and a `.assert()` on the same
+  line — the common `new …Permission(…).assert()` idiom; an assert whose permission is constructed on an earlier
+  line is missed, and the assert is a reviewable elevation (sometimes legitimate), a candidate, not proof of a flaw.
+  `revertAssert()` and `.demand()` are not flagged, and it does not duplicate the `skipAOSValidation`
+  best-practice rule (`XPP-BP-002`). EXCEXPOSE flags an exception stack trace / `ToString()` reaching a
+  user-facing log sink (`info`/`warning`/`error`/`checkFailed`/`infolog.add`); it is a single-line heuristic, so a
+  trace routed through a variable before the log is missed, logging only the exception message (`get_Message()`) is
+  not flagged, and the developer-only `Debug::printDebug` sink is excluded. Both are single-line, element-scoped.
+  The generic `format_string` rule is C/C++-only and the generic CWE-209 rules are config/ASP.NET/PHP-only, so the
+  X++ format-string, privilege-assertion and exception-exposure detectors are additive, not duplicates.
 - X++ unsafe-XML (XXE, `XPP-SEC-XXE`, CWE-611) is a *configuration* check, not taint: it flags an XML reader or
   document explicitly set to resolve DTDs/external entities (`DtdProcessing::Parse`, or an `XmlResolver` left
   non-null) and treats the hardened forms (`Prohibit`/`Ignore`, `XmlResolver = null`) as safe. It reasons about the

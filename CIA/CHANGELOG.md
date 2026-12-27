@@ -22,6 +22,25 @@
   `tests/test_d365_tables_and_support_files.py`.)
 
 ### Added
+- **X++ / Dynamics 365 F&O format-string, dangerous-privilege-assertion and exception-exposure detection
+  (roadmap: "unrivalled" X++ security slice)** — adds three more X++ security families, taking the X++ security
+  layer to twenty-five families: `XPP-SEC-FORMATSTR` (**CWE-134**) for a user-input value used as the *format
+  string* (first argument) of `strFmt()` / `String::Format()` — a data-flow family reusing the injection machinery
+  (only the first argument is scanned, so input passed as a format *argument*, `strFmt("%1", value)`, the correct
+  usage, is not flagged), **data-flow** when a user-input getter feeds (or is passed directly as) the format, else
+  a **pattern**; `XPP-SEC-PRIVASSERT` (**CWE-250**) for a Code Access Security permission
+  (`SqlStatementExecutePermission` / `InteropPermission` / `FileIOPermission` / …) elevated with `.assert()` on the
+  same statement, running the following code beyond the caller's rights — a single-line *pattern* candidate
+  (`revertAssert()` / `.demand()` and an assert whose permission is built on an earlier line are not flagged;
+  distinct from the `skipAOSValidation` best-practice rule `XPP-BP-002`); and `XPP-SEC-EXCEXPOSE` (**CWE-209**) for
+  an exception stack trace / `ToString()` written to a user-facing log sink (`info` / `warning` / `error` /
+  `checkFailed`, `infolog.add`), a single-line *pattern* (logging only the message `get_Message()`, a static text,
+  or the developer-only `Debug::printDebug` sink is not flagged). The generic `format_string` rule is C/C++-only
+  and the generic CWE-209 rules are config/ASP.NET/PHP-only, so all three X++ code-level detectors are additive,
+  not duplicates. Corpus at 361 labelled cases (31 categories); each new category and overall precision 100% /
+  recall 100%. Unit tests, benchmark assertions, coverage, and the D365/benchmark/limitations/positioning/coverage
+  docs and MARKETING/ROADMAP updated. (`cia/d365/rules.py`, `cia/d365/phase.py`, `cia/coverage/reference.py`,
+  `cia/benchmark/corpus/xpp/injections.xpp`; `tests/test_d365_xpp_cmd_path.py`, `tests/test_benchmark.py`.)
 - **X++ / Dynamics 365 F&O log-injection, hard-coded-cryptographic-key and sensitive-data-in-logs detection
   (roadmap: "unrivalled" X++ security slice)** — adds three more X++ security families, taking the X++ security
   layer to twenty-two families: `XPP-SEC-LOGINJECT` (**CWE-117**) for user input written to a log sink

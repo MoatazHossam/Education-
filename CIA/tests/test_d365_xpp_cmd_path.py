@@ -1,22 +1,25 @@
 """X++ command-injection, path-traversal, SSRF, LDAP/AD-injection, XSS, XPath-injection, open-redirect,
-e-mail/SMTP-header-injection and log-injection taint, hard-coded cryptographic keys, sensitive data in logs,
+e-mail/SMTP-header-injection, log-injection and format-string taint, hard-coded cryptographic keys, sensitive data
+in logs, dangerous privilege assertion, exception exposure,
 unsafe-XML (XXE) configuration,
 cross-company (legal-entity isolation) access, query range injection, direct-SQL (AOS security bypass), unsafe
 reflection, insecure deserialization, weak cryptography, hard-coded credentials, insecure randomness (weak PRNG),
 the unified X++ security finder and comment stripping.
 
 See cia/d365/rules.find_dynamic_cmd / find_dynamic_path / find_dynamic_ssrf / find_dynamic_ldap / find_dynamic_xss /
-find_dynamic_xpath / find_dynamic_redirect / find_dynamic_mailheader / find_dynamic_loginject / find_xpp_cryptokey /
-find_xpp_logleak / find_xpp_xxe / find_xpp_xcompany /
+find_dynamic_xpath / find_dynamic_redirect / find_dynamic_mailheader / find_dynamic_loginject / find_dynamic_formatstr /
+find_xpp_cryptokey / find_xpp_logleak / find_xpp_privassert / find_xpp_excexpose / find_xpp_xxe / find_xpp_xcompany /
 find_xpp_qrange / find_xpp_directsql / find_xpp_reflection /
 find_xpp_deserialization / find_xpp_weakcrypto / find_xpp_hardcred / find_xpp_weakrand / find_xpp_security and the
-d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -LDAP / -XSS / -XPATH / -REDIRECT / -MAILHEADER / -LOGINJECT / -CRYPTOKEY /
--LOGLEAK / -XXE / -XCOMPANY / -QRANGE / -DIRECTSQL / -REFLECT / -DESER / -WEAKCRYPTO / -HARDCRED / -WEAKRAND)."""
+d365 phase (XPP-SEC-CMDI / -PATH / -SSRF / -LDAP / -XSS / -XPATH / -REDIRECT / -MAILHEADER / -LOGINJECT / -FORMATSTR /
+-CRYPTOKEY / -LOGLEAK / -PRIVASSERT / -EXCEXPOSE / -XXE / -XCOMPANY / -QRANGE / -DIRECTSQL / -REFLECT / -DESER /
+-WEAKCRYPTO / -HARDCRED / -WEAKRAND)."""
 
 from __future__ import annotations
 
 from cia.d365.rules import (
     find_dynamic_cmd,
+    find_dynamic_formatstr,
     find_dynamic_ldap,
     find_dynamic_loginject,
     find_dynamic_mailheader,
@@ -29,9 +32,11 @@ from cia.d365.rules import (
     find_xpp_cryptokey,
     find_xpp_deserialization,
     find_xpp_directsql,
+    find_xpp_excexpose,
     find_xpp_hardcred,
     find_xpp_injections,
     find_xpp_logleak,
+    find_xpp_privassert,
     find_xpp_qrange,
     find_xpp_reflection,
     find_xpp_security,
@@ -710,6 +715,90 @@ def test_find_xpp_security_merges_loginject_cryptokey_logleak():
     }
     for body, (rid, category, cwe, basis) in cases.items():
         by_rule = {h["rule_id"]: h for h in find_xpp_security("void a(){ " + body + " }")}
+        assert by_rule[rid]["category"] == category
+        assert by_rule[rid]["cwe"] == cwe
+        assert by_rule[rid]["basis"] == basis and by_rule[rid]["detection"] is True
+
+
+# ----------------------------------------------------------------- format string injection (CWE-134)
+def test_formatstr_user_input_as_format_is_tainted():
+    # format string supplied directly from args -> tainted
+    direct = find_dynamic_formatstr("str m(Args _args){ return strFmt(_args.parm(), recId); }")
+    assert direct == [{"line": 1, "tainted": True, "sink": "strFmt"}]
+    # input concatenated into the format string -> tainted
+    concat = find_dynamic_formatstr('str m(FormStringControl c){ return strFmt("row " + c.valueStr(), recId); }')
+    assert concat and concat[0]["tainted"] is True
+    # .NET String::Format with a request-derived format string -> tainted
+    dotnet = find_dynamic_formatstr('str m(){ return System.String::Format(this.webRequest().queryValue("t"), x); }')
+    assert dotnet == [{"line": 1, "tainted": True, "sink": "String::Format"}]
+
+
+def test_formatstr_dynamic_without_source_is_pattern_not_detection():
+    # a non-literal format string with no user-input source -> pattern (flagged, not a scored detection)
+    r = find_dynamic_formatstr('str m(){ return strFmt("prefix " + localVar, x); }')
+    assert r == [{"line": 1, "tainted": False, "sink": "strFmt"}]
+
+
+def test_formatstr_static_format_or_input_as_argument_not_flagged():
+    for src in (
+        'str m(int a, int b){ return strFmt("Total %1 of %2", a, b); }',   # static format
+        'str m(Args _args){ return strFmt("%1", _args.parm()); }',          # input is a format *argument*
+        "str m(str _name){ return strFmt(this.template(), _name); }",       # format from a helper
+    ):
+        assert find_dynamic_formatstr(src) == []
+
+
+# ----------------------------------------------------------------- dangerous privilege assertion (CWE-250)
+def test_privassert_permission_assert_flagged():
+    sql = find_xpp_privassert("void a(str _s){ new SqlStatementExecutePermission(_s, 1).assert(); }")
+    assert sql == [{"line": 1, "tainted": False, "sink": "SqlStatementExecutePermission",
+                    "category": "unnecessary_privilege", "cwe": "CWE-250", "rule_id": "XPP-SEC-PRIVASSERT",
+                    "basis": "pattern", "detection": True}]
+    interop = find_xpp_privassert("void a(){ new InteropPermission(InteropKind::ClrInterop).assert(); }")
+    assert interop and interop[0]["sink"] == "InteropPermission"
+
+
+def test_privassert_revert_demand_or_no_permission_not_flagged():
+    for src in (
+        "void a(){ CodeAccessPermission::revertAssert(); }",               # revert, not assert
+        "void a(){ new InteropPermission(InteropKind::ClrInterop).demand(); }",  # demand only checks
+        "void a(){ validator.assert(); }",                                 # assert on a non-permission object
+        "void a(str _s){ // new SqlStatementExecutePermission(_s, 1).assert();\n return; }",  # commented
+    ):
+        assert find_xpp_privassert(src) == []
+
+
+# ----------------------------------------------------------------- exception exposure (CWE-209)
+def test_excexpose_stack_trace_or_tostring_flagged():
+    tostr = find_xpp_excexpose("void a(System.Exception _ex){ error(_ex.ToString()); }")
+    assert tostr == [{"line": 1, "tainted": False, "sink": "error", "category": "error_exposure",
+                      "cwe": "CWE-209", "rule_id": "XPP-SEC-EXCEXPOSE", "basis": "pattern", "detection": True}]
+    stack = find_xpp_excexpose("void a(System.Exception _ex){ info(_ex.get_StackTrace()); }")
+    assert stack and stack[0]["sink"] == "info"
+    infolog = find_xpp_excexpose("void a(System.Exception _ex){ infolog.add(SysInfologEnum::Error, _ex.getStackTrace()); }")
+    assert infolog and infolog[0]["sink"] == "infolog.add"
+
+
+def test_excexpose_message_only_static_or_debug_sink_not_flagged():
+    for src in (
+        'void a(){ error("Operation failed. Contact support."); }',        # static message
+        "void a(System.Exception _ex){ error(_ex.get_Message()); }",       # message only, not the trace
+        "void a(System.Exception _ex){ Debug::printDebug(_ex.getStackTrace()); }",  # developer-only sink
+    ):
+        assert find_xpp_excexpose(src) == []
+
+
+def test_find_xpp_security_merges_formatstr_privassert_excexpose():
+    cases = {
+        "str m(Args _args){ return strFmt(_args.parm(), recId); }":
+            ("XPP-SEC-FORMATSTR", "format_string", "CWE-134", "data_flow"),
+        "void a(str _s){ new SqlStatementExecutePermission(_s, 1).assert(); }":
+            ("XPP-SEC-PRIVASSERT", "unnecessary_privilege", "CWE-250", "pattern"),
+        "void a(System.Exception _ex){ error(_ex.ToString()); }":
+            ("XPP-SEC-EXCEXPOSE", "error_exposure", "CWE-209", "pattern"),
+    }
+    for src, (rid, category, cwe, basis) in cases.items():
+        by_rule = {h["rule_id"]: h for h in find_xpp_security(src)}
         assert by_rule[rid]["category"] == category
         assert by_rule[rid]["cwe"] == cwe
         assert by_rule[rid]["basis"] == basis and by_rule[rid]["detection"] is True

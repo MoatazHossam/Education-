@@ -83,6 +83,19 @@ RULES: dict[str, tuple[str, str, str, str, str]] = {
                         "Do not log passwords, tokens, secrets, connection strings or keys via info() / warning() / "
                         "error() / infolog.add() / Debug::printDebug(). Remove the secret from the message or mask it, "
                         "so it is not persisted in logs readable beyond its intended audience."),
+    "XPP-SEC-FORMATSTR": ("security", "high", "static_risk_indicator", "User input used as the format string of strFmt() / String::Format() (uncontrolled format string)",
+                          "Always pass a constant format string and put the input in a format argument "
+                          "(strFmt(\"%1\", value), not strFmt(value)). A format string built from form, dialog, args "
+                          "or request values lets the caller inject placeholders / corrupt the output."),
+    "XPP-SEC-PRIVASSERT": ("security", "high", "static_risk_indicator", "Code Access Security permission asserted (.assert()), elevating code beyond the caller's rights",
+                           "Asserting a permission (SqlStatementExecutePermission / InteropPermission / "
+                           "FileIOPermission / ...) runs the following code with that right regardless of the caller. "
+                           "Keep the asserted block minimal and reviewed, revertAssert() immediately after, and "
+                           "prefer .demand() (which only checks) where elevation is not required."),
+    "XPP-SEC-EXCEXPOSE": ("security", "medium", "static_risk_indicator", "Exception stack trace / full ToString() written to a user-facing log (information exposure)",
+                          "Do not surface an exception's stack trace or ToString() to the user via info() / "
+                          "warning() / error() / infolog.add(); log the detail server-side only and show the user a "
+                          "generic message, so server internals (paths, SQL, call stacks) are not disclosed."),
     "XPP-SEC-XXE": ("security", "high", "static_risk_indicator", "XML parser configured to resolve DTDs / external entities (XML external entity risk)",
                     "Harden the XML reader/document before loading untrusted XML: set DtdProcessing to Prohibit (or "
                     "Ignore) and XmlResolver to null, so external entities and DTDs are not resolved."),
@@ -764,6 +777,11 @@ _LOGINJECT_SINK_RE = re.compile(
     r"\b(info|warning|error|checkFailed)\s*\("
     r"|\b(infolog\s*\.\s*add)\s*\("
     r"|\b(Debug\s*::\s*printDebug)\s*\(", re.IGNORECASE)
+# Format-string sinks: the X++ `strFmt(fmt, ...)` and the .NET `String::Format(fmt, ...)`. The *first* argument is
+# the format string; a format string built from (or supplied directly as) user input is an uncontrolled
+# format-string bug (CWE-134) -- the attacker chooses the placeholders. Input passed as a format *argument*
+# (`strFmt("%1", userValue)`) is the correct, safe usage and is not flagged (only the first argument is scanned).
+_FORMATSTR_SINK_RE = re.compile(r"\b(strFmt)\s*\(|\b(String\s*::\s*Format)\s*\(", re.IGNORECASE)
 # High-precision X++ user-input getters (form controls, dialogs, args, web/OData requests); their presence in
 # the dynamic chain marks a data-flow (tainted) hit rather than a bare dynamic-code pattern.
 _XPP_SOURCES = ("valuestr(", "args.parm(", "args.parmobject(", "args().parm", ".parmstring(", "webrequest",
@@ -966,6 +984,14 @@ def find_dynamic_loginject(text: str) -> list[dict[str, Any]]:
     return _find_dynamic_calls(text, _LOGINJECT_SINK_RE, all_args=True, direct_source=True)
 
 
+def find_dynamic_formatstr(text: str) -> list[dict[str, Any]]:
+    """A user-input value used as the *format string* (first argument) of strFmt() / String::Format() from X++ ->
+    uncontrolled format string (CWE-134). Only the first argument is scanned, so input passed as a format *argument*
+    (``strFmt("%1", userValue)``) -- the correct usage -- is not flagged; ``direct_source`` because a getter passed
+    directly as the format is the classic shape. See `_find_dynamic_calls`."""
+    return _find_dynamic_calls(text, _FORMATSTR_SINK_RE, direct_source=True)
+
+
 # (finder, category, CWE, rule_id) for every X++ dynamic-code injection family, in report order.
 _XPP_INJECTION_SPECS: tuple[tuple[Any, str, str, str], ...] = (
     (find_dynamic_sql, "sql_injection", "CWE-89", "XPP-SEC-SQLI"),
@@ -979,12 +1005,13 @@ _XPP_INJECTION_SPECS: tuple[tuple[Any, str, str, str], ...] = (
     (find_dynamic_redirect, "open_redirect", "CWE-601", "XPP-SEC-REDIRECT"),
     (find_dynamic_mailheader, "email_injection", "CWE-93", "XPP-SEC-MAILHEADER"),
     (find_dynamic_loginject, "log_injection", "CWE-117", "XPP-SEC-LOGINJECT"),
+    (find_dynamic_formatstr, "format_string", "CWE-134", "XPP-SEC-FORMATSTR"),
 )
 
 
 def find_xpp_injections(text: str) -> list[dict[str, Any]]:
     """Every X++ dynamic-code injection candidate (SQL / code / command / path / SSRF / LDAP / XSS / XPath /
-    open-redirect / e-mail-header / log) in one source block, each
+    open-redirect / e-mail-header / log / format-string) in one source block, each
     as {line, tainted, sink, category, cwe, rule_id, basis, detection}. `basis` is ``data_flow`` for a tainted
     (user-input) hit and ``pattern`` otherwise; `detection` (= tainted here) marks the high-confidence hits the
     benchmark scores. Used by the D365 phase to raise `XPP-SEC-*`."""
@@ -1450,19 +1477,80 @@ def find_xpp_logleak(text: str) -> list[dict[str, Any]]:
     return out
 
 
+# Dangerous permission assertion (execution with unnecessary privilege): a Code Access Security `.assert()` on a
+# .NET/X++ permission object elevates the code that follows beyond the *caller's* granted rights (unlike `.demand()`,
+# which only checks). The common X++ shape is `new SqlStatementExecutePermission(...).assert()` /
+# `new InteropPermission(InteropKind::ClrInterop).assert()`. A pattern candidate -- the elevation is the risk and
+# must be reviewed; `revertAssert()` / `.demand()` are the safe counterparts. Distinct from XPP-SEC-DIRECTSQL
+# (a direct Connection) and the XPP-BP-002 skipAOSValidation best-practice rule. Comments/strings blanked first.
+_PRIVASSERT_PERM_RE = re.compile(
+    r"SqlStatementExecutePermission|InteropPermission|FileIOPermission|RunAsPermission|CodeAccessPermission|"
+    r"RegistryPermission|SocketPermission|WebRequestPermission|EnvironmentPermission|ReflectionPermission|"
+    r"DirectoryServicesPermission", re.IGNORECASE)
+_PRIVASSERT_ASSERT_RE = re.compile(r"\.\s*assert\s*\(", re.IGNORECASE)
+
+
+def find_xpp_privassert(text: str) -> list[dict[str, Any]]:
+    """Dangerous-privilege-assertion candidates in one source block: a `.assert()` on a Code Access Security
+    permission (SqlStatementExecutePermission / InteropPermission / FileIOPermission / ...) on the same statement,
+    which runs the following code with the asserted right regardless of the caller's grants. A pattern candidate --
+    the elevation is the risk; `revertAssert()` / `.demand()` are not flagged. At most one hit per line."""
+    code = _blank_xpp_strings(_blank_xpp_comments(text))
+    out: list[dict[str, Any]] = []
+    for idx, line in enumerate(code.split("\n"), start=1):
+        if not _PRIVASSERT_ASSERT_RE.search(line):
+            continue
+        m = _PRIVASSERT_PERM_RE.search(line)
+        if not m:
+            continue
+        out.append({"line": idx, "tainted": False, "sink": m.group(0), "category": "unnecessary_privilege",
+                    "cwe": "CWE-250", "rule_id": "XPP-SEC-PRIVASSERT", "basis": "pattern", "detection": True})
+    return out
+
+
+# Exception / stack-trace exposure: an exception's full internal detail (a stack trace, or the exception's
+# ToString()) written to a user-facing log sink (info / warning / error / checkFailed / infolog.add) leaks server
+# internals -- class names, file paths, SQL, call stacks -- to the user (CWE-209). Logging only the exception's
+# *message* (`get_Message()`) or a static text is the safe counterpart and is not flagged; Debug::printDebug (a
+# developer-only sink) is excluded. A pattern candidate. Comments/strings blanked first.
+_EXCEXPOSE_SINK_RE = re.compile(
+    r"\b(?:info|warning|error|checkFailed)\s*\(|\binfolog\s*\.\s*add\s*\(", re.IGNORECASE)
+_EXCEXPOSE_DETAIL_RE = re.compile(
+    r"\bget_?StackTrace\s*\(|\.\s*get_InnerException\s*\("
+    r"|(?<![\w])_?(?:ex|exc|exception)\s*\.\s*ToString\s*\(", re.IGNORECASE)
+
+
+def find_xpp_excexpose(text: str) -> list[dict[str, Any]]:
+    """Exception-exposure candidates in one source block: an exception stack trace / full ToString() reaching a
+    user-facing log sink (info / warning / error / checkFailed / infolog.add). A pattern candidate -- it leaks
+    server internals to the user; logging only the message (`get_Message()`) or static text is not flagged, and the
+    developer-only Debug::printDebug sink is excluded. At most one hit per line."""
+    code = _blank_xpp_strings(_blank_xpp_comments(text))
+    out: list[dict[str, Any]] = []
+    for idx, line in enumerate(code.split("\n"), start=1):
+        m = _EXCEXPOSE_SINK_RE.search(line)
+        if not m or not _EXCEXPOSE_DETAIL_RE.search(line[m.end():]):
+            continue
+        out.append({"line": idx, "tainted": False, "sink": m.group(0).split("(")[0].strip().rstrip(".:").strip(),
+                    "category": "error_exposure", "cwe": "CWE-209", "rule_id": "XPP-SEC-EXCEXPOSE",
+                    "basis": "pattern", "detection": True})
+    return out
+
+
 def find_xpp_security(text: str) -> list[dict[str, Any]]:
-    """Every X++ security candidate in one source block: the eleven dynamic-code injection families
-    (SQL / code / command / path / SSRF / LDAP / XSS / XPath / open-redirect / e-mail-header / log), unsafe-XML (XXE)
-    configuration, cross-company (legal-entity isolation)
+    """Every X++ security candidate in one source block: the twelve dynamic-code injection families
+    (SQL / code / command / path / SSRF / LDAP / XSS / XPath / open-redirect / e-mail-header / log / format-string),
+    unsafe-XML (XXE) configuration, cross-company (legal-entity isolation)
     access, query range injection, direct-SQL AOS-security bypass, unsafe reflection, insecure deserialization,
-    weak cryptography, hard-coded credentials, insecure randomness (weak PRNG), hard-coded cryptographic keys, and
-    sensitive data in logs. Each hit carries {line, tainted,
+    weak cryptography, hard-coded credentials, insecure randomness (weak PRNG), hard-coded cryptographic keys,
+    sensitive data in logs, dangerous privilege assertion, and exception exposure. Each hit carries {line, tainted,
     sink, category, cwe, rule_id, basis, detection}. Used by the D365 phase to raise `XPP-SEC-*` and by the
     benchmark harness (which scores the `detection` hits) against the same shipping detectors."""
     return (find_xpp_injections(text) + find_xpp_xxe(text) + find_xpp_xcompany(text) + find_xpp_qrange(text)
             + find_xpp_directsql(text) + find_xpp_reflection(text) + find_xpp_deserialization(text)
             + find_xpp_weakcrypto(text) + find_xpp_hardcred(text) + find_xpp_weakrand(text)
-            + find_xpp_cryptokey(text) + find_xpp_logleak(text))
+            + find_xpp_cryptokey(text) + find_xpp_logleak(text) + find_xpp_privassert(text)
+            + find_xpp_excexpose(text))
 
 
 # ------------------------------------------------------------------------ reporting audit

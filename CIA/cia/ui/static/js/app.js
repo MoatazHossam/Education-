@@ -354,6 +354,46 @@
   }
 
   // ------------------------------------------------------------ project page
+  function diagramSlug(t) {
+    var s = (t || "diagram").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+    return s || "diagram";
+  }
+  function fitSvgNatural(svg) {
+    // Mermaid caps the SVG at the container width (max-width:100%), which shrinks a wide
+    // ER/architecture diagram to an unreadable strip. Pin it to its intrinsic size from the
+    // viewBox so the scrollable box shows it full-size; it stays vector, so browser zoom is crisp.
+    var vb = (svg.getAttribute("viewBox") || "").split(/[ ,]+/);
+    if (vb.length === 4) {
+      var w = parseFloat(vb[2]), h = parseFloat(vb[3]);
+      if (w > 0 && h > 0) {
+        svg.setAttribute("width", w);
+        svg.setAttribute("height", h);
+        svg.style.maxWidth = "none";
+        svg.style.width = w + "px";
+        svg.style.height = h + "px";
+      }
+    }
+  }
+  function svgBlobUrl(svg) {
+    var s = new XMLSerializer().serializeToString(svg);
+    if (s.indexOf("xmlns=") === -1) s = s.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+    return URL.createObjectURL(new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + s], { type: "image/svg+xml;charset=utf-8" }));
+  }
+  function addDiagramTools(bar, svg, title) {
+    var open = el("button", { type: "button", cls: "btn btn-sm btn-outline-secondary", text: "Open full size", title: "Open the diagram as a vector SVG in a new tab, where you can zoom in freely" });
+    open.addEventListener("click", function () {
+      var u = svgBlobUrl(svg);
+      if (!window.open(u, "_blank")) toast("Your browser blocked the pop-up; use Download SVG instead.", true);
+      setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+    });
+    var dl = el("button", { type: "button", cls: "btn btn-sm btn-outline-secondary", text: "Download SVG", title: "Save the diagram as a vector SVG file you can open and zoom in any viewer" });
+    dl.addEventListener("click", function () {
+      var u = svgBlobUrl(svg), a = el("a", { href: u, download: diagramSlug(title) + ".svg" });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 10000);
+    });
+    append(bar, open, dl);
+  }
   function renderMermaid(container, diagrams) {
     clear(container);
     if (!diagrams || !diagrams.length) { append(container, el("p", { cls: "small text-body-secondary mb-0", text: "No diagrams recorded for this project (architecture analysis may not have run, or evidence was insufficient)." })); return; }
@@ -361,14 +401,19 @@
     if (hasMermaid) { try { window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "neutral" }); } catch (e) { hasMermaid = false; } }
     diagrams.forEach(function (d, i) {
       var box = el("div", { cls: "mermaid-box mb-2" });
+      var bar = el("div", { cls: "d-flex gap-2 mb-1 flex-wrap" });
       var src = el("details", {}, el("summary", { cls: "small", text: "Mermaid source" }), el("pre", { cls: "small mb-0", text: d.mermaid }));
-      append(container, el("div", { cls: "mb-3" }, el("h3", { cls: "h6", text: d.title }), d.note ? el("p", { cls: "small text-body-secondary mb-1", text: d.note }) : null, box, src));
+      append(container, el("div", { cls: "mb-3" }, el("h3", { cls: "h6", text: d.title }), d.note ? el("p", { cls: "small text-body-secondary mb-1", text: d.note }) : null, bar, box, src));
       if (!hasMermaid) { append(box, el("pre", { cls: "small mb-0", text: d.mermaid })); return; }
       window.mermaid.render("cia-diagram-" + i, d.mermaid).then(function (out) {
         // Mermaid (securityLevel strict) returns sanitised SVG; it is parsed as XML and imported, not assigned via innerHTML.
         var doc = new DOMParser().parseFromString(out.svg, "image/svg+xml");
-        if (doc.documentElement && doc.documentElement.nodeName.toLowerCase() === "svg") box.appendChild(document.importNode(doc.documentElement, true));
-        else append(box, el("pre", { cls: "small mb-0", text: d.mermaid }));
+        if (doc.documentElement && doc.documentElement.nodeName.toLowerCase() === "svg") {
+          var svg = document.importNode(doc.documentElement, true);
+          fitSvgNatural(svg);
+          box.appendChild(svg);
+          addDiagramTools(bar, svg, d.title);
+        } else append(box, el("pre", { cls: "small mb-0", text: d.mermaid }));
       }).catch(function (err) {
         append(box, el("div", { cls: "small text-danger", text: "Diagram could not be rendered: " + (err && err.message ? err.message : err) }));
         append(box, el("pre", { cls: "small mb-0", text: d.mermaid }));

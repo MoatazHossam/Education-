@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Changed
+- **X++ direct-SQL detector now catches a handed-in connection (fewer false negatives)** — `XPP-SEC-DIRECTSQL`
+  (CWE-285) already flagged `new Connection()` / `new UserConnection()`; it now also flags, across lines within a
+  brace scope, `<conn>.createStatement()` on a connection whose declared type is `Connection` / `UserConnection`
+  but that arrives as a method parameter, a field, or a local declared without `new` here — the direct-ADO AOS
+  bypass the instantiation check alone missed. A connection built with `new …Connection()` in scope is already
+  flagged at that line, so its `createStatement` is suppressed (no double count), and `OdbcConnection` (an external
+  DB) stays excluded whether built with `new` or handed in. Benchmark corpus at 379 labelled cases (the
+  `direct_sql` category gained a handed-in vulnerable case and a handed-in-OdbcConnection safe case); overall
+  precision/recall stay 100%. (`cia/d365/rules.py`; `tests/test_d365_xpp_cmd_path.py`,
+  `cia/benchmark/corpus/xpp/injections.xpp`.)
 - **X++ privilege-assertion and exception-exposure detectors now reason across lines (fewer false negatives)** —
   `XPP-SEC-PRIVASSERT` (CWE-250) now also flags a Code Access Security permission built into a local and asserted
   on a later line (`perm = new SqlStatementExecutePermission(...);` … `perm.assert();`), and `XPP-SEC-EXCEXPOSE`

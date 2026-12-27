@@ -162,15 +162,21 @@ tools or partially analysed files). This page lists the standing ones.
   proof the input is attacker-controlled or that the range is exploitable. It recognises a range by an `addRange`
   / `findOrCreateRange` / `addQueryFilter` result or a declared `QueryBuildRange` variable; a `.value()` on a
   range reached another way, or an escaping helper CIA does not model, may be mis-rated.
-- X++ direct SQL (`XPP-SEC-DIRECTSQL`, CWE-285) flags instantiation of the kernel `Connection` / `UserConnection`
-  classes, which open a direct ADO connection to the AX database and so bypass the AOS data-security layer
-  (table/field permissions, record-level/XDS security, company partitioning). It is a *pattern* detector, not
-  taint: it fires on any such connection, because the bypass — not injection — is the concern, so even a static,
-  injection-safe statement is flagged. Direct SQL is occasionally legitimate (performance-critical batch/ETL
-  work), so every hit is a *candidate* to review, not a confirmed leak; CIA does not check whether
-  `SqlStatementExecutePermission` is asserted or whether the access is authorised. It does not flag
-  `OdbcConnection` (an external database, outside the AOS model), and it recognises the connection only by its
-  instantiation, so a connection obtained another way (returned from a helper, held in a field) can be missed.
+- X++ direct SQL (`XPP-SEC-DIRECTSQL`, CWE-285) flags use of the kernel `Connection` / `UserConnection` classes,
+  which open a direct ADO connection to the AX database and so bypass the AOS data-security layer (table/field
+  permissions, record-level/XDS security, company partitioning). It is a *pattern* detector, not taint: it fires
+  whether or not the SQL is injection-safe, because the bypass — not injection — is the concern, so even a static
+  statement is flagged. It catches two forms: the **instantiation** (`new Connection()` / `new UserConnection()`),
+  and, across lines within a brace scope, `<conn>.createStatement()` on a connection whose declared type is
+  `Connection` / `UserConnection` but that was **handed in** (a method parameter, a field, or a local declared
+  without `new` here) — the case the instantiation check alone misses. A connection built with `new …Connection()`
+  in scope is already flagged at that line, so its `createStatement` is suppressed (no double count). Direct SQL is
+  occasionally legitimate (performance-critical batch/ETL work), so every hit is a *candidate* to review, not a
+  confirmed leak; CIA does not check whether `SqlStatementExecutePermission` is asserted or whether the access is
+  authorised. It does not flag `OdbcConnection` (an external database, outside the AOS model), whether that
+  connection is built with `new` or handed in. The handed-in tracking is a light, brace-scoped, type-name
+  heuristic: a connection reached only through a method return value, a container, or a `createStatement` call on
+  an expression rather than a plain variable can still be missed, and it is not full type inference.
 - X++ unsafe reflection (`XPP-SEC-REFLECT`, CWE-470) flags a `SysDictClass` / `DictClass` instantiated with a
   class id derived from user input (directly, via `className2Id` / `classIdGet` wrapping input, or a
   nearest-preceding assignment), so `makeObject()` could construct an attacker-chosen class. It fires only for

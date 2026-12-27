@@ -86,7 +86,11 @@ Concrete, evidence-backed outputs that a D365 practice lead immediately recognis
   `InteropPermission` / `FileIOPermission` / …) elevated with `.assert()`, which runs the following code beyond the
   caller's rights — a **candidate** to review (an assert is sometimes legitimate; `revertAssert()` / `.demand()`
   are not flagged). Plus **exception exposure** (CWE-209): an exception stack trace / `ToString()` written to a
-  user-facing log, leaking server internals (a message-only log is not flagged). The generic CWE-321 / CWE-532
+  user-facing log, leaking server internals (a message-only log is not flagged). Plus **missing authorization on
+  an entry point** (CWE-862): a client-callable method (service operation, or one reached via menu item / AIF /
+  OData) annotated `[SysEntryPointAttribute(false)]`, which turns off the automatic server-side authorization check
+  — a **candidate** to review (the disabled check may be intentional; `[SysEntryPointAttribute(true)]` and the
+  default are not flagged). The generic CWE-321 / CWE-532
   rules are committed-*file* classifiers, the generic `format_string` rule is C/C++-only and the generic CWE-209
   rules are config/ASP.NET-only, so these X++ code-level detectors are additive. Element-scoped
   static text analysis of the

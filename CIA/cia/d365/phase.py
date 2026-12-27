@@ -544,6 +544,10 @@ def run_d365(ctx) -> None:
                               "an exception stack trace / ToString() is written to the user by {s}()",
                               "Log the exception detail server-side only and show the user a generic message, so "
                               "server internals (paths, SQL, call stacks) are not disclosed."),
+        "XPP-SEC-ENTRYAUTH": ("a client-callable entry point disables the server authorization check ({s}(false))",
+                              "a client-callable entry point disables the server authorization check ({s}(false))",
+                              "Use {s}(true) (the default) so the entry point is access-checked, or enforce "
+                              "authorization explicitly if the automatic check is genuinely not required."),
     }
     for e, line, hit in xpp_inj_hits:
         rid, sink_name, tainted, basis = hit["rule_id"], hit["sink"], hit["tainted"], hit["basis"]

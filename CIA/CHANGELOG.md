@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Changed
+- **X++ hard-coded-credential detector now catches a password held in a variable (fewer false negatives)** —
+  `XPP-SEC-HARDCRED` (CWE-798) flagged a literal passed straight to a .NET credential sink
+  (`set_Password("...")` / `new NetworkCredential(user, "...")`); it now also resolves a bare-variable password
+  argument to its nearest assignment, so `str v = "...";` … `cred.set_Password(v);` is caught. This adds the
+  sink-side signal the generic secrets scanner misses when the local is innocuously named (that scanner flags a
+  secret-*named* `pwd = "..."` assignment, so `str v = "..."` slips past it). A variable resolving to a
+  credential-store lookup, another variable, an empty string or a `<placeholder>` / `${template}` is not flagged —
+  no new false positives. Benchmark corpus at 383 labelled cases (the `hardcoded_secret` category gained a
+  via-local vulnerable case and a via-local-from-store safe case); overall precision/recall stay 100%.
+  (`cia/d365/rules.py`; `tests/test_d365_xpp_cmd_path.py`, `cia/benchmark/corpus/xpp/injections.xpp`.)
 - **X++ unsafe-reflection detector now follows a multi-hop data-flow chain (fewer false negatives)** —
   `XPP-SEC-REFLECT` (CWE-470) flags a `SysDictClass` / `DictClass` whose class id is chosen by user input. It
   previously resolved the class-id argument through a single assignment; it now traces it transitively through

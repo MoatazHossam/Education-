@@ -1418,6 +1418,16 @@ def find_xpp_weakcrypto(text: str) -> list[dict[str, Any]]:
 # credential-store lookup, an empty string or a `<placeholder>` / `${...}` template is not flagged.
 _HARDCRED_SETPWD_RE = re.compile(r"\.set_Password\s*\(\s*\"([^\"]*)\"", re.IGNORECASE)
 _HARDCRED_NETCRED_RE = re.compile(r"\bnew\s+(?:[\w.]+\.)?NetworkCredential\s*\(\s*[^,)]*,\s*\"([^\"]*)\"", re.IGNORECASE)
+# Cross-line: the same two sinks but with a bare *variable* password argument (no literal in the call). The
+# generic secrets scanner only catches the literal at its assignment when the variable is secret-named
+# (`pwd = "..."`); an innocuously-named local (`str v = "..."; cred.set_Password(v);`) slips past both it and the
+# literal-only patterns above. Resolving the variable to its nearest assignment and re-checking the literal
+# catches that; a bare variable has no comma or quote, so these capture it without any string-aware arg splitting.
+_HARDCRED_SETPWD_VAR_RE = re.compile(r"\.set_Password\s*\(\s*([A-Za-z_]\w*)\s*\)", re.IGNORECASE)
+_HARDCRED_NETCRED_VAR_RE = re.compile(
+    r"\bnew\s+(?:[\w.]+\.)?NetworkCredential\s*\(\s*(?:\"[^\"]*\"|[^,()\"]*)\s*,\s*([A-Za-z_]\w*)\s*[,)]",
+    re.IGNORECASE)
+_HARDCRED_LITERAL_RE = re.compile(r'^\s*"([^"]*)"\s*$')
 
 
 def _hardcred_is_literal_secret(val: str) -> bool:
@@ -1428,23 +1438,33 @@ def _hardcred_is_literal_secret(val: str) -> bool:
 
 
 def find_xpp_hardcred(text: str) -> list[dict[str, Any]]:
-    """Hard-coded-credential candidates in one source block: a password string literal passed to a .NET credential
-    sink -- ``set_Password("...")`` or ``new NetworkCredential(user, "...")``. A pattern candidate (the literal is
-    the risk). Connection strings and ``password = "..."`` assignments are handled by the generic secrets scanner,
-    not here. At most one hit per line."""
+    """Hard-coded-credential candidates in one source block: a password passed to a .NET credential sink --
+    ``set_Password(...)`` or ``new NetworkCredential(user, ...)`` -- either as a string literal in the call or,
+    across lines, as a local variable whose nearest preceding assignment is a literal (``str v = "...";
+    cred.set_Password(v);``). A pattern candidate (the hard-coded literal is the risk). Connection strings and
+    secret-named ``password = "..."`` assignments are handled by the generic secrets scanner, not here; the
+    cross-line form adds the sink-side signal that scanner misses when the variable is not secret-named. A
+    variable resolving to a non-literal (a credential-store lookup, another variable) or to a template
+    placeholder is not flagged. At most one hit per line."""
     code = _blank_xpp_comments(text)
     seen: set[int] = set()
     out: list[dict[str, Any]] = []
-    for patt, sink in ((_HARDCRED_SETPWD_RE, "set_Password"), (_HARDCRED_NETCRED_RE, "NetworkCredential")):
-        for m in patt.finditer(code):
-            if not _hardcred_is_literal_secret(m.group(1)):
-                continue
-            line = code.count("\n", 0, m.start()) + 1
-            if line in seen:
-                continue
+
+    def add(line: int, sink: str) -> None:
+        if line not in seen:
             seen.add(line)
             out.append({"line": line, "tainted": False, "sink": sink, "category": "hardcoded_secret",
                         "cwe": "CWE-798", "rule_id": "XPP-SEC-HARDCRED", "basis": "pattern", "detection": True})
+
+    for patt, sink in ((_HARDCRED_SETPWD_RE, "set_Password"), (_HARDCRED_NETCRED_RE, "NetworkCredential")):
+        for m in patt.finditer(code):
+            if _hardcred_is_literal_secret(m.group(1)):
+                add(code.count("\n", 0, m.start()) + 1, sink)
+    for patt, sink in ((_HARDCRED_SETPWD_VAR_RE, "set_Password"), (_HARDCRED_NETCRED_VAR_RE, "NetworkCredential")):
+        for m in patt.finditer(code):
+            lit = _HARDCRED_LITERAL_RE.match(_resolve_expr(code, m.group(1), m.start()).strip())
+            if lit and _hardcred_is_literal_secret(lit.group(1)):
+                add(code.count("\n", 0, m.start()) + 1, sink)
     return sorted(out, key=lambda h: h["line"])
 
 

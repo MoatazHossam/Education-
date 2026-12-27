@@ -378,6 +378,22 @@ class CIABenchmarkInjections
         _cred.set_Password("<set-in-deployment>"); // BENCH-SAFE: hardcoded_secret
     }
 
+    public void vulnHardcodedPasswordViaLocal(System.Net.NetworkCredential _cred)
+    {
+        // The password literal is stashed in an innocuously-named local first, so the generic secrets scanner
+        // (which keys on a secret-looking name) does not see it -- only the credential sink reveals it.
+        str v = "Zr5Tq8Lm2Wx";
+        _cred.set_Password(v); // BENCH-VULN: hardcoded_secret cwe=CWE-798
+    }
+
+    public void safeCredentialFromStoreViaLocal(System.Net.NetworkCredential _cred)
+    {
+        // The local is filled from the credential store, not a literal, so resolving it reaches no hard-coded
+        // secret even though the sink is on a later line like the vulnerable case above.
+        str v = SysCredentialStore::getPassword("svc-integration");
+        _cred.set_Password(v); // BENCH-SAFE: hardcoded_secret
+    }
+
     public str vulnWeakRandomResetToken()
     {
         // A password-reset token from System.Random (clock-seeded, predictable) can be guessed.

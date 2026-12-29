@@ -37,7 +37,7 @@
       <div class="fw-semibold text-break"><code>{{ run_id }}</code>{% if run and run.source_filename %} · {{ run.source_filename }}{% endif %}</div>
     </div>
     <ul class="nav nav-pills small flex-wrap" aria-label="Analysis sections">
-      {% set tabs = [('run', 'Progress', '/runs/' ~ run_id), ('projects', 'Projects', '/runs/' ~ run_id ~ '/projects'), ('findings', 'Findings', '/runs/' ~ run_id ~ '/findings'), ('portfolio', 'Portfolio', '/runs/' ~ run_id ~ '/portfolio'), ('reports', 'Reports', '/runs/' ~ run_id ~ '/reports'), ('d365', 'D365 F&O', '/runs/' ~ run_id ~ '/d365')] %}
+      {% set tabs = [('run', 'Progress', '/runs/' ~ run_id), ('projects', 'Projects', '/runs/' ~ run_id ~ '/projects'), ('findings', 'Findings', '/runs/' ~ run_id ~ '/findings'), ('portfolio', 'Portfolio', '/runs/' ~ run_id ~ '/portfolio'), ('depmap', 'Dependency Map', '/runs/' ~ run_id ~ '/dependency-map'), ('reports', 'Reports', '/runs/' ~ run_id ~ '/reports'), ('d365', 'D365 F&O', '/runs/' ~ run_id ~ '/d365')] %}
       {% for key, label, href in tabs %}
       <li class="nav-item"><a class="nav-link{% if page == key or (page == 'project' and key == 'projects') %} active{% endif %}" href="{{ href }}" {% if page == key %}aria-current="page"{% endif %}>{{ label }}</a></li>
       {% endfor %}

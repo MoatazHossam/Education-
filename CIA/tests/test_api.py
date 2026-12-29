@@ -538,6 +538,18 @@ def test_d365_endpoint_without_content(client, populated):
         assert d["reason"]
 
 
+def test_d365_graph_endpoint(client, populated):
+    d = client.get(f"/api/runs/{populated}/d365/graph").json()
+    assert d["available"] in (False, True)
+    if not d["available"]:
+        assert d["reason"]
+    else:
+        g = d["graph"]
+        assert isinstance(g["nodes"], list) and isinstance(g["edges"], list)
+        assert "stats" in g and "limitations" in g
+    assert client.get("/api/runs/RUN-nope/d365/graph").status_code == 404
+
+
 def test_events_endpoint(client, populated):
     d = client.get(f"/api/runs/{populated}/events").json()
     assert isinstance(d["events"], list)
@@ -588,6 +600,7 @@ def test_native_dialog_reports_unavailability(client, token, monkeypatch):
         ("/projects", "Project Explorer"),
         ("/findings", "Findings"),
         ("/portfolio", "Portfolio Dashboard"),
+        ("/dependency-map", "Dependency &amp; Impact Map"),
         ("/reports", "Reports"),
         ("/d365", "Dynamics 365 Finance"),
         ("/evidence?path=portfolio/shop/config.js&line=3", "Evidence"),

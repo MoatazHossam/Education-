@@ -925,7 +925,123 @@
     }).catch(function (e) { toast(e.message, true); });
   }
 
+  // ------------------------------------------------------ dependency & impact map (D365, Cytoscape)
+  var DM_KIND_COLOR = { custom: "#1d6f42", standard: "#51607a", external: "#9aa6b2", unknown: "#b5890b" };
+  var DM_RISK_RING = { high: "#c0392b", medium: "#e08e0b", low: "#aab4bf", none: "#dfe5ec" };
+
+  function initDepMap() {
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/d365/graph").then(function (d) {
+      if (!d.available) { var e = $("dm-empty"); e.classList.remove("d-none"); e.textContent = d.reason; return; }
+      var g = d.graph || {};
+      $("dm-content").classList.remove("d-none");
+      var leg = clear($("dm-legend"));
+      Object.keys(g.legend || {}).forEach(function (k) {
+        if (!(k in DM_KIND_COLOR)) return;
+        append(leg, el("li", { cls: "mb-1 d-flex align-items-start gap-2" },
+          el("span", { cls: "dm-swatch", style: "background:" + DM_KIND_COLOR[k] }),
+          el("span", { cls: "small", text: g.legend[k] })));
+      });
+      append(leg, el("li", { cls: "mt-2 small text-body-secondary", text: "A red ring marks higher static risk; a dashed edge points to a package outside the archive. Arrow A → B means A depends on B." }));
+      var lim = clear($("dm-limitations"));
+      (g.limitations || []).forEach(function (l) { append(lim, el("li", { text: l })); });
+      var st = g.stats || {};
+      $("dm-stats").textContent = (st.packages || 0) + " packages · " + (st.edges || 0) + " dependencies";
+      if (typeof window.cytoscape === "undefined") { toast("The graph library did not load.", true); return; }
+      if (!(g.nodes || []).length) { $("dm-stats").textContent += " — nothing to draw"; return; }
+      renderDepGraph(g);
+    }).catch(function (e) { toast(e.message, true); });
+  }
+
+  function renderDepGraph(g) {
+    var els = [];
+    (g.nodes || []).forEach(function (n) { els.push({ data: n.data }); });
+    (g.edges || []).forEach(function (e) { els.push({ data: e.data }); });
+    var cy = window.cytoscape({
+      container: $("dm-cy"), elements: els, wheelSensitivity: 0.2,
+      style: [
+        { selector: "node", style: {
+          "label": "data(label)", "font-size": 9, "text-wrap": "wrap", "text-max-width": 110,
+          "text-valign": "center", "color": "#fff", "text-outline-width": 1.2, "text-outline-color": "#2b3440",
+          "background-color": function (n) { return DM_KIND_COLOR[n.data("kind")] || "#51607a"; },
+          "border-color": function (n) { return DM_RISK_RING[n.data("risk_band")] || "#dfe5ec"; },
+          "border-width": function (n) { var b = n.data("risk_band"); return b === "high" ? 6 : b === "medium" ? 4 : 2; },
+          "width": function (n) { return 26 + Math.min(42, (n.data("model_count") || 1) * 6); },
+          "height": function (n) { return 26 + Math.min(42, (n.data("model_count") || 1) * 6); },
+          "shape": function (n) { return n.data("in_archive") ? "ellipse" : "round-rectangle"; }
+        } },
+        { selector: "edge", style: {
+          "width": 1.2, "line-color": "#b7c0cb", "target-arrow-color": "#b7c0cb", "target-arrow-shape": "triangle",
+          "curve-style": "bezier", "arrow-scale": 0.8,
+          "line-style": function (e) { return e.data("external") ? "dashed" : "solid"; }
+        } },
+        { selector: ".dim", style: { "opacity": 0.1 } },
+        { selector: "node.sel", style: { "border-color": "#0d6efd", "border-width": 6 } },
+        { selector: "edge.path", style: { "line-color": "#0d6efd", "target-arrow-color": "#0d6efd", "width": 2.4, "opacity": 1 } }
+      ],
+      layout: { name: "cose", animate: false, nodeRepulsion: 9000, idealEdgeLength: 90, padding: 20 }
+    });
+
+    function direction() { return $("dm-dir-up").checked ? "up" : ($("dm-dir-both").checked ? "both" : "down"); }
+    function resetHl() { cy.elements().removeClass("dim sel path"); }
+    function describe(node, d) {
+      var data = node.data();
+      $("dm-sel-title").textContent = data.label;
+      var body = clear($("dm-sel-body"));
+      append(body, el("div", { cls: "small mb-1", text: "Type: " + data.kind + (data.publisher ? " · " + data.publisher : "") }));
+      append(body, el("div", { cls: "small mb-1", text: "Risk: " + (data.findings || 0) + " static finding(s)" + (data.findings ? " — band " + data.risk_band : "") }));
+      append(body, el("div", { cls: "small mb-1", text: "Depends on " + node.outgoers("node").length + " · Depended on by " + node.incomers("node").length }));
+      var affected = (d === "up") ? node.predecessors("node")
+        : (d === "both") ? node.predecessors("node").union(node.successors("node")) : node.successors("node");
+      append(body, el("div", { cls: "small fw-semibold mt-2", text: (d === "up" ? "Could be affected by a change here (" : d === "both" ? "Connected both ways (" : "This package pulls in (") + affected.length + "):" }));
+      var ul = el("ul", { cls: "small mb-0 dm-afflist" });
+      affected.slice(0, 60).forEach(function (m) { append(ul, el("li", { text: m.data("label") })); });
+      if (!affected.length) append(ul, el("li", { cls: "text-body-secondary", text: "none recorded" }));
+      append(body, ul);
+    }
+    function selectNode(node) {
+      resetHl();
+      var d = direction(), set = node;
+      if (d === "down" || d === "both") set = set.union(node.successors());
+      if (d === "up" || d === "both") set = set.union(node.predecessors());
+      cy.elements().addClass("dim");
+      set.removeClass("dim");
+      set.edges().addClass("path");
+      node.addClass("sel");
+      describe(node, d);
+    }
+    cy.on("tap", "node", function (ev) { selectNode(ev.target); });
+    cy.on("tap", function (ev) {
+      if (ev.target !== cy) return;
+      resetHl();
+      $("dm-sel-title").textContent = "Select a package";
+      clear($("dm-sel-body")).textContent = "Click a node to see what it depends on, what depends on it, and its risk.";
+    });
+    $("dm-fit").addEventListener("click", function () { resetHl(); cy.fit(undefined, 30); });
+    $("dm-search").addEventListener("input", function () {
+      var q = this.value.trim().toLowerCase();
+      resetHl();
+      if (!q) return;
+      cy.elements().addClass("dim");
+      cy.nodes().filter(function (n) { return n.data("label").toLowerCase().indexOf(q) >= 0; }).removeClass("dim");
+    });
+    function applyFilters() {
+      var customOnly = $("dm-custom-only").checked, riskOnly = $("dm-risk-only").checked;
+      cy.batch(function () {
+        cy.nodes().forEach(function (n) {
+          var b = n.data("risk_band");
+          var hide = (customOnly && n.data("kind") !== "custom") || (riskOnly && b !== "high" && b !== "medium");
+          n.style("display", hide ? "none" : "element");
+        });
+      });
+    }
+    $("dm-custom-only").addEventListener("change", applyFilters);
+    $("dm-risk-only").addEventListener("change", applyFilters);
+    ["dm-dir-up", "dm-dir-down", "dm-dir-both"].forEach(function (id) {
+      $(id).addEventListener("change", function () { var s = cy.$("node.sel"); if (s.length) selectNode(s); });
+    });
+  }
+
   var INIT = { home: initHome, run: initRun, projects: initProjects, project: initProject, findings: initFindings, portfolio: initPortfolio,
-    reports: initReports, d365: initD365, evidence: initEvidence, compare: initCompare, coverage: initCoverage };
+    reports: initReports, d365: initD365, depmap: initDepMap, evidence: initEvidence, compare: initCompare, coverage: initCoverage };
   if (INIT[PAGE]) INIT[PAGE]();
 })();

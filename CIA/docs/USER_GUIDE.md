@@ -73,6 +73,7 @@ CLI: `cia status <RUN-ID>` and `cia runs`.
 | Portfolio | project/language distribution, security summary, quality indicators, duplicate candidates, dependency overview, technology map |
 | Reports | generate, view, download reports; compare two runs |
 | D365 F&O | shown when the run contains Dynamics 365 F&O metadata: models/packages, elements, extensions, security graph, integrations, diagnostics |
+| Dependency Map | interactive package dependency & impact map for D365 F&O runs (see below) |
 
 **D365 F&O options** (configured in `config\cia.yaml`, see [D365_FO.md](D365_FO.md)): organisational rules
 (`d365.custom_rules_file`), a business-process catalog (`d365.process_catalog_file`), and data-driven Segregation of
@@ -81,6 +82,17 @@ Duties — a business SoD matrix (`d365.sod_rules_file`) plus an optional user-r
 Validate the files before a long run with `cia check-rules`, `cia check-processes` and `cia check-sod`. On a D365
 development machine, [config/cia.d365-dev.example.yaml](../config/cia.d365-dev.example.yaml) also enables the
 Microsoft compiler / Best Practice diagnostics and element-level overlayering.
+
+**Dependency & Impact Map (D365 F&O).** When a run contains D365 F&O metadata, the **Dependency Map** tab draws the
+deployment packages and the dependencies declared between them as an interactive graph you can pan and zoom (fully
+offline — the graph library is bundled, nothing is fetched). Click a package to trace **impact**: with the direction
+toggle you see what it depends on (**Dependencies ▸**), what depends on it (**◂ Impact** — what a change here could
+affect), or **Both**; the connected packages are highlighted and listed in the side panel while the rest dim. Node
+colour separates **custom** packages from Microsoft / **standard** ones and from packages referenced but **outside**
+the archive; a red ring plus the **Risk only** filter mark packages that carry static findings, and **Custom only**
+hides the Microsoft baseline. It is a reading aid built from metadata already in the run: dependencies are the ones
+*declared* between packages (not a runtime call graph), an impact set means a package *may* be affected (not proof),
+and the risk ring reflects CIA's static findings (not a verified vulnerability count).
 
 ## 6. Reports
 Generated automatically at the end of a run into `reports\<RUN-ID>\` (also: Reports page -> Generate, or

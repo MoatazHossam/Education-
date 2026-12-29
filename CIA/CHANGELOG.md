@@ -3,6 +3,19 @@
 ## Unreleased
 
 ### Added
+- **Dashboard: interactive Dependency & Impact Map for Dynamics 365 F&O.** A new **Dependency Map** tab draws the
+  run's D365 deployment packages and the dependencies declared between them as an interactive graph (pan/zoom,
+  fully offline — Cytoscape.js is vendored, no CDN). It answers four questions on one canvas: **dependencies**
+  (arrows between packages), **impact** (click a package to highlight — forward — what it pulls in, — reverse —
+  what a change there could affect, or both, with the connected set listed in a side panel), **Microsoft vs custom**
+  (node colour separates custom packages from the Microsoft/standard baseline and from referenced-but-external
+  packages, with a *Custom only* filter), and **risk** (a red ring and a *Risk only* filter mark packages carrying
+  static findings). It reuses data CIA already has — `D365Model.is_customization`, the declared package references,
+  and the existing static diagnostics — and computes no new classification. Honesty is built in: the view states
+  that dependencies are *declared* (not a runtime call graph), that an impact set means a package *may* be affected
+  (not proof), and that the risk ring reflects static findings (not a verified vulnerability count). New
+  `GET /runs/{run_id}/d365/graph` endpoint (`cia/d365/graph.py`), a dedicated page, and tests; the backend returns
+  a graceful "not available" when a run has no D365 content.
 - **Dashboard: wide diagrams are now readable and zoomable.** On the project page, database (ERD) and
   architecture diagrams are drawn at their real size inside a scrollable box instead of being shrunk to the
   panel width (which made a large schema an unreadable strip). Each diagram gains **Open full size** (opens the

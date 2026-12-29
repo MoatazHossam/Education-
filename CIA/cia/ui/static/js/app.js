@@ -1383,6 +1383,9 @@
   function cmColor(lang) { return CM_LANG_COLOR[(lang || "").toLowerCase()] || "#51607a"; }
 
   function initCodeMap() {
+    loadCodeHotspots();
+    $("cm-blast-go").addEventListener("click", function () { loadCodeBlast($("cm-blast-input").value.trim()); });
+    $("cm-blast-input").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); loadCodeBlast(this.value.trim()); } });
     api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/code/graph").then(function (d) {
       if (!d.available) { var e = $("cm-empty"); e.classList.remove("d-none"); e.textContent = d.reason; return; }
       var g = d.graph || {};
@@ -1494,6 +1497,104 @@
     ["cm-dir-up", "cm-dir-down", "cm-dir-both"].forEach(function (id) {
       $(id).addEventListener("change", function () { var s = cy.$("node.sel"); if (s.length) selectNode(s); });
     });
+  }
+
+  function codeHotRow(h) {
+    var tr = el("tr", { cls: "dm-hot-row", role: "button", tabindex: "0", title: "Trace blast radius" });
+    var name = el("td", { cls: "text-break" });
+    append(name, el("div", { cls: "fw-semibold", text: h.label }));
+    append(name, el("div", { cls: "text-body-secondary", text: h.file + " · " + h.language }));
+    append(tr, name);
+    append(tr, el("td", { cls: "text-end fw-semibold", text: String(h.fan_in) }));
+    append(tr, el("td", {}, dmBandBadge(h.risk_band)));
+    function go() { $("cm-blast-input").value = h.file; loadCodeBlast(h.file); }
+    tr.addEventListener("click", go);
+    tr.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } });
+    return tr;
+  }
+
+  function loadCodeHotspots() {
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/code/hotspots").then(function (d) {
+      if (!d.available) return;  // optional lens; the graph above still shows
+      var h = d.hotspots || {};
+      $("cm-impact").classList.remove("d-none");
+      var st = h.stats || {};
+      $("cm-hot-stats").textContent = "top " + (st.shown || 0) + " of " + (st.ranked || 0) + " · widest fan-in " + (st.max_fan_in || 0);
+      var rows = clear($("cm-hot-rows"));
+      (h.hotspots || []).forEach(function (hs) { append(rows, codeHotRow(hs)); });
+      if (!(h.hotspots || []).length) append(rows, el("tr", {}, el("td", { colspan: "3", cls: "text-body-secondary", text: "No import dependencies between files were resolved." })));
+      var lim = clear($("cm-impact-limitations"));
+      (h.limitations || []).forEach(function (l) { append(lim, el("li", { text: l })); });
+    }).catch(function () { /* hotspots are optional; never break the map page */ });
+  }
+
+  function renderCodeBlast(b) {
+    var host = clear($("cm-blast"));
+    host.classList.remove("text-body-secondary");
+    var t = b.target || {};
+    var head = el("div", { cls: "d-flex align-items-center gap-2 mb-1" });
+    append(head, el("h4", { cls: "h6 mb-0 me-auto text-break", text: t.label }));
+    append(head, dmBandBadge(t.risk_band));
+    append(host, head);
+    append(host, el("div", { cls: "small text-body-secondary mb-2 text-break", text:
+      t.file + " · " + (t.language || "?") + (t.findings ? " · " + t.findings + " finding(s) on it" : "") }));
+
+    if (!t.total_dependents) {
+      append(host, el("div", { cls: "alert alert-success py-2 small mb-0", text: "Nothing in this run imports " + t.label + ", so no downstream impact was found. (A change could still affect it through wiring not captured as a static import.)" }));
+      return;
+    }
+
+    var risk = b.risk || {};
+    append(host, el("div", { cls: "mb-2" },
+      el("span", { cls: "fs-5 fw-semibold", text: String(t.total_dependents) }),
+      el("span", { cls: "small text-body-secondary", text: " files may be affected (" + t.direct_dependents + " directly) across " + (b.by_dir || []).length + " folder(s) · " + (risk.affected_with_findings || 0) + " carry static findings" })));
+
+    var bp = el("div", { cls: "mb-2" });
+    (b.by_dir || []).forEach(function (p) {
+      var row = el("div", { cls: "d-flex align-items-center gap-2 small mb-1" });
+      append(row, el("span", { cls: "text-break", style: "min-width:10rem", text: p.dir }));
+      var barWrap = el("div", { cls: "flex-grow-1 bg-body-tertiary rounded", style: "height:8px;overflow:hidden" });
+      var pct = Math.max(4, Math.round((p.count / t.total_dependents) * 100));
+      append(barWrap, el("div", { cls: "bg-primary", style: "height:8px;width:" + pct + "%" }));
+      append(row, barWrap);
+      append(row, el("span", { cls: "text-body-secondary", style: "min-width:7rem", text: p.count + (p.with_findings ? " · " + p.with_findings + " risky" : "") }));
+      append(bp, row);
+    });
+    append(host, bp);
+
+    var table = el("table", { cls: "table table-sm small mb-0" });
+    var hr = el("tr");
+    ["File", "Folder", "Lang", "Hops", "Risk"].forEach(function (c) { append(hr, el("th", { scope: "col", text: c })); });
+    append(table, el("thead", {}, hr));
+    var tb = el("tbody");
+    (b.files || []).forEach(function (e) {
+      var row = el("tr");
+      append(row, el("td", { cls: "text-break", text: e.label }));
+      append(row, el("td", { cls: "text-break", text: e.dir }));
+      append(row, el("td", { text: e.language || "" }));
+      append(row, el("td", { text: String(e.depth) }));
+      append(row, el("td", {}, dmBandBadge(e.risk_band)));
+      append(tb, row);
+    });
+    append(table, tb);
+    append(host, el("div", { cls: "table-responsive dm-afflist", style: "max-height:36vh" }, table));
+    if (b.files_truncated) append(host, el("div", { cls: "small text-body-secondary mt-1", text: "+" + b.files_truncated + " more affected files not shown." }));
+    append(host, el("div", { cls: "small text-body-secondary mt-1", text: "Hops = import steps from the file you traced." }));
+  }
+
+  function loadCodeBlast(file) {
+    if (!file) return;
+    var host = clear($("cm-blast"));
+    host.classList.remove("text-body-secondary");
+    append(host, el("div", { cls: "text-body-secondary small", text: "Tracing " + file + "…" }));
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/code/blast-radius?file=" + encodeURIComponent(file)).then(function (d) {
+      if (!d.available) {
+        var h = clear($("cm-blast")); h.classList.add("text-body-secondary");
+        append(h, el("div", { cls: "small", text: d.reason || "No impact information for this file." }));
+        return;
+      }
+      renderCodeBlast(d.blast || {});
+    }).catch(function (e) { toast(e.message, true); });
   }
 
   var INIT = { home: initHome, run: initRun, projects: initProjects, project: initProject, findings: initFindings, portfolio: initPortfolio,

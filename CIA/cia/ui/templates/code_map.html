@@ -40,6 +40,40 @@
     <h2 class="h6" id="cm-lim">How to read this (and its limits)</h2>
     <ul class="small mb-0" id="cm-limitations"></ul>
   </div></section>
+
+  <section id="cm-impact" class="mt-4 d-none" aria-labelledby="cm-impact-h">
+    <h2 class="h5 mb-1" id="cm-impact-h">Impact hotspots &amp; blast radius</h2>
+    <p class="small text-body-secondary mb-2">Which files the most other files depend on (widest <em>blast radius</em>), and &mdash; for any file &mdash; everything that may need retesting if you change it. Whole-run, computed from the resolved imports already in this run.</p>
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
+          <h3 class="h6 mb-0">Dependency hotspots</h3>
+          <span class="small text-body-secondary" id="cm-hot-stats"></span>
+        </div>
+        <p class="small text-body-secondary mb-2">Ranked by fan-in &mdash; how many files import them. Select one to trace its blast radius.</p>
+        <div class="table-responsive dm-hot-wrap">
+          <table class="table table-sm table-hover small align-middle mb-0">
+            <thead><tr><th scope="col">File</th><th scope="col" class="text-end">Fan-in</th><th scope="col">Risk</th></tr></thead>
+            <tbody id="cm-hot-rows"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="col-lg-7">
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+          <h3 class="h6 mb-0">Blast radius</h3>
+          <div class="input-group input-group-sm dm-blast-search">
+            <input type="text" class="form-control" id="cm-blast-input" placeholder="file path (e.g. pkg/utils.py)" aria-label="File to trace">
+            <button class="btn btn-outline-primary" type="button" id="cm-blast-go">Trace</button>
+          </div>
+        </div>
+        <div id="cm-blast" class="dm-blast-panel text-body-secondary small">Pick a hotspot on the left, or type a file path, to see what depends on it across the codebase.</div>
+      </div>
+    </div>
+    <section class="card shadow-sm mt-3"><div class="card-body">
+      <h3 class="h6">How this is built (and its limits)</h3>
+      <ul class="small mb-0" id="cm-impact-limitations"></ul>
+    </div></section>
+  </section>
 </div>
 {% endblock %}
 {% block scripts %}<script src="/static/vendor/cytoscape.min.js?v={{ static_v() }}"></script>{% endblock %}

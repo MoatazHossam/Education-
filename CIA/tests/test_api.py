@@ -610,6 +610,28 @@ def test_code_graph_endpoint(client, populated):
     assert client.get("/api/runs/RUN-nope/code/graph").status_code == 404
 
 
+def test_code_hotspots_endpoint(client, populated):
+    d = client.get(f"/api/runs/{populated}/code/hotspots").json()
+    assert d["available"] in (False, True)
+    if d["available"]:
+        assert isinstance(d["hotspots"]["hotspots"], list) and "stats" in d["hotspots"]
+    else:
+        assert d["reason"]
+    assert client.get("/api/runs/RUN-nope/code/hotspots").status_code == 404
+
+
+def test_code_blast_radius_endpoint(client, populated):
+    d = client.get(f"/api/runs/{populated}/code/blast-radius", params={"file": "nope/does-not-exist.py"}).json()
+    assert d["available"] in (False, True)
+    if d["available"]:
+        assert "target" in d["blast"] and isinstance(d["blast"]["files"], list)
+    else:
+        assert d["reason"]
+    # the file query parameter is required
+    assert client.get(f"/api/runs/{populated}/code/blast-radius").status_code == 422
+    assert client.get("/api/runs/RUN-nope/code/blast-radius", params={"file": "x.py"}).status_code == 404
+
+
 def test_events_endpoint(client, populated):
     d = client.get(f"/api/runs/{populated}/events").json()
     assert isinstance(d["events"], list)

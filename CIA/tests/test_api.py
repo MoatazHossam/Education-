@@ -632,6 +632,25 @@ def test_code_blast_radius_endpoint(client, populated):
     assert client.get("/api/runs/RUN-nope/code/blast-radius", params={"file": "x.py"}).status_code == 404
 
 
+def test_code_file_symbols_endpoint(client, populated):
+    # a nonexistent file id is reported, not crashed
+    miss = client.get(f"/api/runs/{populated}/code/file-symbols", params={"file_id": 999999}).json()
+    assert miss["available"] is False and miss["reason"]
+    # file_id is required; unknown run is 404
+    assert client.get(f"/api/runs/{populated}/code/file-symbols").status_code == 422
+    assert client.get("/api/runs/RUN-nope/code/file-symbols", params={"file_id": 1}).status_code == 404
+    # drill into a real file drawn on the code graph, if any; assert the shape when symbols exist
+    g = client.get(f"/api/runs/{populated}/code/graph").json()
+    if g.get("available"):
+        for node in g["graph"]["nodes"]:
+            d = client.get(f"/api/runs/{populated}/code/file-symbols", params={"file_id": node["data"]["id"]}).json()
+            assert d["available"] in (False, True)
+            if d["available"]:
+                assert "file" in d["drill"] and isinstance(d["drill"]["symbols"], list)
+                assert all("risk_band" in sym and "depth" in sym for sym in d["drill"]["symbols"])
+                break
+
+
 def test_events_endpoint(client, populated):
     d = client.get(f"/api/runs/{populated}/events").json()
     assert isinstance(d["events"], list)

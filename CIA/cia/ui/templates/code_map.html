@@ -74,6 +74,38 @@
       <ul class="small mb-0" id="cm-impact-limitations"></ul>
     </div></section>
   </section>
+
+  <section id="cm-drill" class="mt-4 d-none" aria-labelledby="cm-drill-h">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
+      <h2 class="h5 mb-0" id="cm-drill-h">Inside the file</h2>
+      <span class="small text-body-secondary" id="cm-drill-sub"></span>
+      <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="Sort symbols">
+        <input type="radio" class="btn-check" name="cm-drill-sort" id="cm-drill-sort-line" autocomplete="off" checked>
+        <label class="btn btn-outline-secondary" for="cm-drill-sort-line" title="Source order, methods under their class">Order</label>
+        <input type="radio" class="btn-check" name="cm-drill-sort" id="cm-drill-sort-cx" autocomplete="off">
+        <label class="btn btn-outline-secondary" for="cm-drill-sort-cx" title="Most complex first">Complexity</label>
+        <input type="radio" class="btn-check" name="cm-drill-sort" id="cm-drill-sort-risk" autocomplete="off">
+        <label class="btn btn-outline-secondary" for="cm-drill-sort-risk" title="Most findings first">Findings</label>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="cm-drill-close">Close</button>
+    </div>
+    <p class="small text-body-secondary mb-2">The classes and functions/methods CIA extracted from this file, with their size and complexity metrics and the static findings that fall inside each one. Structure &amp; risk, not a call graph.</p>
+    <div id="cm-drill-summary" class="d-flex flex-wrap gap-3 small mb-2"></div>
+    <div class="table-responsive" style="max-height:48vh">
+      <table class="table table-sm table-hover small align-middle mb-0">
+        <thead><tr>
+          <th scope="col">Function / class</th><th scope="col">Kind</th>
+          <th scope="col" class="text-end">Lines</th><th scope="col" class="text-end">Cx</th>
+          <th scope="col" class="text-end">Params</th><th scope="col">Risk</th>
+        </tr></thead>
+        <tbody id="cm-drill-rows"></tbody>
+      </table>
+    </div>
+    <section class="card shadow-sm mt-3"><div class="card-body">
+      <h3 class="h6">How this is built (and its limits)</h3>
+      <ul class="small mb-0" id="cm-drill-limitations"></ul>
+    </div></section>
+  </section>
 </div>
 {% endblock %}
 {% block scripts %}<script src="/static/vendor/cytoscape.min.js?v={{ static_v() }}"></script>{% endblock %}

@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Added
+- **Code Map: symbol-level drill-down — "Inside the file".** Select a file node and press *Inspect functions & classes*
+  to open a per-file structure-and-risk view: the classes and functions/methods CIA extracted (methods nested under
+  their class), each with its line range, complexity, parameter count and the static findings that fall inside its line
+  range (each finding attributed to the innermost containing symbol; anything outside every symbol reported as
+  module-level), sortable by source order, complexity or findings. It reuses the `Symbol` and `SecurityFinding` rows
+  already stored — no new parsing. New endpoint `GET /runs/{run_id}/code/file-symbols?file_id=`
+  (`cia/architecture/graph.py:build_file_symbols`). Honesty: this is a **structure** view, not a call graph — CIA stores
+  no resolved call edges between functions, so it shows containment and per-symbol metrics, never a fabricated "A calls
+  B"; the metrics come from the analyzer (indicators, not exact measures) and per-symbol risk is a static indicator, not
+  a verified count. Builder and route tests; verified end-to-end against a live dashboard in an offline Playwright
+  harness.
 - **Code Map: Impact hotspots & blast radius — a whole-run change-planning view, built from the same resolved import
   edges.** Below the Code Map, **Dependency hotspots** ranks the run's source files by fan-in (how many files import
   them), surfacing the hubs where a change reaches the widest surface; selecting a hotspot — or typing any file path —

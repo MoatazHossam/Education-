@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import cia.architecture.graph as graph_mod
-from cia.architecture.graph import build_code_blast_radius, build_code_graph, build_code_hotspots
-from cia.database.models import AnalysisRun, FileRecord, ImportRecord, Project, SecurityFinding
+from cia.architecture.graph import (
+    build_code_blast_radius,
+    build_code_graph,
+    build_code_hotspots,
+    build_file_symbols,
+)
+from cia.database.models import AnalysisRun, FileRecord, ImportRecord, Project, SecurityFinding, Symbol
 from cia.database.session import session_scope
 
 
@@ -206,3 +211,72 @@ def test_blast_radius_unknown_file(cia_home):
         s.flush()
         d = build_code_blast_radius(s, rid, "nope/missing.py")
     assert d["known"] is False
+
+
+def _sym(s, rid: str, file_id: int, kind: str, name: str, start: int, end: int, *,
+         parent: str | None = None, complexity: int | None = None, params: int | None = None) -> int:
+    sym = Symbol(run_id=rid, file_id=file_id, kind=kind, name=name, qualified_name=name,
+                 parent_name=parent, line_start=start, line_end=end, language="python",
+                 complexity=complexity, length=end - start + 1, params=params)
+    s.add(sym)
+    s.flush()
+    return sym.id
+
+
+def _finding_at(s, rid: str, file_id: int, severity: str, line: int | None) -> None:
+    s.add(SecurityFinding(run_id=rid, file_id=file_id, path="p", line=line, rule_id="R", category="c",
+                          finding_class="vulnerability", severity=severity, confidence="medium",
+                          verification_status="unverified", title="t", scanner="cia"))
+
+
+def test_file_symbols_none_when_file_missing(cia_home):
+    rid = "RUN-FSNONE"
+    with session_scope(cia_home.database_path) as s:
+        _run(s, rid)
+        s.flush()
+        assert build_file_symbols(s, rid, 9999) is None
+
+
+def test_file_symbols_empty_when_no_symbols(cia_home):
+    rid = "RUN-FSEMPTY"
+    with session_scope(cia_home.database_path) as s:
+        _run(s, rid)
+        fid = _file(s, rid, "pkg/data.json", language="json")
+        s.flush()
+        d = build_file_symbols(s, rid, fid)
+    assert d is not None and d["symbols"] == [] and d["file"]["symbols"] == 0
+
+
+def test_file_symbols_containment_and_finding_attribution(cia_home):
+    rid = "RUN-FS1"
+    with session_scope(cia_home.database_path) as s:
+        _run(s, rid)
+        fid = _file(s, rid, "pkg/svc.py")
+        _sym(s, rid, fid, "class", "Service", 1, 30)
+        _sym(s, rid, fid, "method", "handle", 5, 12, parent="Service", complexity=12, params=2)
+        _sym(s, rid, fid, "method", "save", 14, 20, parent="Service", complexity=3)
+        _sym(s, rid, fid, "function", "helper", 32, 40, complexity=5)
+        _finding_at(s, rid, fid, "high", 8)    # inside handle (innermost, within Service)
+        _finding_at(s, rid, fid, "low", 2)     # inside Service body but no method
+        _finding_at(s, rid, fid, "medium", 36)  # inside helper
+        _finding_at(s, rid, fid, "critical", 50)  # outside every symbol -> module-level
+        s.flush()
+        d = build_file_symbols(s, rid, fid)
+
+    f = d["file"]
+    assert f["symbols"] == 4 and f["containers"] == 1 and f["functions"] == 1 and f["methods"] == 2
+    assert f["max_complexity"] == 12 and f["findings_total"] == 4
+    by = {x["name"]: x for x in d["symbols"]}
+    # source order: Service, handle, save, helper
+    assert [x["name"] for x in d["symbols"]] == ["Service", "handle", "save", "helper"]
+    # methods nest under their class
+    assert by["handle"]["depth"] == 1 and by["save"]["depth"] == 1
+    assert by["Service"]["depth"] == 0 and by["Service"]["is_container"] is True
+    assert by["helper"]["depth"] == 0 and by["helper"]["is_container"] is False
+    # finding attributed to the innermost containing symbol
+    assert by["handle"]["findings"] == 1 and by["handle"]["risk_band"] == "high"
+    assert by["Service"]["findings"] == 1 and by["Service"]["severity"] == "low"
+    assert by["helper"]["findings"] == 1 and by["helper"]["risk_band"] == "medium"
+    assert by["save"]["findings"] == 0
+    # the line-50 finding belongs to no symbol
+    assert d["module_findings"] == 1 and d["module_risk_band"] == "high"

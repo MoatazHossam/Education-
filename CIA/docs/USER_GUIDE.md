@@ -140,6 +140,16 @@ breakdown, how many of the affected files carry static findings, and each file's
 traced. The limits carry over: fan-in counts resolved static imports only, so it is a lower bound; an affected file "may
 be affected", it is not proof a change propagates; and the per-file risk is a static indicator, not a verified count.
 
+Select a file node and press **Inspect functions & classes ▸** to open **Inside the file** — a symbol-level drill-down of
+that one file. It lists the classes and functions/methods CIA extracted, methods nested under their class, each with its
+line range, **complexity**, parameter count and the static findings that fall inside its line range (a finding is
+attributed to the innermost symbol that contains it; anything outside every symbol is reported as module-level). Sort by
+source **Order**, **Complexity** or **Findings** to find the file's heaviest or riskiest members. This is a *structure and
+risk* view, not a call graph: CIA stores no resolved call edges between functions, so it shows containment and per-symbol
+metrics, never a fabricated "A calls B". Complexity and the other metrics come from the analyzer (a parser or a
+keyword-count estimate per language) — indicators, not exact measures — and per-symbol risk is a static indicator, not a
+verified count.
+
 ## 6. Reports
 Generated automatically at the end of a run into `reports\<RUN-ID>\` (also: Reports page -> Generate, or
 `cia report <RUN-ID>`):

@@ -361,3 +361,249 @@ def build_process_risk(session: Session, run_id: str) -> dict[str, Any] | None:
             "each finding is a static indicator, not a verified or exploitable vulnerability.",
         ],
     }
+
+
+_BLAST_MAX_NODES = 500
+_BLAST_MAX_ELEMENTS = 200
+
+
+def _name_index(c: dict[str, Any]):
+    """Shared indices over a ``collect`` result, in element-**name** space.
+
+    D365 references are recorded by name (``source_name`` / ``target_name``, with a ``Component.member``
+    form reduced by ``split('.')[0]``), so the whole-run impact graph is built over names, exactly like
+    the per-package element graph. Returns, in order:
+
+    * ``pkgs_by_name`` — name -> set of packages that hold an element of that name (a name can live in
+      several packages, e.g. an extension of the same base in two models);
+    * ``el_by_name`` — name -> a representative ``D365Element`` (for type / extension / path);
+    * ``diag_by_name`` — name -> its static diagnostics;
+    * ``dependents_of`` — name -> the artifacts that *declare a reference to* it (its predecessors, i.e.
+      what may be affected if it changes);
+    * ``deps_of`` — name -> what it references (its successors).
+    """
+    pkgs_by_name: dict[str, set] = defaultdict(set)
+    el_by_name: dict[str, Any] = {}
+    for e in c["elements"]:
+        if not e.name:
+            continue
+        if e.package_name:
+            pkgs_by_name[e.name].add(e.package_name)
+        el_by_name.setdefault(e.name, e)
+
+    diag_by_name: dict[str, list] = defaultdict(list)
+    for d in c["diags"]:
+        if d.artifact_name:
+            diag_by_name[d.artifact_name].append(d)
+
+    dependents_of: dict[str, set] = defaultdict(set)
+    deps_of: dict[str, set] = defaultdict(set)
+    for r in c["refs"]:
+        src = (r.source_name or "").split(".")[0]
+        tgt = (r.target_name or "").split(".")[0]
+        if not src or not tgt or src == tgt:
+            continue
+        dependents_of[tgt].add(src)
+        deps_of[src].add(tgt)
+    return pkgs_by_name, el_by_name, diag_by_name, dependents_of, deps_of
+
+
+def _name_risk(diags: list):
+    csev: dict[str, int] = defaultdict(int)
+    for d in diags:
+        csev[d.severity] += 1
+    return csev, sum(csev.values()), _risk_band(csev)
+
+
+def build_dependency_hotspots(session: Session, run_id: str, limit: int = 25) -> dict[str, Any] | None:
+    """Rank the archive's elements by *fan-in* — how many distinct artifacts declare a reference to
+    them — to surface the dependency hubs whose change reaches the widest (the "blast-radius" entry
+    points). Whole-run and cross-package, reusing the name-space reference graph.
+
+    Returns ``None`` when the run holds no D365 content (same contract as ``collect``); an empty
+    ``hotspots`` list means D365 content exists but no references were recorded between elements.
+
+    Honesty: fan-in counts *declared* references observed in metadata, not runtime callers, so it ranks
+    how widely a change could reach, not how likely it is to break anything; only elements present in
+    the archive are ranked; and per-element risk is a static indicator, not a verified count.
+    """
+    c = collect(session, run_id)
+    if c is None:
+        return None
+    pkgs_by_name, el_by_name, diag_by_name, dependents_of, deps_of = _name_index(c)
+
+    rows: list[dict[str, Any]] = []
+    for name, el in el_by_name.items():
+        fan_in = len(dependents_of.get(name, ()))
+        if not fan_in:
+            continue
+        _csev, findings, band = _name_risk(diag_by_name.get(name, []))
+        rows.append({
+            "name": name,
+            "packages": sorted(pkgs_by_name.get(name, set())),
+            "etype": el.element_type or "Unknown",
+            "is_extension": bool(el.is_extension),
+            "fan_in": fan_in,
+            "fan_out": len(deps_of.get(name, ())),
+            "findings": findings,
+            "risk_band": band,
+        })
+    rows.sort(key=lambda r: (-r["fan_in"], -_BAND_ORDER[r["risk_band"]], -r["findings"], r["name"]))
+
+    return {
+        "hotspots": rows[: max(1, limit)],
+        "stats": {
+            "ranked": len(rows),
+            "shown": min(max(1, limit), len(rows)),
+            "elements": len(el_by_name),
+            "max_fan_in": rows[0]["fan_in"] if rows else 0,
+        },
+        "limitations": [
+            "Fan-in counts the distinct artifacts that *declare* a reference to this element (observed in "
+            "metadata), not runtime callers; it ranks how widely a change could reach, not how likely a "
+            "dependent is to break.",
+            "Only elements present in this archive are ranked; a standard Microsoft object that custom code "
+            "references is not listed here even when many artifacts depend on it.",
+            "References are matched by element name, so where the same name exists in several packages the "
+            "fan-in can be over-counted; per-element risk is a static indicator, not a verified vulnerability count.",
+        ],
+    }
+
+
+def build_blast_radius(session: Session, run_id: str, element: str, package: str | None = None) -> dict[str, Any] | None:
+    """Whole-run, cross-package impact ("blast radius") for one element: every artifact that depends on
+    it directly or transitively (reverse reachability over declared references), grouped by package,
+    with the business processes and integrations it touches and a static-risk rollup. Answers "if I
+    change this element, what might I need to retest?".
+
+    Returns ``None`` when the run holds no D365 content. ``target.total_dependents`` is 0 and ``known``
+    is false when the name is absent from the run's metadata (the route turns that into a graceful 'not
+    available'); ``known`` true with 0 dependents is a real answer: nothing declared depends on it.
+
+    Honesty mirrors the rest of the map: references are *declared* in metadata (not a runtime call
+    graph), so a dependent 'may be affected', never provably; the set is matched by element name
+    (over-approximates on name collisions); risk is a static indicator, not a verified count.
+    """
+    c = collect(session, run_id)
+    if c is None:
+        return None
+    pkgs_by_name, el_by_name, diag_by_name, dependents_of, deps_of = _name_index(c)
+
+    target = (element or "").split(".")[0]
+    known = target in el_by_name or target in dependents_of or target in deps_of
+
+    # reverse BFS over dependents (predecessors): all artifacts that may be affected if target changes
+    visited: dict[str, int] = {}
+    seen = {target}
+    frontier = [target]
+    depth = 0
+    truncated = False
+    while frontier and not truncated:
+        depth += 1
+        nxt: list[str] = []
+        for node in frontier:
+            for dep in sorted(dependents_of.get(node, ())):
+                if dep in seen:
+                    continue
+                if len(visited) >= _BLAST_MAX_NODES:
+                    truncated = True
+                    break
+                seen.add(dep)
+                visited[dep] = depth
+                nxt.append(dep)
+            if truncated:
+                break
+        frontier = nxt
+    affected = set(visited)
+    direct = sum(1 for d in visited.values() if d == 1)
+
+    pkg_roll: dict[str, dict[str, int]] = defaultdict(lambda: {"count": 0, "with_findings": 0})
+    el_rows: list[dict[str, Any]] = []
+    sev_total: dict[str, int] = defaultdict(int)
+    affected_with_findings = 0
+    for name in affected:
+        _csev, findings, band = _name_risk(diag_by_name.get(name, []))
+        pkgs = pkgs_by_name.get(name) or {"(outside archive)"}
+        for pk in pkgs:
+            pkg_roll[pk]["count"] += 1
+            if findings:
+                pkg_roll[pk]["with_findings"] += 1
+        if findings:
+            affected_with_findings += 1
+            for k, v in _csev.items():
+                sev_total[k] += v
+        el = el_by_name.get(name)
+        el_rows.append({
+            "name": name,
+            "package": ", ".join(sorted(pkgs_by_name.get(name, set()))) or "(outside archive)",
+            "etype": (el.element_type if el else None) or "Unknown",
+            "in_archive": name in el_by_name,
+            "depth": visited[name],
+            "findings": findings,
+            "risk_band": band,
+        })
+    el_rows.sort(key=lambda r: (r["depth"], -_BAND_ORDER[r["risk_band"]], -r["findings"], r["name"]))
+    by_package = sorted(
+        ({"package": pk, "count": v["count"], "with_findings": v["with_findings"]} for pk, v in pkg_roll.items()),
+        key=lambda r: (-r["count"], r["package"]),
+    )
+
+    t_csev, t_findings, t_band = _name_risk(diag_by_name.get(target, []))
+    for k, v in t_csev.items():
+        sev_total[k] += v
+    tel = el_by_name.get(target)
+
+    affected_lower = {n.lower() for n in affected} | {target.lower()}
+    proc_hit: dict[str, set] = defaultdict(set)
+    for p in c["processes"]:
+        cn = (p.component_name or "").strip()
+        if cn and cn.lower() in affected_lower:
+            proc_hit[p.process].add(cn)
+    processes = [{"process": pr, "components": sorted(v)} for pr, v in sorted(proc_hit.items())]
+
+    integ_rows: list[dict[str, Any]] = []
+    for i in c["integrations"]:
+        names: set[str] = set()
+        if i.source_component:
+            names.add(i.source_component.split(".")[0])
+        try:
+            names |= {str(x).split(".")[0] for x in json.loads(i.dependencies_json or "[]")}
+        except (ValueError, TypeError):
+            pass
+        if names & (affected | {target}):
+            integ_rows.append({"name": i.name, "kind": i.kind, "direction": i.direction,
+                               "protocol": i.protocol, "authentication": i.authentication})
+
+    return {
+        "target": {
+            "name": target,
+            "package": ", ".join(sorted(pkgs_by_name.get(target, set()))) or (package or "(outside archive)"),
+            "etype": (tel.element_type if tel else None) or "Unknown",
+            "is_extension": bool(tel.is_extension) if tel else False,
+            "in_archive": target in el_by_name,
+            "findings": t_findings,
+            "risk_band": t_band,
+            "direct_dependents": direct,
+            "total_dependents": len(affected),
+        },
+        "known": known,
+        "by_package": by_package,
+        "elements": el_rows[:_BLAST_MAX_ELEMENTS],
+        "elements_truncated": max(0, len(el_rows) - _BLAST_MAX_ELEMENTS),
+        "processes": processes,
+        "integrations": integ_rows,
+        "risk": {"severity": dict(sev_total), "findings": sum(sev_total.values()),
+                 "risk_band": _risk_band(sev_total), "affected_with_findings": affected_with_findings},
+        "truncated": truncated,
+        "limitations": [
+            "The impact set is reverse reachability over *declared* references (what points at the element, "
+            "transitively), observed in metadata — not a runtime call graph; a dependent 'may be affected' by a "
+            "change, it is not proof the change propagates.",
+            "Elements are matched by name across the whole run, so where the same name exists in several packages the "
+            "set over-approximates; a referenced name with no element in the archive is shown as '(outside archive)'.",
+            "Touched business processes and integrations are listed by name intersection with the impact set, and risk "
+            "is an aggregate of CIA static indicators (not a verified vulnerability count); an element with no finding "
+            "is not necessarily safe.",
+        ]
+        + (["The traversal stopped at %d elements; the impact set is larger than shown." % _BLAST_MAX_NODES] if truncated else []),
+    }

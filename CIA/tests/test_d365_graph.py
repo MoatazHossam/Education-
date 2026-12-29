@@ -2,9 +2,22 @@
 
 from __future__ import annotations
 
-from cia.d365.graph import build_d365_graph, build_element_graph, build_process_risk
+from cia.d365.graph import (
+    build_blast_radius,
+    build_d365_graph,
+    build_dependency_hotspots,
+    build_element_graph,
+    build_process_risk,
+)
 from cia.database.models import AnalysisRun
-from cia.database.models_d365 import D365BusinessProcess, D365Diagnostic, D365Element, D365Model, D365Reference
+from cia.database.models_d365 import (
+    D365BusinessProcess,
+    D365Diagnostic,
+    D365Element,
+    D365Integration,
+    D365Model,
+    D365Reference,
+)
 from cia.database.session import session_scope
 
 
@@ -172,3 +185,113 @@ def test_element_graph_scopes_to_package_with_refs_and_risk(cia_home):
     assert ("SalesTable", "PurchTable") not in edges
 
     assert g["stats"]["elements"] == 3 and g["stats"]["with_findings"] == 1 and g["limitations"]
+
+
+def _seed_cross_package(s, rid: str) -> None:
+    """A small cross-package graph: BasePkg.PurchTable is referenced by two CustPkg artifacts, one of
+    which (PurchPost) is itself referenced by CustPkg2.ReportX — so changing PurchTable reaches three
+    artifacts across two custom packages (two direct, one transitive)."""
+    _run(s, rid)
+    s.add(D365Model(run_id=rid, package_name="BasePkg", model_name="Base", is_customization=False,
+                    module_references_json="[]"))
+    s.add(D365Model(run_id=rid, package_name="CustPkg", model_name="CustModel", is_customization=True,
+                    module_references_json='["BasePkg"]'))
+    s.add(D365Model(run_id=rid, package_name="CustPkg2", model_name="CustModel2", is_customization=True,
+                    module_references_json='["CustPkg"]'))
+    s.add(D365Element(run_id=rid, package_name="BasePkg", model_name="Base", element_type="AxTable", name="PurchTable"))
+    s.add(D365Element(run_id=rid, package_name="CustPkg", model_name="CustModel", element_type="AxClass", name="PurchPost"))
+    s.add(D365Element(run_id=rid, package_name="CustPkg", model_name="CustModel", element_type="AxTableExtension",
+                      name="PurchTableExt", is_extension=True, extends_target="PurchTable"))
+    s.add(D365Element(run_id=rid, package_name="CustPkg2", model_name="CustModel2", element_type="AxClass", name="ReportX"))
+    s.add(D365Element(run_id=rid, package_name="CustPkg", model_name="CustModel", element_type="AxClass", name="LonelyElem"))
+    # edges (source references target): two depend on PurchTable; ReportX depends on PurchPost; PurchPost
+    # also references a name with no element in the archive (external).
+    for src, tgt in (("PurchPost", "PurchTable"), ("PurchTableExt", "PurchTable"),
+                     ("ReportX", "PurchPost"), ("PurchPost", "VendTable")):
+        s.add(D365Reference(run_id=rid, source_type="AxClass", source_name=src, target_type="AxTable", target_name=tgt,
+                            kind="data_access"))
+    # a finding on a dependent (PurchPost) and on the target itself (PurchTable)
+    s.add(D365Diagnostic(run_id=rid, package_name="CustPkg", model_name="CustModel", artifact_type="AxClass",
+                         artifact_name="PurchPost", rule_id="XPP-SEC-DIRECTSQL", category="authz", severity="critical",
+                         source="cia_static", classification="static_risk_indicator", message="x"))
+    s.add(D365Diagnostic(run_id=rid, package_name="BasePkg", model_name="Base", artifact_type="AxTable",
+                         artifact_name="PurchTable", rule_id="XPP-SEC-XDS", category="data", severity="medium",
+                         source="cia_static", classification="static_risk_indicator", message="x"))
+    s.add(D365BusinessProcess(run_id=rid, process="Procure-to-Pay", component_type="AxClass", component_name="PurchPost",
+                              role="posting", confidence="high", basis="extension"))
+    s.add(D365Integration(run_id=rid, name="VendorSync", kind="OData", source_component="PurchPost",
+                          direction="outbound", protocol="HTTPS", authentication="OAuth"))
+
+
+def test_hotspots_is_none_without_content(cia_home):
+    with session_scope(cia_home.database_path) as s:
+        _run(s, "RUN-H0")
+        s.flush()
+        assert build_dependency_hotspots(s, "RUN-H0") is None
+        assert build_blast_radius(s, "RUN-H0", "Anything") is None
+
+
+def test_hotspots_rank_by_fanin_cross_package(cia_home):
+    rid = "RUN-H1"
+    with session_scope(cia_home.database_path) as s:
+        _seed_cross_package(s, rid)
+        s.flush()
+        h = build_dependency_hotspots(s, rid)
+
+    assert h is not None
+    rows = {r["name"]: r for r in h["hotspots"]}
+    # only in-archive elements with at least one dependent are ranked; VendTable (no element) and
+    # LonelyElem (no dependents) are excluded.
+    assert set(rows) == {"PurchTable", "PurchPost"}
+    assert h["hotspots"][0]["name"] == "PurchTable"  # widest fan-in first
+    assert rows["PurchTable"]["fan_in"] == 2 and rows["PurchTable"]["packages"] == ["BasePkg"]
+    assert rows["PurchTable"]["fan_out"] == 0 and rows["PurchTable"]["risk_band"] == "medium"
+    assert rows["PurchPost"]["fan_in"] == 1 and rows["PurchPost"]["fan_out"] == 2
+    assert rows["PurchPost"]["risk_band"] == "high"  # carries the critical finding
+    assert h["stats"]["ranked"] == 2 and h["stats"]["elements"] == 5 and h["stats"]["max_fan_in"] == 2
+    assert h["limitations"]
+
+
+def test_blast_radius_cross_package_transitive(cia_home):
+    rid = "RUN-B1"
+    with session_scope(cia_home.database_path) as s:
+        _seed_cross_package(s, rid)
+        s.flush()
+        b = build_blast_radius(s, rid, "PurchTable")
+
+    assert b is not None and b["known"] is True
+    t = b["target"]
+    assert t["name"] == "PurchTable" and t["package"] == "BasePkg"
+    assert t["findings"] == 1 and t["risk_band"] == "medium"
+    assert t["direct_dependents"] == 2 and t["total_dependents"] == 3  # PurchPost, PurchTableExt (direct) + ReportX
+
+    affected = {e["name"]: e for e in b["elements"]}
+    assert set(affected) == {"PurchPost", "PurchTableExt", "ReportX"}
+    assert affected["PurchPost"]["depth"] == 1 and affected["ReportX"]["depth"] == 2
+    assert affected["PurchPost"]["package"] == "CustPkg" and affected["ReportX"]["package"] == "CustPkg2"
+
+    by_pkg = {r["package"]: r for r in b["by_package"]}
+    assert by_pkg["CustPkg"]["count"] == 2 and by_pkg["CustPkg2"]["count"] == 1
+    assert by_pkg["CustPkg"]["with_findings"] == 1  # PurchPost carries a finding
+
+    # risk rollup spans the impact set plus the target's own finding; only dependents count as at-risk
+    assert b["risk"]["affected_with_findings"] == 1
+    assert b["risk"]["severity"].get("critical") == 1 and b["risk"]["severity"].get("medium") == 1
+    assert b["risk"]["risk_band"] == "high"
+
+    # touched business process and integration are surfaced by name intersection with the impact set
+    assert b["processes"] == [{"process": "Procure-to-Pay", "components": ["PurchPost"]}]
+    assert [i["name"] for i in b["integrations"]] == ["VendorSync"]
+    assert b["truncated"] is False and b["limitations"]
+
+
+def test_blast_radius_known_element_with_no_dependents(cia_home):
+    rid = "RUN-B2"
+    with session_scope(cia_home.database_path) as s:
+        _seed_cross_package(s, rid)
+        s.flush()
+        b = build_blast_radius(s, rid, "LonelyElem")
+    # a real element nothing depends on: a valid answer (known, zero blast radius), not 'not found'
+    assert b is not None and b["known"] is True
+    assert b["target"]["total_dependents"] == 0 and b["elements"] == []
+    assert b["by_package"] == [] and b["processes"] == [] and b["integrations"] == []

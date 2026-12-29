@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- **Dashboard: element-level drill-down on the Dependency Map (Dynamics 365 F&O).** Selecting a package now offers
+  **Drill into elements**, which opens the same kind of interactive graph one level down — the metadata elements inside
+  that package (`D365Element`) and the cross-references declared between them (`D365Reference`) — with the same
+  impact-on-click and per-node risk ring, a diamond for extension elements and a dashed edge to an element outside the
+  package. The view is deliberately scoped to one package (the whole run would be thousands of elements), so you can
+  trace impact from a package down to the specific table or class that carries a finding without the graph becoming
+  unreadable. New `GET /runs/{run_id}/d365/graph/elements?package=...` endpoint
+  (`cia/d365/graph.py:build_element_graph`); same honesty as the package map (declared references, "may be affected",
+  static risk indicator). Builder and route tests; the element impact/risk interaction was exercised in an offline
+  Playwright harness.
 - **Dashboard: business-process risk projection on the Dependency Map (Dynamics 365 F&O).** Below the interactive
   graph, a new **Business-process risk** section projects CIA's existing static D365 findings onto the ERP business
   processes the run already maps (`D365BusinessProcess`): each process shows how many of its components carry findings

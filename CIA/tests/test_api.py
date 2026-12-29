@@ -562,6 +562,18 @@ def test_d365_process_risk_endpoint(client, populated):
     assert client.get("/api/runs/RUN-nope/d365/process-risk").status_code == 404
 
 
+def test_d365_element_graph_endpoint(client, populated):
+    d = client.get(f"/api/runs/{populated}/d365/graph/elements", params={"package": "AppSuite"}).json()
+    assert d["available"] in (False, True)
+    if not d["available"]:
+        assert d["reason"]
+    else:
+        assert isinstance(d["graph"]["nodes"], list) and d["graph"]["package"] == "AppSuite"
+    # the package query parameter is required
+    assert client.get(f"/api/runs/{populated}/d365/graph/elements").status_code == 422
+    assert client.get("/api/runs/RUN-nope/d365/graph/elements", params={"package": "X"}).status_code == 404
+
+
 def test_events_endpoint(client, populated):
     d = client.get(f"/api/runs/{populated}/events").json()
     assert isinstance(d["events"], list)

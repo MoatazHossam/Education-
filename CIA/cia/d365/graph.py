@@ -147,6 +147,120 @@ def build_d365_graph(session: Session, run_id: str, custom_label: str | None = N
     }
 
 
+_EL_MAX_NODES = 400
+_EL_MAX_EDGES = 1500
+
+
+def build_element_graph(session: Session, run_id: str, package: str) -> dict[str, Any] | None:
+    """Element-level drill-down for a single package: the metadata elements in ``package`` and the
+    cross-references declared between them (``D365Reference``), with CIA's static findings attached
+    per element. Deliberately scoped to one package so the element graph stays readable (the whole
+    run would be thousands of elements — the reason the main map is package-level).
+
+    Returns ``None`` when the run holds no D365 content; a dict with an empty ``nodes`` list when the
+    named package has no elements (the route turns that into a graceful 'not available').
+
+    Honesty mirrors the package map: edges are *declared* references observed in metadata (not a
+    runtime call graph), impact computed from them means 'may be affected', and per-element risk is
+    an aggregate of static indicators matched by artifact name, not a verified vulnerability count.
+    """
+    c = collect(session, run_id)
+    if c is None:
+        return None
+
+    el_in_pkg = [e for e in c["elements"] if (e.package_name or "") == package]
+    names_in_pkg = {e.name for e in el_in_pkg}
+
+    # findings per element name, scoped to this package (or diagnostics with no package recorded)
+    diag_by_name: dict[str, list] = defaultdict(list)
+    for d in c["diags"]:
+        if d.artifact_name and (d.package_name == package or not d.package_name):
+            diag_by_name[d.artifact_name].append(d)
+
+    nodes: dict[str, dict[str, Any]] = {}
+
+    def ensure_el(name: str, in_package: bool, etype: str | None = None, element=None) -> dict[str, Any]:
+        node = nodes.get(name)
+        if node is None:
+            node = {"name": name, "in_package": in_package, "types": set(), "is_extension": False,
+                    "extends": None, "path": None, "line": None}
+            nodes[name] = node
+        if in_package:
+            node["in_package"] = True
+        if etype:
+            node["types"].add(etype)
+        if element is not None:
+            node["is_extension"] = node["is_extension"] or bool(element.is_extension)
+            node["extends"] = node["extends"] or element.extends_target
+            node["path"] = node["path"] or element.path
+            node["line"] = node["line"] or element.line
+        return node
+
+    for e in el_in_pkg:
+        ensure_el(e.name, True, e.element_type, e)
+        if len(nodes) >= _EL_MAX_NODES:
+            break
+
+    edge_set: dict[tuple[str, str], dict[str, Any]] = {}
+    truncated_edges = False
+    for r in c["refs"]:
+        src = (r.source_name or "").split(".")[0]
+        if src not in names_in_pkg:
+            continue
+        tgt = (r.target_name or "").split(".")[0]
+        if not tgt or tgt == src:
+            continue
+        if len(edge_set) >= _EL_MAX_EDGES:
+            truncated_edges = True
+            break
+        in_pkg_tgt = tgt in names_in_pkg
+        if tgt not in nodes and len(nodes) < _EL_MAX_NODES:
+            ensure_el(tgt, in_pkg_tgt, r.target_type)
+        if tgt in nodes:
+            edge_set.setdefault((src, tgt), {"kind": r.kind, "basis": r.basis, "confidence": r.confidence,
+                                             "external": not in_pkg_tgt})
+
+    out_nodes = []
+    with_findings = 0
+    for name, node in sorted(nodes.items()):
+        ds = diag_by_name.get(name, [])
+        csev: dict[str, int] = defaultdict(int)
+        for d in ds:
+            csev[d.severity] += 1
+        findings = sum(csev.values())
+        if findings:
+            with_findings += 1
+        out_nodes.append({"data": {
+            "id": name, "label": name,
+            "etype": sorted(node["types"])[0] if node["types"] else "Unknown",
+            "types": sorted(node["types"]),
+            "in_package": node["in_package"],
+            "is_extension": node["is_extension"],
+            "extends": node["extends"],
+            "path": node["path"], "line": node["line"],
+            "findings": findings, "severity": dict(csev), "risk_band": _risk_band(csev),
+            "top_rules": sorted({d.rule_id for d in ds})[:5],
+        }})
+
+    out_edges = [{"data": {"id": f"{s}\u2192{t}", "source": s, "target": t, **meta}}
+                 for (s, t), meta in sorted(edge_set.items())]
+
+    return {
+        "package": package,
+        "nodes": out_nodes,
+        "edges": out_edges,
+        "stats": {"elements": len(out_nodes), "edges": len(out_edges), "with_findings": with_findings,
+                  "truncated": truncated_edges or len(nodes) >= _EL_MAX_NODES},
+        "limitations": [
+            "This is the elements of one package and the references declared between them (observed in metadata), "
+            "not a runtime call graph; an element outside the package is shown only when a reference points to it.",
+            "An impact set computed from these edges means 'may be affected', not a proof a change propagates.",
+            "Per-element risk aggregates CIA static findings matched by artifact name; it is a static indicator, "
+            "not a verified vulnerability count, and an element with no finding is not necessarily safe.",
+        ],
+    }
+
+
 _BAND_ORDER = {"high": 3, "medium": 2, "low": 1, "none": 0}
 
 

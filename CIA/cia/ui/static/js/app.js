@@ -931,6 +931,11 @@
 
   function initDepMap() {
     loadProcessRisk();
+    $("dm-el-back").addEventListener("click", function () {
+      if (dmElCy) { dmElCy.destroy(); dmElCy = null; }
+      $("dm-el-view").classList.add("d-none");
+      $("dm-pkg-view").classList.remove("d-none");
+    });
     api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/d365/graph").then(function (d) {
       if (!d.available) { var e = $("dm-empty"); e.classList.remove("d-none"); e.textContent = d.reason; return; }
       var g = d.graph || {};
@@ -998,6 +1003,12 @@
       affected.slice(0, 60).forEach(function (m) { append(ul, el("li", { text: m.data("label") })); });
       if (!affected.length) append(ul, el("li", { cls: "text-body-secondary", text: "none recorded" }));
       append(body, ul);
+      if (data.in_archive) {
+        append(body, el("div", { cls: "mt-2" }, el("button", { cls: "btn btn-sm btn-primary", text: "Drill into elements \u2192",
+          on: { click: function () { dmDrillInto(data.label); } } })));
+      } else {
+        append(body, el("div", { cls: "small text-body-secondary mt-2", text: "Referenced package — not in this archive, so no elements to drill into." }));
+      }
     }
     function selectNode(node) {
       resetHl();
@@ -1104,6 +1115,129 @@
       $("dm-proc-risk-only").addEventListener("change", draw);
       draw();
     }).catch(function () { /* process risk is optional; never break the map page */ });
+  }
+
+  // ------------------------------------------------------ element-level drill-down (one package)
+  var dmElCy = null;
+
+  function dmElemColor(etype) {
+    var t = (etype || "").toLowerCase();
+    if (t.indexOf("axsecurity") === 0) return "#7d3cb5";
+    if (t.indexOf("axform") === 0 || t.indexOf("axmenu") === 0 || t.indexOf("axtile") === 0 || t.indexOf("axreport") === 0) return "#1f6feb";
+    if (t === "axclass") return "#b5890b";
+    if (t.indexOf("axtable") === 0 || t.indexOf("axview") === 0 || t.indexOf("axquery") === 0 || t.indexOf("axdata") === 0 ||
+        t.indexOf("axedt") === 0 || t.indexOf("axenum") === 0 || t.indexOf("axmap") === 0) return "#1d6f42";
+    return "#51607a";
+  }
+
+  function dmDrillInto(pkg) {
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/d365/graph/elements?package=" + encodeURIComponent(pkg)).then(function (d) {
+      if (!d.available) { toast(d.reason || "No elements for this package.", true); return; }
+      var g = d.graph || {};
+      $("dm-pkg-view").classList.add("d-none");
+      $("dm-el-view").classList.remove("d-none");
+      $("dm-el-title").textContent = "Elements of " + pkg;
+      var st = g.stats || {};
+      $("dm-el-stats").textContent = (st.elements || 0) + " elements · " + (st.edges || 0) + " references" + (st.truncated ? " (capped for size)" : "");
+      var leg = clear($("dm-el-legend"));
+      [["Data (table/view/EDT/enum)", "#1d6f42"], ["Code (class)", "#b5890b"], ["UI (form/menu/report)", "#1f6feb"],
+       ["Security", "#7d3cb5"], ["Other / outside package", "#51607a"]].forEach(function (p) {
+        append(leg, el("li", { cls: "mb-1 d-flex align-items-start gap-2" },
+          el("span", { cls: "dm-swatch", style: "background:" + p[1] }), el("span", { cls: "small", text: p[0] })));
+      });
+      append(leg, el("li", { cls: "mt-2 small text-body-secondary", text: "A red ring marks a static finding; a diamond is an extension; a dashed edge points outside the package. Arrow A → B means A references B." }));
+      var lim = clear($("dm-el-limitations"));
+      (g.limitations || []).forEach(function (l) { append(lim, el("li", { text: l })); });
+      if (typeof window.cytoscape === "undefined") { toast("The graph library did not load.", true); return; }
+      renderElementGraph(g);
+    }).catch(function (e) { toast(e.message, true); });
+  }
+
+  function renderElementGraph(g) {
+    if (dmElCy) { dmElCy.destroy(); dmElCy = null; }
+    var els = [];
+    (g.nodes || []).forEach(function (n) { els.push({ data: n.data }); });
+    (g.edges || []).forEach(function (e) { els.push({ data: e.data }); });
+    var cy = window.cytoscape({
+      container: $("dm-el-cy"), elements: els, wheelSensitivity: 0.2,
+      style: [
+        { selector: "node", style: {
+          "label": "data(label)", "font-size": 8, "text-wrap": "wrap", "text-max-width": 100,
+          "text-valign": "center", "color": "#fff", "text-outline-width": 1.2, "text-outline-color": "#2b3440",
+          "background-color": function (n) { return n.data("in_package") ? dmElemColor(n.data("etype")) : "#9aa6b2"; },
+          "border-color": function (n) { return DM_RISK_RING[n.data("risk_band")] || "#dfe5ec"; },
+          "border-width": function (n) { var b = n.data("risk_band"); return b === "high" ? 6 : b === "medium" ? 4 : 2; },
+          "width": 24, "height": 24,
+          "shape": function (n) { return !n.data("in_package") ? "round-rectangle" : (n.data("is_extension") ? "diamond" : "ellipse"); }
+        } },
+        { selector: "edge", style: {
+          "width": 1, "line-color": "#b7c0cb", "target-arrow-color": "#b7c0cb", "target-arrow-shape": "triangle",
+          "curve-style": "bezier", "arrow-scale": 0.7,
+          "line-style": function (e) { return e.data("external") ? "dashed" : "solid"; }
+        } },
+        { selector: ".dim", style: { "opacity": 0.1 } },
+        { selector: "node.sel", style: { "border-color": "#0d6efd", "border-width": 6 } },
+        { selector: "edge.path", style: { "line-color": "#0d6efd", "target-arrow-color": "#0d6efd", "width": 2.2, "opacity": 1 } }
+      ],
+      layout: { name: "cose", animate: false, nodeRepulsion: 8000, idealEdgeLength: 70, padding: 20 }
+    });
+    dmElCy = cy;
+
+    function direction() { return $("dm-el-dir-up").checked ? "up" : ($("dm-el-dir-both").checked ? "both" : "down"); }
+    function resetHl() { cy.elements().removeClass("dim sel path"); }
+    function describe(node, d) {
+      var data = node.data();
+      $("dm-el-sel-title").textContent = data.label;
+      var body = clear($("dm-el-sel-body"));
+      append(body, el("div", { cls: "small mb-1", text: "Type: " + (data.etype || "?") +
+        (data.is_extension ? " (extension" + (data.extends ? " of " + data.extends : "") + ")" : "") + (data.in_package ? "" : " · outside package") }));
+      append(body, el("div", { cls: "small mb-1", text: "Risk: " + (data.findings || 0) + " static finding(s)" + (data.findings ? " — band " + data.risk_band : "") }));
+      if (data.top_rules && data.top_rules.length) append(body, el("div", { cls: "small text-body-secondary mb-1", text: "rules: " + data.top_rules.join(", ") }));
+      if (data.path) append(body, el("div", { cls: "small text-body-secondary mb-1 text-break", text: data.path + (data.line ? ":" + data.line : "") }));
+      append(body, el("div", { cls: "small mb-1", text: "References " + node.outgoers("node").length + " · Referenced by " + node.incomers("node").length }));
+      var affected = (d === "up") ? node.predecessors("node") : (d === "both") ? node.predecessors("node").union(node.successors("node")) : node.successors("node");
+      append(body, el("div", { cls: "small fw-semibold mt-2", text: (d === "up" ? "Could be affected by a change here (" : d === "both" ? "Connected both ways (" : "This element references (") + affected.length + "):" }));
+      var ul = el("ul", { cls: "small mb-0 dm-afflist" });
+      affected.slice(0, 60).forEach(function (m) { append(ul, el("li", { text: m.data("label") })); });
+      if (!affected.length) append(ul, el("li", { cls: "text-body-secondary", text: "none recorded" }));
+      append(body, ul);
+    }
+    function selectNode(node) {
+      resetHl();
+      var d = direction(), set = node;
+      if (d === "down" || d === "both") set = set.union(node.successors());
+      if (d === "up" || d === "both") set = set.union(node.predecessors());
+      cy.elements().addClass("dim");
+      set.removeClass("dim");
+      set.edges().addClass("path");
+      node.addClass("sel");
+      describe(node, d);
+    }
+    cy.on("tap", "node", function (ev) { selectNode(ev.target); });
+    cy.on("tap", function (ev) {
+      if (ev.target !== cy) return;
+      resetHl();
+      $("dm-el-sel-title").textContent = "Select an element";
+      clear($("dm-el-sel-body")).textContent = "Click an element to see its references and its risk.";
+    });
+    $("dm-el-fit").onclick = function () { resetHl(); cy.fit(undefined, 30); };
+    $("dm-el-search").oninput = function () {
+      var q = this.value.trim().toLowerCase();
+      resetHl();
+      if (!q) return;
+      cy.elements().addClass("dim");
+      cy.nodes().filter(function (n) { return n.data("label").toLowerCase().indexOf(q) >= 0; }).removeClass("dim");
+    };
+    $("dm-el-risk-only").onchange = function () {
+      var riskOnly = this.checked;
+      cy.batch(function () { cy.nodes().forEach(function (n) {
+        var b = n.data("risk_band");
+        n.style("display", (riskOnly && b !== "high" && b !== "medium") ? "none" : "element");
+      }); });
+    };
+    ["dm-el-dir-up", "dm-el-dir-down", "dm-el-dir-both"].forEach(function (id) {
+      $(id).onchange = function () { var s = cy.$("node.sel"); if (s.length) selectNode(s); };
+    });
   }
 
   var INIT = { home: initHome, run: initRun, projects: initProjects, project: initProject, findings: initFindings, portfolio: initPortfolio,

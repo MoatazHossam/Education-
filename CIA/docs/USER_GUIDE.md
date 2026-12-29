@@ -92,7 +92,11 @@ colour separates **custom** packages from Microsoft / **standard** ones and from
 the archive; a red ring plus the **Risk only** filter mark packages that carry static findings, and **Custom only**
 hides the Microsoft baseline. It is a reading aid built from metadata already in the run: dependencies are the ones
 *declared* between packages (not a runtime call graph), an impact set means a package *may* be affected (not proof),
-and the risk ring reflects CIA's static findings (not a verified vulnerability count).
+and the risk ring reflects CIA's static findings (not a verified vulnerability count). Select a package and choose
+**Drill into elements** to open the same kind of graph one level down — the metadata elements inside that package and
+the references declared between them — with the same impact-on-click and risk ring, a diamond for extensions and a
+dashed edge to an element outside the package, so you can trace impact from a package down to the table or class that
+carries a finding.
 
 Below the graph, **Business-process risk** projects the same static findings onto the ERP business processes CIA
 mapped for the run: each process shows how many of its components carry findings and at what severity, with the risky

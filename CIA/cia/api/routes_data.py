@@ -660,3 +660,24 @@ def d365_process_risk(request: Request, run_id: str) -> dict[str, Any]:
         if not data["processes"]:
             return {"available": False, "reason": "no business processes were mapped to components in this run"}
         return {"available": True, "process_risk": data}
+
+
+@router.get("/runs/{run_id}/d365/graph/elements")
+def d365_element_graph(request: Request, run_id: str, package: str) -> dict[str, Any]:
+    """Element-level drill-down for one D365 package (static, metadata-only)."""
+    settings = get_settings(request)
+    with db(settings) as s:
+        require_run(s, run_id)
+        try:
+            from cia.d365.graph import build_element_graph
+        except ImportError:
+            return {"available": False, "reason": "the D365 F&O module is not installed"}
+        try:
+            graph = build_element_graph(s, run_id, package)
+        except Exception as exc:  # noqa: BLE001 - a D365 module error must not break the dashboard
+            return {"available": False, "reason": f"element graph could not be built: {type(exc).__name__}: {exc}"}
+        if not graph:
+            return {"available": False, "reason": "no Dynamics 365 Finance & Operations content was found in this run"}
+        if not graph["nodes"]:
+            return {"available": False, "reason": f"no elements were found in package '{package}'"}
+        return {"available": True, "graph": graph}

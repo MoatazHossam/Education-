@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed
+- **Dashboard: element drill-down rendered blank on a package larger than the view cap (Dynamics 365 F&O).** For a
+  package with more elements than the node cap (e.g. Ledger), the element graph could emit a reference whose source
+  element had been capped out, which made the browser graph throw and render nothing. The builder now only connects two
+  elements that are both shown, and when a package is over the cap it keeps the most-connected elements and the ones
+  that carry findings (rather than an arbitrary slice), with the count shown as "N of total". The front-end also drops
+  any dangling edge defensively so one bad edge can never blank the whole graph.
+
 ### Added
 - **Dashboard: impact hotspots & cross-package blast radius on the Dependency Map (Dynamics 365 F&O).** A new
   **Impact hotspots & blast radius** section turns the map into a change-planning aid that works across the whole run,

@@ -1265,7 +1265,10 @@
       $("dm-el-view").classList.remove("d-none");
       $("dm-el-title").textContent = "Elements of " + pkg;
       var st = g.stats || {};
-      $("dm-el-stats").textContent = (st.elements || 0) + " elements · " + (st.edges || 0) + " references" + (st.truncated ? " (capped for size)" : "");
+      var elemText = (st.truncated && st.total_in_package && st.total_in_package > st.elements)
+        ? (st.elements || 0) + " of " + st.total_in_package + " elements (most-connected shown)"
+        : (st.elements || 0) + " elements";
+      $("dm-el-stats").textContent = elemText + " · " + (st.edges || 0) + " references";
       var leg = clear($("dm-el-legend"));
       [["Data (table/view/EDT/enum)", "#1d6f42"], ["Code (class)", "#b5890b"], ["UI (form/menu/report)", "#1f6feb"],
        ["Security", "#7d3cb5"], ["Other / outside package", "#51607a"]].forEach(function (p) {
@@ -1283,8 +1286,11 @@
   function renderElementGraph(g) {
     if (dmElCy) { dmElCy.destroy(); dmElCy = null; }
     var els = [];
-    (g.nodes || []).forEach(function (n) { els.push({ data: n.data }); });
-    (g.edges || []).forEach(function (e) { els.push({ data: e.data }); });
+    var ids = {};
+    (g.nodes || []).forEach(function (n) { ids[n.data.id] = true; els.push({ data: n.data }); });
+    // Guard: an edge whose endpoints are not both nodes makes Cytoscape throw and the whole graph
+    // renders blank, so drop any dangling edge rather than trust the payload.
+    (g.edges || []).forEach(function (e) { if (ids[e.data.source] && ids[e.data.target]) els.push({ data: e.data }); });
     var cy = window.cytoscape({
       container: $("dm-el-cy"), elements: els, wheelSensitivity: 0.2,
       style: [

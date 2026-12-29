@@ -61,6 +61,12 @@ of security**. Stating this plainly is deliberate: the honesty is what makes the
   are left to the `CIA-SEC-DESER-DOTNET` pattern rule instead.
 - Import resolution is static and convention-based (Python packages, relative JS imports, Java/PHP paths, C#
   namespaces); dynamic imports, path aliases, dependency injection and reflection are not resolved.
+- The **Code Map** (file dependency/impact graph, change hotspots, blast radius) and the D365 **Dependency Map**
+  are drawn from these static, resolved imports only — not a runtime call graph. Fan-in rankings and blast-radius
+  sets are therefore lower bounds (unresolved and dynamic imports are not counted), and an impact or blast set
+  means "may be affected", not proof a change propagates. The symbol-level **Inside the file** drill-down shows
+  containment and per-symbol metrics (complexity, parameter count) and attributes findings by line range; CIA
+  stores no resolved call edges between functions, so it never shows "A calls B".
 - Projects are never built or executed, so runtime behaviour, configuration-dependent paths and generated code
   are invisible. "Main execution paths" are static import paths from entry points, not runtime traces.
 - Purpose/business functionality is only *quoted* from READMEs and manifests; CIA does not infer it. With the

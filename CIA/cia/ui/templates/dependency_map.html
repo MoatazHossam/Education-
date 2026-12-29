@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="h4 mb-1">Dependency &amp; Impact Map <span class="badge text-bg-light border align-text-bottom">D365 packages</span></h1>
+<p class="small text-body-secondary mb-2">The deployment packages in this archive and the dependencies declared between them: who depends on whom, what a change could affect (impact), which packages are Microsoft/standard versus custom, and where the static risk sits. Static and metadata-only &mdash; no code is executed.</p>
+<div id="dm-empty" class="alert alert-secondary d-none" role="status"></div>
+<div id="dm-content" class="d-none">
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-2" id="dm-toolbar">
+    <input type="search" id="dm-search" class="form-control form-control-sm" style="max-width:15rem" placeholder="Find a package…" aria-label="Find a package">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Impact direction">
+      <input type="radio" class="btn-check" name="dm-dir" id="dm-dir-down" autocomplete="off" checked>
+      <label class="btn btn-outline-secondary" for="dm-dir-down" title="Packages the selected one depends on (what it pulls in)">Dependencies ▸</label>
+      <input type="radio" class="btn-check" name="dm-dir" id="dm-dir-up" autocomplete="off">
+      <label class="btn btn-outline-secondary" for="dm-dir-up" title="Packages that depend on the selected one (what a change here could affect)">◂ Impact</label>
+      <input type="radio" class="btn-check" name="dm-dir" id="dm-dir-both" autocomplete="off">
+      <label class="btn btn-outline-secondary" for="dm-dir-both">Both</label>
+    </div>
+    <div class="form-check form-check-inline ms-1">
+      <input class="form-check-input" type="checkbox" id="dm-custom-only"><label class="form-check-label small" for="dm-custom-only">Custom only</label>
+    </div>
+    <div class="form-check form-check-inline">
+      <input class="form-check-input" type="checkbox" id="dm-risk-only"><label class="form-check-label small" for="dm-risk-only">Risk only</label>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="dm-fit">Reset view</button>
+    <span class="small text-body-secondary ms-auto" id="dm-stats"></span>
+  </div>
+  <div class="row g-2">
+    <div class="col-lg-9"><div id="dm-cy" class="dm-cy border rounded bg-white"></div></div>
+    <aside class="col-lg-3">
+      <div class="card shadow-sm"><div class="card-body">
+        <h2 class="h6 mb-1" id="dm-sel-title">Select a package</h2>
+        <div class="small text-body-secondary" id="dm-sel-body">Click a node to see what it depends on, what depends on it, and its risk.</div>
+      </div></div>
+      <div class="card shadow-sm mt-2"><div class="card-body">
+        <h2 class="h6">Legend</h2>
+        <ul class="small list-unstyled mb-0" id="dm-legend"></ul>
+      </div></div>
+    </aside>
+  </div>
+  <section class="card shadow-sm mt-3" aria-labelledby="dm-lim"><div class="card-body">
+    <h2 class="h6" id="dm-lim">How to read this (and its limits)</h2>
+    <ul class="small mb-0" id="dm-limitations"></ul>
+  </div></section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/vendor/cytoscape.min.js?v={{ static_v() }}"></script>{% endblock %}

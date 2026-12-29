@@ -931,6 +931,9 @@
 
   function initDepMap() {
     loadProcessRisk();
+    loadHotspots();
+    $("dm-blast-go").addEventListener("click", function () { loadBlastRadius($("dm-blast-input").value.trim()); });
+    $("dm-blast-input").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); loadBlastRadius(this.value.trim()); } });
     $("dm-el-back").addEventListener("click", function () {
       if (dmElCy) { dmElCy.destroy(); dmElCy = null; }
       $("dm-el-view").classList.add("d-none");
@@ -1115,6 +1118,130 @@
       $("dm-proc-risk-only").addEventListener("change", draw);
       draw();
     }).catch(function () { /* process risk is optional; never break the map page */ });
+  }
+
+  // ------------------------------------------------------ impact hotspots & blast radius (whole run)
+  function dmHotRow(h) {
+    var tr = el("tr", { cls: "dm-hot-row", role: "button", tabindex: "0", title: "Trace blast radius" });
+    var name = el("td", { cls: "text-break" });
+    append(name, el("div", { cls: "fw-semibold", text: h.name }));
+    append(name, el("div", { cls: "text-body-secondary", text: (h.etype || "") + (h.is_extension ? " · extension" : "") +
+      (h.packages && h.packages.length ? " · " + h.packages.join(", ") : "") }));
+    append(tr, name);
+    append(tr, el("td", { cls: "text-end fw-semibold", text: String(h.fan_in) }));
+    append(tr, el("td", {}, dmBandBadge(h.risk_band)));
+    function go() { $("dm-blast-input").value = h.name; loadBlastRadius(h.name, (h.packages || [])[0]); }
+    tr.addEventListener("click", go);
+    tr.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } });
+    return tr;
+  }
+
+  function loadHotspots() {
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/d365/hotspots").then(function (d) {
+      if (!d.available) return;  // optional lens; the graph above still shows
+      var h = d.hotspots || {};
+      $("dm-impact").classList.remove("d-none");
+      var st = h.stats || {};
+      $("dm-hot-stats").textContent = "top " + (st.shown || 0) + " of " + (st.ranked || 0) + " · widest fan-in " + (st.max_fan_in || 0);
+      var rows = clear($("dm-hot-rows"));
+      (h.hotspots || []).forEach(function (hs) { append(rows, dmHotRow(hs)); });
+      if (!(h.hotspots || []).length) append(rows, el("tr", {}, el("td", { colspan: "3", cls: "text-body-secondary", text: "No references between elements were recorded." })));
+      var lim = clear($("dm-impact-limitations"));
+      (h.limitations || []).forEach(function (l) { append(lim, el("li", { text: l })); });
+    }).catch(function () { /* hotspots are optional; never break the map page */ });
+  }
+
+  function dmChip(text, band) {
+    var cls = band === "high" ? "text-bg-danger" : band === "medium" ? "text-bg-warning" : "text-bg-light border";
+    return el("span", { cls: "badge rounded-pill me-1 mb-1 " + cls, text: text });
+  }
+
+  function renderBlast(b) {
+    var host = clear($("dm-blast"));
+    host.classList.remove("text-body-secondary");
+    var t = b.target || {};
+    var head = el("div", { cls: "d-flex align-items-center gap-2 mb-1" });
+    append(head, el("h4", { cls: "h6 mb-0 me-auto text-break", text: t.name }));
+    append(head, dmBandBadge(t.risk_band));
+    append(host, head);
+    append(host, el("div", { cls: "small text-body-secondary mb-2", text:
+      (t.etype || "?") + (t.is_extension ? " · extension" : "") + " · " + (t.package || "") +
+      (t.in_archive ? "" : " · outside archive") + (t.findings ? " · " + t.findings + " finding(s) on it" : "") }));
+
+    if (!t.total_dependents) {
+      append(host, el("div", { cls: "alert alert-success py-2 small mb-0", text: "Nothing in this run declares a reference to " + t.name + ", so no downstream impact was found. (A change could still affect it through references not captured in metadata.)" }));
+      return;
+    }
+
+    var risk = b.risk || {};
+    append(host, el("div", { cls: "mb-2" },
+      el("span", { cls: "fs-5 fw-semibold", text: String(t.total_dependents) }),
+      el("span", { cls: "small text-body-secondary", text: " artifacts may be affected (" + t.direct_dependents + " directly) across " + (b.by_package || []).length + " package(s) · " + (risk.affected_with_findings || 0) + " carry static findings" })));
+
+    // by-package breakdown
+    var bp = el("div", { cls: "mb-2" });
+    (b.by_package || []).forEach(function (p) {
+      var row = el("div", { cls: "d-flex align-items-center gap-2 small mb-1" });
+      append(row, el("span", { cls: "text-break", style: "min-width:10rem", text: p.package }));
+      var barWrap = el("div", { cls: "flex-grow-1 bg-body-tertiary rounded", style: "height:8px;overflow:hidden" });
+      var pct = Math.max(4, Math.round((p.count / t.total_dependents) * 100));
+      append(barWrap, el("div", { cls: "bg-primary", style: "height:8px;width:" + pct + "%" }));
+      append(row, barWrap);
+      append(row, el("span", { cls: "text-body-secondary", style: "min-width:7rem", text: p.count + (p.with_findings ? " · " + p.with_findings + " risky" : "") }));
+      append(bp, row);
+    });
+    append(host, bp);
+
+    // touched processes + integrations
+    if ((b.processes || []).length) {
+      var pc = el("div", { cls: "mb-2" }, el("div", { cls: "small fw-semibold", text: "Business processes touched:" }));
+      var pch = el("div");
+      b.processes.forEach(function (p) { append(pch, dmChip(p.process + " (" + p.components.length + ")", "medium")); });
+      append(pc, pch); append(host, pc);
+    }
+    if ((b.integrations || []).length) {
+      var ic = el("div", { cls: "mb-2" }, el("div", { cls: "small fw-semibold", text: "Integrations touched:" }));
+      var ich = el("div");
+      b.integrations.forEach(function (i) { append(ich, dmChip((i.name || "integration") + (i.direction ? " · " + i.direction : ""), "high")); });
+      append(ic, ich); append(host, ic);
+    }
+
+    // affected elements table
+    var table = el("table", { cls: "table table-sm small mb-0" });
+    var hr = el("tr");
+    ["Element", "Package", "Type", "Hops", "Risk"].forEach(function (c) { append(hr, el("th", { scope: "col", text: c })); });
+    append(table, el("thead", {}, hr));
+    var tb = el("tbody");
+    (b.elements || []).forEach(function (e) {
+      var row = el("tr");
+      append(row, el("td", { cls: "text-break", text: e.name + (e.in_archive ? "" : " *") }));
+      append(row, el("td", { cls: "text-break", text: e.package }));
+      append(row, el("td", { text: e.etype || "" }));
+      append(row, el("td", { text: String(e.depth) }));
+      append(row, el("td", {}, dmBandBadge(e.risk_band)));
+      append(tb, row);
+    });
+    append(table, tb);
+    append(host, el("div", { cls: "table-responsive dm-afflist", style: "max-height:36vh" }, table));
+    if (b.elements_truncated) append(host, el("div", { cls: "small text-body-secondary mt-1", text: "+" + b.elements_truncated + " more affected elements not shown." }));
+    append(host, el("div", { cls: "small text-body-secondary mt-1", text: "Hops = reference steps from the element. An element marked * is referenced but not present in this archive." }));
+  }
+
+  function loadBlastRadius(element, pkg) {
+    if (!element) return;
+    var url = "/api/runs/" + encodeURIComponent(RUN) + "/d365/blast-radius?element=" + encodeURIComponent(element);
+    if (pkg) url += "&package=" + encodeURIComponent(pkg);
+    var host = clear($("dm-blast"));
+    host.classList.remove("text-body-secondary");
+    append(host, el("div", { cls: "text-body-secondary small", text: "Tracing " + element + "…" }));
+    api("GET", url).then(function (d) {
+      if (!d.available) {
+        var h = clear($("dm-blast")); h.classList.add("text-body-secondary");
+        append(h, el("div", { cls: "small", text: d.reason || "No impact information for this element." }));
+        return;
+      }
+      renderBlast(d.blast || {});
+    }).catch(function (e) { toast(e.message, true); });
   }
 
   // ------------------------------------------------------ element-level drill-down (one package)

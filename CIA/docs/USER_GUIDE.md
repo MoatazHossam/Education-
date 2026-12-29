@@ -105,6 +105,16 @@ class of Procure-to-Pay carries a finding. The process→component mapping is an
 with functional experts, the finding→component link is by artifact name (it can miss a renamed artifact or over-match
 a shared name), and a component shown with no finding means "no static indicator found", not that it is safe.
 
+Further down, **Impact hotspots & blast radius** turns the dependency map into a change-planning aid that works across
+the whole run, not one package. **Dependency hotspots** ranks the archive's elements by *fan-in* — how many artifacts
+declare a reference to them — so the hubs whose change reaches the widest surface to the top. Select a hotspot, or type
+any element name into **Blast radius**, and CIA traces every artifact that depends on it directly or transitively
+(reverse reachability over the declared references), grouped by package, with the business processes and integrations
+the impact set touches and a static-risk rollup — the "if I change this, what do I need to retest?" view. It is still
+metadata-only and honest: references are *declared*, not a runtime call graph, so a dependent "may be affected", never
+provably; the set is matched by element name, so it over-approximates where a name exists in several packages; and risk
+is a static indicator, not a verified vulnerability count.
+
 ## 6. Reports
 Generated automatically at the end of a run into `reports\<RUN-ID>\` (also: Reports page -> Generate, or
 `cia report <RUN-ID>`):

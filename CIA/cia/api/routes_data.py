@@ -681,3 +681,45 @@ def d365_element_graph(request: Request, run_id: str, package: str) -> dict[str,
         if not graph["nodes"]:
             return {"available": False, "reason": f"no elements were found in package '{package}'"}
         return {"available": True, "graph": graph}
+
+
+@router.get("/runs/{run_id}/d365/hotspots")
+def d365_hotspots(request: Request, run_id: str) -> dict[str, Any]:
+    """Dependency hubs: archive elements ranked by fan-in (widest change blast radius)."""
+    settings = get_settings(request)
+    with db(settings) as s:
+        require_run(s, run_id)
+        try:
+            from cia.d365.graph import build_dependency_hotspots
+        except ImportError:
+            return {"available": False, "reason": "the D365 F&O module is not installed"}
+        try:
+            data = build_dependency_hotspots(s, run_id)
+        except Exception as exc:  # noqa: BLE001 - a D365 module error must not break the dashboard
+            return {"available": False, "reason": f"hotspots could not be built: {type(exc).__name__}: {exc}"}
+        if not data:
+            return {"available": False, "reason": "no Dynamics 365 Finance & Operations content was found in this run"}
+        if not data["hotspots"]:
+            return {"available": False, "reason": "no references between elements were recorded in this run"}
+        return {"available": True, "hotspots": data}
+
+
+@router.get("/runs/{run_id}/d365/blast-radius")
+def d365_blast_radius(request: Request, run_id: str, element: str, package: str | None = None) -> dict[str, Any]:
+    """Whole-run cross-package impact set for one element (static, metadata-only)."""
+    settings = get_settings(request)
+    with db(settings) as s:
+        require_run(s, run_id)
+        try:
+            from cia.d365.graph import build_blast_radius
+        except ImportError:
+            return {"available": False, "reason": "the D365 F&O module is not installed"}
+        try:
+            data = build_blast_radius(s, run_id, element, package)
+        except Exception as exc:  # noqa: BLE001 - a D365 module error must not break the dashboard
+            return {"available": False, "reason": f"blast radius could not be built: {type(exc).__name__}: {exc}"}
+        if not data:
+            return {"available": False, "reason": "no Dynamics 365 Finance & Operations content was found in this run"}
+        if not data["known"] and not data["target"]["total_dependents"]:
+            return {"available": False, "reason": f"element '{element}' was not found in this run's D365 metadata"}
+        return {"available": True, "blast": data}

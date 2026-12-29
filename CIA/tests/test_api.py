@@ -574,6 +574,28 @@ def test_d365_element_graph_endpoint(client, populated):
     assert client.get("/api/runs/RUN-nope/d365/graph/elements", params={"package": "X"}).status_code == 404
 
 
+def test_d365_hotspots_endpoint(client, populated):
+    d = client.get(f"/api/runs/{populated}/d365/hotspots").json()
+    assert d["available"] in (False, True)
+    if not d["available"]:
+        assert d["reason"]
+    else:
+        assert isinstance(d["hotspots"]["hotspots"], list) and "stats" in d["hotspots"]
+    assert client.get("/api/runs/RUN-nope/d365/hotspots").status_code == 404
+
+
+def test_d365_blast_radius_endpoint(client, populated):
+    d = client.get(f"/api/runs/{populated}/d365/blast-radius", params={"element": "Whatever"}).json()
+    assert d["available"] in (False, True)
+    if d["available"]:
+        assert "target" in d["blast"] and isinstance(d["blast"]["elements"], list)
+    else:
+        assert d["reason"]
+    # the element query parameter is required
+    assert client.get(f"/api/runs/{populated}/d365/blast-radius").status_code == 422
+    assert client.get("/api/runs/RUN-nope/d365/blast-radius", params={"element": "X"}).status_code == 404
+
+
 def test_events_endpoint(client, populated):
     d = client.get(f"/api/runs/{populated}/events").json()
     assert isinstance(d["events"], list)

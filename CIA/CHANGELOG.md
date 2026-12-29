@@ -3,6 +3,19 @@
 ## Unreleased
 
 ### Added
+- **Dashboard: impact hotspots & cross-package blast radius on the Dependency Map (Dynamics 365 F&O).** A new
+  **Impact hotspots & blast radius** section turns the map into a change-planning aid that works across the whole run,
+  not a single package. **Dependency hotspots** ranks the archive's elements by fan-in — how many artifacts declare a
+  reference to them — surfacing the hubs whose change reaches the widest. Selecting a hotspot (or typing any element
+  name) traces its **blast radius**: every artifact that depends on it directly or transitively (reverse reachability
+  over `D365Reference`), grouped by package, with the business processes and integrations the impact set touches and a
+  static-risk rollup — the "if I change this, what do I need to retest?" view. New endpoints
+  `GET /runs/{run_id}/d365/hotspots` and `GET /runs/{run_id}/d365/blast-radius?element=...`
+  (`cia/d365/graph.py:build_dependency_hotspots`, `build_blast_radius`). Honesty mirrors the rest of the map:
+  references are *declared* (not a runtime call graph), impact means "may be affected", the set is matched by element
+  name (over-approximates on name collisions), and risk is a static indicator, not a verified count. Builder and route
+  tests; the hotspots table and the blast-radius render were exercised end-to-end against a live dashboard in an
+  offline Playwright harness.
 - **Dashboard: element-level drill-down on the Dependency Map (Dynamics 365 F&O).** Selecting a package now offers
   **Drill into elements**, which opens the same kind of interactive graph one level down — the metadata elements inside
   that package (`D365Element`) and the cross-references declared between them (`D365Reference`) — with the same

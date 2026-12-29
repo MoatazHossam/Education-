@@ -223,10 +223,11 @@ and the docs.
   [D365_POSITIONING.md](D365_POSITIONING.md) (the pitch, why it's distinctive, the sell motion as a complement,
   and the honest limits). Still open: building the actual sales collateral / deck and running the motion — a
   business step, not code.
-- ◐ **Demo & sales collateral**: an Arabic one-pager (EN + AR, v4), a ~10-minute explainer video (slides + real
-  dashboard screens with captions and a calm music bed), a fully-diacritised Egyptian-Arabic voice-over script,
-  and a synced SRT now exist as working assets. Still open: recording the Egyptian voice-over (needs an external
-  TTS — not available in the local/offline environment) and turning the assets into a repeatable trial funnel.
+- ◐ **Demo & sales collateral**: a client-facing one-pager now exists as standalone EN + AR deliverables
+  ([ONE_PAGER.en.md](ONE_PAGER.en.md), [ONE_PAGER.ar.md](ONE_PAGER.ar.md)), alongside a ~10-minute explainer video
+  (slides + real dashboard screens with captions and a calm music bed), a fully-diacritised Egyptian-Arabic
+  voice-over script, and a synced SRT. Still open: recording the Egyptian voice-over (needs an external TTS — not
+  available in the local/offline environment) and turning the assets into a repeatable trial funnel.
 - ◐ **Reduce external-tool dependency anxiety**: degrade gracefully with a clear capability banner — **done**:
   `cia capabilities` and the end-of-`cia analyze` banner name every optional scanner, whether it is installed,
   and the exact coverage CIA falls back to without it (see [CAPABILITIES.md](CAPABILITIES.md)); the core scan

@@ -22,13 +22,13 @@ count, and a file with no finding is not necessarily safe.
 
 from __future__ import annotations
 
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cia.database.models import FileRecord, ImportRecord, SecurityFinding
+from cia.database.models import FileRecord, ImportRecord, SecurityFinding, Symbol
 
 # A file is drawn only when it takes part in at least one resolved intra-run import edge, so the map
 # stays about dependencies rather than a dump of every file. These caps keep a large codebase's graph
@@ -379,5 +379,111 @@ def build_code_blast_radius(session: Session, run_id: str, file: str,
             "and an import CIA could not resolve is not counted, so the set can be incomplete.",
             "'Hops' is the number of import steps from the target. Per-file risk is a static indicator, "
             "not a verified vulnerability count.",
+        ],
+    }
+
+
+# Containment kinds: a symbol of one of these kinds can hold methods/functions (drives nesting depth).
+_CONTAINER_KINDS = {"class", "interface", "struct", "trait", "enum", "namespace", "module"}
+_SEV_RANK = {"critical": 5, "high": 4, "medium": 3, "low": 2, "info": 1}
+
+
+def _worst_sev(sev_counts: dict[str, int]) -> str | None:
+    """The highest-ranked severity present, or None when there are no findings."""
+    present = [s for s in sev_counts if sev_counts[s]]
+    return max(present, key=lambda s: _SEV_RANK.get(s, 0)) if present else None
+
+
+def build_file_symbols(session: Session, run_id: str, file_id: int) -> dict[str, Any] | None:
+    """Symbol-level drill-down for one source file: its classes and functions/methods, each with its
+    size/complexity metrics and the static findings that fall inside its line range.
+
+    This is an honest *structure + risk* view, not a call graph: CIA stores no resolved call edges
+    between functions, so the drill-down shows containment (a method nested under its class) and
+    per-symbol metrics, never fabricated "A calls B" edges. Returns ``None`` when the file id is not in
+    the run; a dict with an empty ``symbols`` list when the file has no extracted symbols (e.g. config
+    or a language with no symbol extraction).
+    """
+    frow = session.execute(
+        select(FileRecord.id, FileRecord.rel_path, FileRecord.language, FileRecord.code_lines,
+               FileRecord.is_test, FileRecord.is_vendor)
+        .where(FileRecord.run_id == run_id, FileRecord.id == file_id)
+    ).first()
+    if frow is None:
+        return None
+
+    srows = session.execute(
+        select(Symbol.id, Symbol.kind, Symbol.name, Symbol.qualified_name, Symbol.parent_name,
+               Symbol.line_start, Symbol.line_end, Symbol.complexity, Symbol.length, Symbol.nesting,
+               Symbol.params)
+        .where(Symbol.run_id == run_id, Symbol.file_id == file_id)
+    ).all()
+    findrows = session.execute(
+        select(SecurityFinding.line, SecurityFinding.severity)
+        .where(SecurityFinding.run_id == run_id, SecurityFinding.file_id == file_id)
+    ).all()
+
+    # Source order; symbols with no known start sort last so they do not break the containment layout.
+    syms = sorted(srows, key=lambda s: (s.line_start if s.line_start is not None else 10 ** 9, s.line_end or 0))
+    container_names = {(s.name or "").lower() for s in syms if s.kind in _CONTAINER_KINDS}
+    container_names |= {(s.qualified_name or "").lower() for s in syms if s.kind in _CONTAINER_KINDS}
+
+    # Attribute each finding to the innermost (smallest-span) symbol whose line range contains it;
+    # a finding outside every symbol's range is counted as file/module-level.
+    spans = [(s.id, s.line_start, s.line_end) for s in syms
+             if s.line_start is not None and s.line_end is not None and s.line_end >= s.line_start]
+    sev_by_sym: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    module_sev: dict[str, int] = defaultdict(int)
+    for line, severity in findrows:
+        sev = (severity or "info").lower()
+        if line is None:
+            module_sev[sev] += 1
+            continue
+        best, best_span = None, None
+        for sid, a, b in spans:
+            if a <= line <= b and (best_span is None or (b - a) < best_span):
+                best, best_span = sid, b - a
+        if best is None:
+            module_sev[sev] += 1
+        else:
+            sev_by_sym[best][sev] += 1
+
+    out = []
+    for s in syms:
+        parent = (s.parent_name or "").lower()
+        depth = 1 if parent and parent in container_names else 0
+        sev = dict(sev_by_sym.get(s.id, {}))
+        out.append({
+            "id": s.id, "kind": s.kind, "name": s.name, "qualified_name": s.qualified_name,
+            "parent": s.parent_name, "line_start": s.line_start, "line_end": s.line_end,
+            "complexity": s.complexity, "length": s.length, "nesting": s.nesting, "params": s.params,
+            "depth": depth, "is_container": s.kind in _CONTAINER_KINDS,
+            "findings": sum(sev.values()), "severity": _worst_sev(sev), "risk_band": _risk_band(sev),
+        })
+
+    kinds = Counter(s.kind for s in syms)
+    return {
+        "file": {
+            "id": frow.id, "path": frow.rel_path, "label": _short_module(frow.rel_path),
+            "language": (frow.language or "other").lower(), "loc": frow.code_lines or 0,
+            "is_test": bool(frow.is_test), "is_vendor": bool(frow.is_vendor),
+            "symbols": len(syms),
+            "containers": sum(1 for s in syms if s.kind in _CONTAINER_KINDS),
+            "functions": kinds.get("function", 0), "methods": kinds.get("method", 0),
+            "max_complexity": max((s.complexity or 0 for s in syms), default=0),
+            "findings_total": len(findrows),
+        },
+        "symbols": out,
+        "module_findings": sum(module_sev.values()),
+        "module_risk_band": _risk_band(dict(module_sev)),
+        "limitations": [
+            "This is a structure view, not a call graph: CIA stores no resolved call edges between "
+            "functions, so it shows containment (a method under its class) and per-symbol metrics, not "
+            "which function calls which.",
+            "Complexity, length, nesting and parameter counts come from the analyzer (a parser or a "
+            "keyword-count estimate per language); treat them as indicators, not exact measures.",
+            "A finding is attributed to the innermost symbol whose line range contains it; findings "
+            "outside every symbol (module-level code, imports) are reported separately. Per-symbol risk "
+            "is a static indicator, not a verified vulnerability count.",
         ],
     }

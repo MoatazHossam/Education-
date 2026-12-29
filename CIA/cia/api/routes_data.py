@@ -792,3 +792,24 @@ def code_blast_radius(request: Request, run_id: str, file: str, project_id: int 
         if not data["known"]:
             return {"available": False, "reason": f"no file matching '{file}' was found in this run"}
         return {"available": True, "blast": data}
+
+
+@router.get("/runs/{run_id}/code/file-symbols")
+def code_file_symbols(request: Request, run_id: str, file_id: int) -> dict[str, Any]:
+    """Symbol-level drill-down for one file: its classes/functions/methods, metrics and in-range findings."""
+    settings = get_settings(request)
+    with db(settings) as s:
+        require_run(s, run_id)
+        try:
+            from cia.architecture.graph import build_file_symbols
+        except ImportError:
+            return {"available": False, "reason": "the code dependency-map module is not installed"}
+        try:
+            data = build_file_symbols(s, run_id, file_id)
+        except Exception as exc:  # noqa: BLE001 - a graph error must not break the dashboard
+            return {"available": False, "reason": f"file symbols could not be built: {type(exc).__name__}: {exc}"}
+        if not data:
+            return {"available": False, "reason": "no file with that id was found in this run"}
+        if not data["symbols"]:
+            return {"available": False, "reason": "CIA extracted no functions or classes from this file"}
+        return {"available": True, "drill": data}

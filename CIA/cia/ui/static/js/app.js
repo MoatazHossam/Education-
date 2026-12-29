@@ -1386,6 +1386,10 @@
     loadCodeHotspots();
     $("cm-blast-go").addEventListener("click", function () { loadCodeBlast($("cm-blast-input").value.trim()); });
     $("cm-blast-input").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); loadCodeBlast(this.value.trim()); } });
+    ["cm-drill-sort-line", "cm-drill-sort-cx", "cm-drill-sort-risk"].forEach(function (id) {
+      $(id).addEventListener("change", renderFileDrill);
+    });
+    $("cm-drill-close").addEventListener("click", function () { $("cm-drill").classList.add("d-none"); CM_DRILL = null; });
     api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/code/graph").then(function (d) {
       if (!d.available) { var e = $("cm-empty"); e.classList.remove("d-none"); e.textContent = d.reason; return; }
       var g = d.graph || {};
@@ -1455,6 +1459,9 @@
       affected.slice(0, 60).forEach(function (m) { append(ul, el("li", { text: m.data("label") })); });
       if (!affected.length) append(ul, el("li", { cls: "text-body-secondary", text: "none recorded" }));
       append(body, ul);
+      var btn = el("button", { cls: "btn btn-sm btn-outline-primary mt-2", type: "button", text: "Inspect functions & classes ▸" });
+      btn.addEventListener("click", function () { loadFileDrill(data.id, data.label); });
+      append(body, btn);
     }
     function selectNode(node) {
       resetHl();
@@ -1594,6 +1601,78 @@
         return;
       }
       renderCodeBlast(d.blast || {});
+    }).catch(function (e) { toast(e.message, true); });
+  }
+
+  // ------------------------------------------------------ Code Map: symbol-level drill-down (one file)
+  var CM_DRILL = null;
+
+  function cmKindBadge(kind) {
+    var k = (kind || "").toLowerCase();
+    var cls = (k === "class" || k === "interface" || k === "struct" || k === "trait" || k === "enum") ? "text-bg-primary"
+      : (k === "namespace" || k === "module") ? "text-bg-secondary"
+      : (k === "method") ? "text-bg-info" : "text-bg-light border";
+    return el("span", { cls: "badge rounded-pill " + cls, text: kind || "?" });
+  }
+
+  function cmDrillRow(sym, indent) {
+    var tr = el("tr");
+    var name = el("td", { cls: "text-break" });
+    if (indent && sym.depth) name.style.paddingLeft = "1.5rem";
+    append(name, el("span", { cls: sym.is_container ? "fw-semibold" : "", text: sym.name || "(anonymous)" }));
+    if (sym.qualified_name && sym.qualified_name !== sym.name) name.title = sym.qualified_name;
+    append(tr, name);
+    append(tr, el("td", {}, cmKindBadge(sym.kind)));
+    var lines = (sym.line_start != null) ? (sym.line_start + (sym.line_end && sym.line_end !== sym.line_start ? "–" + sym.line_end : "")) : "—";
+    append(tr, el("td", { cls: "text-end text-body-secondary", text: lines }));
+    append(tr, el("td", { cls: "text-end" + (sym.complexity >= 10 ? " fw-semibold text-danger" : ""), text: sym.complexity != null ? String(sym.complexity) : "—" }));
+    append(tr, el("td", { cls: "text-end text-body-secondary", text: sym.params != null ? String(sym.params) : "—" }));
+    append(tr, el("td", {}, sym.findings ? dmBandBadge(sym.risk_band) : el("span", { cls: "text-body-secondary small", text: "—" })));
+    return tr;
+  }
+
+  function renderFileDrill() {
+    var d = CM_DRILL; if (!d) return;
+    var f = d.file || {};
+    $("cm-drill-sub").textContent = f.path + " · " + f.language;
+    var sum = clear($("cm-drill-summary"));
+    function chip(label, val) { append(sum, el("span", {}, el("span", { cls: "fw-semibold", text: String(val) }), el("span", { cls: "text-body-secondary", text: " " + label }))); }
+    chip("symbols", f.symbols || 0);
+    chip("classes", f.containers || 0);
+    chip("functions", (f.functions || 0) + (f.methods || 0));
+    chip("max complexity", f.max_complexity || 0);
+    chip("findings", f.findings_total || 0);
+    if (d.module_findings) append(sum, el("span", { cls: "text-body-secondary", text: "(" + d.module_findings + " outside any symbol)" }));
+
+    var sort = $("cm-drill-sort-cx").checked ? "cx" : $("cm-drill-sort-risk").checked ? "risk" : "line";
+    var list = (d.symbols || []).slice();
+    var indent = (sort === "line");
+    if (sort === "cx") list.sort(function (a, b) { return (b.complexity || 0) - (a.complexity || 0); });
+    else if (sort === "risk") list.sort(function (a, b) { return (b.findings || 0) - (a.findings || 0) || (b.complexity || 0) - (a.complexity || 0); });
+
+    var rows = clear($("cm-drill-rows"));
+    list.forEach(function (s) { append(rows, cmDrillRow(s, indent)); });
+    if (!list.length) append(rows, el("tr", {}, el("td", { colspan: "6", cls: "text-body-secondary", text: "No symbols." })));
+    var lim = clear($("cm-drill-limitations"));
+    (d.limitations || []).forEach(function (l) { append(lim, el("li", { text: l })); });
+  }
+
+  function loadFileDrill(fileId, label) {
+    if (fileId == null) return;
+    var sec = $("cm-drill");
+    sec.classList.remove("d-none");
+    $("cm-drill-sub").textContent = "Loading " + (label || "") + "…";
+    clear($("cm-drill-rows")); clear($("cm-drill-summary"));
+    sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/code/file-symbols?file_id=" + encodeURIComponent(fileId)).then(function (d) {
+      if (!d.available) {
+        CM_DRILL = null;
+        $("cm-drill-sub").textContent = (label || "") + " — " + (d.reason || "no symbols to show");
+        clear($("cm-drill-rows")); clear($("cm-drill-summary")); clear($("cm-drill-limitations"));
+        return;
+      }
+      CM_DRILL = d.drill || null;
+      renderFileDrill();
     }).catch(function (e) { toast(e.message, true); });
   }
 

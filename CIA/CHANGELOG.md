@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Added
+- **Dashboard: business-process risk projection on the Dependency Map (Dynamics 365 F&O).** Below the interactive
+  graph, a new **Business-process risk** section projects CIA's existing static D365 findings onto the ERP business
+  processes the run already maps (`D365BusinessProcess`): each process shows how many of its components carry findings
+  and at what severity, with the risky components — and the rules that flagged them — listed by role, so a reader can
+  see for example that a *posting* class of Procure-to-Pay carries a finding. It is a pure join of two things already
+  in the run (the process→component mapping and the findings); it maps nothing new and adds no detector. Honesty is
+  carried through: the process→component mapping is an evidence-based inference to confirm with functional experts, the
+  finding→component link is by artifact name (it can miss a renamed artifact or over-match a shared name), and a
+  component shown with no finding means "no static indicator found", not that it is safe. New
+  `GET /runs/{run_id}/d365/process-risk` endpoint (`cia/d365/graph.py:build_process_risk`), rendered on the Dependency
+  Map page, with builder and route tests.
 - **Dashboard: interactive Dependency & Impact Map for Dynamics 365 F&O.** A new **Dependency Map** tab draws the
   run's D365 deployment packages and the dependencies declared between them as an interactive graph (pan/zoom,
   fully offline — Cytoscape.js is vendored, no CDN). It answers four questions on one canvas: **dependencies**

@@ -930,6 +930,7 @@
   var DM_RISK_RING = { high: "#c0392b", medium: "#e08e0b", low: "#aab4bf", none: "#dfe5ec" };
 
   function initDepMap() {
+    loadProcessRisk();
     api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/d365/graph").then(function (d) {
       if (!d.available) { var e = $("dm-empty"); e.classList.remove("d-none"); e.textContent = d.reason; return; }
       var g = d.graph || {};
@@ -1039,6 +1040,70 @@
     ["dm-dir-up", "dm-dir-down", "dm-dir-both"].forEach(function (id) {
       $(id).addEventListener("change", function () { var s = cy.$("node.sel"); if (s.length) selectNode(s); });
     });
+  }
+
+  function dmBandBadge(band) {
+    var cls = band === "high" ? "text-bg-danger" : band === "medium" ? "text-bg-warning" : band === "low" ? "text-bg-secondary" : "text-bg-light border";
+    return el("span", { cls: "badge " + cls, text: band === "none" ? "no findings" : band + " risk" });
+  }
+
+  function dmProcCard(p) {
+    var body = el("div", { cls: "card-body" });
+    var head = el("div", { cls: "d-flex align-items-center gap-2 mb-1" });
+    append(head, el("h3", { cls: "h6 mb-0 me-auto text-break", text: p.process }));
+    append(head, dmBandBadge(p.risk_band));
+    append(body, head);
+    var sev = p.severity || {};
+    append(body, el("div", { cls: "small text-body-secondary mb-2", text:
+      p.components_with_findings + " of " + p.component_count + " components with findings · " + (p.findings || 0) + " finding(s)" +
+      (sev.critical ? " · " + sev.critical + " critical" : "") + (sev.high ? " · " + sev.high + " high" : "") +
+      (sev.medium ? " · " + sev.medium + " medium" : "") }));
+    var withF = (p.components || []).filter(function (c) { return c.findings; });
+    var table = el("table", { cls: "table table-sm mb-0" });
+    var tr = el("tr");
+    ["Component", "Role", "Type", "Findings", "Risk"].forEach(function (h) { append(tr, el("th", { scope: "col", cls: "small", text: h })); });
+    append(table, el("thead", {}, tr));
+    var tb = el("tbody");
+    (withF.length ? withF : (p.components || []).slice(0, 5)).forEach(function (c) {
+      var row = el("tr");
+      append(row, el("td", { cls: "small text-break", text: c.name }));
+      append(row, el("td", { cls: "small", text: c.role || "—" }));
+      append(row, el("td", { cls: "small", text: c.type || "" }));
+      append(row, el("td", { cls: "small", text: String(c.findings || 0) }));
+      append(row, el("td", {}, dmBandBadge(c.risk_band)));
+      append(tb, row);
+      if (c.findings && c.top_rules && c.top_rules.length) {
+        append(tb, el("tr", {}, el("td", { cls: "small text-body-secondary", colspan: "5", text: "rules: " + c.top_rules.join(", ") })));
+      }
+    });
+    append(table, tb);
+    append(body, el("div", { cls: "table-responsive dm-afflist", style: "max-height:32vh" }, table));
+    if (p.components_truncated) append(body, el("div", { cls: "small text-body-secondary mt-1", text: "+" + p.components_truncated + " more components not shown." }));
+    if (!withF.length) append(body, el("div", { cls: "small text-body-secondary mt-1", text: "No static finding on a mapped component (not a guarantee it is safe)." }));
+    return el("div", { cls: "col-lg-6" }, el("section", { cls: "card shadow-sm h-100" }, body));
+  }
+
+  function loadProcessRisk() {
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/d365/process-risk").then(function (d) {
+      if (!d.available) return;  // optional lens; the graph above still shows
+      var pr = d.process_risk || {};
+      $("dm-proc").classList.remove("d-none");
+      var st = pr.stats || {};
+      $("dm-proc-stats").textContent = (st.processes_with_risk || 0) + " of " + (st.processes || 0) +
+        " processes carry static findings · " + (st.components_with_findings || 0) + "/" + (st.components || 0) + " mapped components";
+      var lim = clear($("dm-proc-limitations"));
+      (pr.limitations || []).forEach(function (l) { append(lim, el("li", { text: l })); });
+      function draw() {
+        var riskOnly = $("dm-proc-risk-only").checked;
+        var list = clear($("dm-proc-list"));
+        var shown = 0;
+        (pr.processes || []).forEach(function (p) { if (riskOnly && !p.findings) return; shown++; append(list, dmProcCard(p)); });
+        if (!shown) append(list, el("div", { cls: "col-12 small text-body-secondary",
+          text: riskOnly ? "No mapped process carries a static finding. Untick the filter to see all mapped processes." : "No processes were mapped." }));
+      }
+      $("dm-proc-risk-only").addEventListener("change", draw);
+      draw();
+    }).catch(function () { /* process risk is optional; never break the map page */ });
   }
 
   var INIT = { home: initHome, run: initRun, projects: initProjects, project: initProject, findings: initFindings, portfolio: initPortfolio,

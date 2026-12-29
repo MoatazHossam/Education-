@@ -550,6 +550,18 @@ def test_d365_graph_endpoint(client, populated):
     assert client.get("/api/runs/RUN-nope/d365/graph").status_code == 404
 
 
+def test_d365_process_risk_endpoint(client, populated):
+    d = client.get(f"/api/runs/{populated}/d365/process-risk").json()
+    assert d["available"] in (False, True)
+    if not d["available"]:
+        assert d["reason"]
+    else:
+        pr = d["process_risk"]
+        assert isinstance(pr["processes"], list)
+        assert "stats" in pr and "limitations" in pr
+    assert client.get("/api/runs/RUN-nope/d365/process-risk").status_code == 404
+
+
 def test_events_endpoint(client, populated):
     d = client.get(f"/api/runs/{populated}/events").json()
     assert isinstance(d["events"], list)

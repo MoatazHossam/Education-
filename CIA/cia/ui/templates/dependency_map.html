@@ -41,5 +41,21 @@
     <ul class="small mb-0" id="dm-limitations"></ul>
   </div></section>
 </div>
+
+<section id="dm-proc" class="mt-4 d-none" aria-labelledby="dm-proc-h">
+  <h2 class="h5 mb-1" id="dm-proc-h">Business-process risk</h2>
+  <p class="small text-body-secondary mb-2">CIA's static findings projected onto the ERP business processes mapped for this run &mdash; which processes carry the most static risk, and on which components. It joins two things already in the run (the process&rarr;component mapping and the findings); it maps nothing new.</p>
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+    <div class="form-check form-check-inline">
+      <input class="form-check-input" type="checkbox" id="dm-proc-risk-only" checked><label class="form-check-label small" for="dm-proc-risk-only">Processes with findings only</label>
+    </div>
+    <span class="small text-body-secondary" id="dm-proc-stats"></span>
+  </div>
+  <div id="dm-proc-list" class="row g-2"></div>
+  <section class="card shadow-sm mt-3"><div class="card-body">
+    <h3 class="h6">How this is built (and its limits)</h3>
+    <ul class="small mb-0" id="dm-proc-limitations"></ul>
+  </div></section>
+</section>
 {% endblock %}
 {% block scripts %}<script src="/static/vendor/cytoscape.min.js?v={{ static_v() }}"></script>{% endblock %}

@@ -94,6 +94,13 @@ hides the Microsoft baseline. It is a reading aid built from metadata already in
 *declared* between packages (not a runtime call graph), an impact set means a package *may* be affected (not proof),
 and the risk ring reflects CIA's static findings (not a verified vulnerability count).
 
+Below the graph, **Business-process risk** projects the same static findings onto the ERP business processes CIA
+mapped for the run: each process shows how many of its components carry findings and at what severity, with the risky
+components — and the rules that flagged them — listed with their role, so you can see for example that a *posting*
+class of Procure-to-Pay carries a finding. The process→component mapping is an evidence-based inference to confirm
+with functional experts, the finding→component link is by artifact name (it can miss a renamed artifact or over-match
+a shared name), and a component shown with no finding means "no static indicator found", not that it is safe.
+
 ## 6. Reports
 Generated automatically at the end of a run into `reports\<RUN-ID>\` (also: Reports page -> Generate, or
 `cia report <RUN-ID>`):

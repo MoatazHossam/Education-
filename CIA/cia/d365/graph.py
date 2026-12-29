@@ -145,3 +145,105 @@ def build_d365_graph(session: Session, run_id: str, custom_label: str | None = N
             "not a verified vulnerability count.",
         ],
     }
+
+
+_BAND_ORDER = {"high": 3, "medium": 2, "low": 1, "none": 0}
+
+
+def build_process_risk(session: Session, run_id: str) -> dict[str, Any] | None:
+    """Project CIA's static D365 findings onto the ERP business processes for ``run_id``.
+
+    Reuses the existing business-process mapping (``D365BusinessProcess`` — components tied to a
+    process with static evidence or from the organisation's process catalog) and attaches, to each
+    mapped component, the static diagnostics that CIA already recorded for that artifact, then rolls
+    the risk up per process. No new mapping and no new finding is produced here; this is a join of
+    two things the run already holds, so a non-technical reader can see *which business processes*
+    carry the most static risk (e.g. a finding on a posting class of Procure-to-Pay).
+
+    Honesty: the process→component mapping is an inference to confirm with functional experts, the
+    finding→component match is by artifact name (it can miss renamed artifacts or over-match on a
+    name collision), and a component with no finding means "no static indicator found", not "safe".
+
+    Returns ``None`` when the run holds no D365 content (same contract as ``collect``); an empty
+    ``processes`` list means D365 content exists but nothing was mapped to a business process.
+    """
+    c = collect(session, run_id)
+    if c is None:
+        return None
+
+    diag_by_name: dict[str, list] = defaultdict(list)
+    for d in c["diags"]:
+        if d.artifact_name:
+            diag_by_name[d.artifact_name.strip().lower()].append(d)
+
+    by_process: dict[str, list] = defaultdict(list)
+    for p in c["processes"]:
+        by_process[p.process].append(p)
+
+    out_processes: list[dict[str, Any]] = []
+    total_components = 0
+    total_with_findings = 0
+    for pname, comps in sorted(by_process.items()):
+        sev_total: dict[str, int] = defaultdict(int)
+        role_risk: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+        comp_rows: list[dict[str, Any]] = []
+        seen: set[tuple[str, str]] = set()
+        for p in comps:
+            key = (p.component_type or "", p.component_name or "")
+            if key in seen:
+                continue
+            seen.add(key)
+            ds = diag_by_name.get((p.component_name or "").strip().lower(), [])
+            csev: dict[str, int] = defaultdict(int)
+            for d in ds:
+                csev[d.severity] += 1
+            findings = sum(csev.values())
+            band = _risk_band(csev)
+            role = p.role or "(unspecified)"
+            role_risk[role]["components"] += 1
+            if findings:
+                role_risk[role]["at_risk"] += 1
+                role_risk[role]["findings"] += findings
+                for k, v in csev.items():
+                    sev_total[k] += v
+            comp_rows.append({
+                "name": p.component_name, "type": p.component_type, "role": p.role or "",
+                "confidence": p.confidence, "basis": p.basis,
+                "findings": findings, "severity": dict(csev), "risk_band": band,
+                "top_rules": sorted({d.rule_id for d in ds})[:5],
+            })
+        comp_rows.sort(key=lambda r: (-_BAND_ORDER[r["risk_band"]], -r["findings"], r["name"] or ""))
+        with_findings = sum(1 for r in comp_rows if r["findings"])
+        total_components += len(comp_rows)
+        total_with_findings += with_findings
+        out_processes.append({
+            "process": pname,
+            "component_count": len(comp_rows),
+            "components_with_findings": with_findings,
+            "severity": dict(sev_total),
+            "findings": sum(sev_total.values()),
+            "risk_band": _risk_band(sev_total),
+            "roles": {k: dict(v) for k, v in sorted(role_risk.items())},
+            "components": comp_rows[:50],
+            "components_truncated": max(0, len(comp_rows) - 50),
+        })
+
+    out_processes.sort(key=lambda pr: (-_BAND_ORDER[pr["risk_band"]], -pr["findings"], pr["process"]))
+    return {
+        "processes": out_processes,
+        "stats": {
+            "processes": len(out_processes),
+            "processes_with_risk": sum(1 for p in out_processes if p["findings"]),
+            "components": total_components,
+            "components_with_findings": total_with_findings,
+        },
+        "limitations": [
+            "Business processes are mapped to components by static evidence (extension, event handler, relation or "
+            "data access) or by the organisation's process catalog; the mapping is an inference to confirm with "
+            "functional experts, not a definitive process model.",
+            "Risk is attached by matching a component's name to CIA's static D365 findings on that artifact; name "
+            "matching can miss a renamed artifact or over-match when two artifacts share a name.",
+            "A component shown with no finding means 'no static indicator found', not a guarantee it is safe; and "
+            "each finding is a static indicator, not a verified or exploitable vulnerability.",
+        ],
+    }

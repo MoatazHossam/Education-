@@ -639,3 +639,24 @@ def d365_graph(request: Request, run_id: str) -> dict[str, Any]:
         if not graph:
             return {"available": False, "reason": "no Dynamics 365 Finance & Operations content was found in this run"}
         return {"available": True, "graph": graph}
+
+
+@router.get("/runs/{run_id}/d365/process-risk")
+def d365_process_risk(request: Request, run_id: str) -> dict[str, Any]:
+    """CIA static D365 findings projected onto the ERP business processes (static, metadata-only)."""
+    settings = get_settings(request)
+    with db(settings) as s:
+        require_run(s, run_id)
+        try:
+            from cia.d365.graph import build_process_risk
+        except ImportError:
+            return {"available": False, "reason": "the D365 F&O module is not installed"}
+        try:
+            data = build_process_risk(s, run_id)
+        except Exception as exc:  # noqa: BLE001 - a D365 module error must not break the dashboard
+            return {"available": False, "reason": f"process risk could not be built: {type(exc).__name__}: {exc}"}
+        if not data:
+            return {"available": False, "reason": "no Dynamics 365 Finance & Operations content was found in this run"}
+        if not data["processes"]:
+            return {"available": False, "reason": "no business processes were mapped to components in this run"}
+        return {"available": True, "process_risk": data}

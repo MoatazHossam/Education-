@@ -3,6 +3,27 @@
 ## Unreleased
 
 ### Added
+- **Dashboard: element-level drill-down on the Dependency Map (Dynamics 365 F&O).** Selecting a package now offers
+  **Drill into elements**, which opens the same kind of interactive graph one level down — the metadata elements inside
+  that package (`D365Element`) and the cross-references declared between them (`D365Reference`) — with the same
+  impact-on-click and per-node risk ring, a diamond for extension elements and a dashed edge to an element outside the
+  package. The view is deliberately scoped to one package (the whole run would be thousands of elements), so you can
+  trace impact from a package down to the specific table or class that carries a finding without the graph becoming
+  unreadable. New `GET /runs/{run_id}/d365/graph/elements?package=...` endpoint
+  (`cia/d365/graph.py:build_element_graph`); same honesty as the package map (declared references, "may be affected",
+  static risk indicator). Builder and route tests; the element impact/risk interaction was exercised in an offline
+  Playwright harness.
+- **Dashboard: business-process risk projection on the Dependency Map (Dynamics 365 F&O).** Below the interactive
+  graph, a new **Business-process risk** section projects CIA's existing static D365 findings onto the ERP business
+  processes the run already maps (`D365BusinessProcess`): each process shows how many of its components carry findings
+  and at what severity, with the risky components — and the rules that flagged them — listed by role, so a reader can
+  see for example that a *posting* class of Procure-to-Pay carries a finding. It is a pure join of two things already
+  in the run (the process→component mapping and the findings); it maps nothing new and adds no detector. Honesty is
+  carried through: the process→component mapping is an evidence-based inference to confirm with functional experts, the
+  finding→component link is by artifact name (it can miss a renamed artifact or over-match a shared name), and a
+  component shown with no finding means "no static indicator found", not that it is safe. New
+  `GET /runs/{run_id}/d365/process-risk` endpoint (`cia/d365/graph.py:build_process_risk`), rendered on the Dependency
+  Map page, with builder and route tests.
 - **Dashboard: interactive Dependency & Impact Map for Dynamics 365 F&O.** A new **Dependency Map** tab draws the
   run's D365 deployment packages and the dependencies declared between them as an interactive graph (pan/zoom,
   fully offline — Cytoscape.js is vendored, no CDN). It answers four questions on one canvas: **dependencies**

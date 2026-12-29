@@ -4,6 +4,7 @@
 <p class="small text-body-secondary mb-2">The deployment packages in this archive and the dependencies declared between them: who depends on whom, what a change could affect (impact), which packages are Microsoft/standard versus custom, and where the static risk sits. Static and metadata-only &mdash; no code is executed.</p>
 <div id="dm-empty" class="alert alert-secondary d-none" role="status"></div>
 <div id="dm-content" class="d-none">
+ <div id="dm-pkg-view">
   <div class="d-flex flex-wrap gap-2 align-items-center mb-2" id="dm-toolbar">
     <input type="search" id="dm-search" class="form-control form-control-sm" style="max-width:15rem" placeholder="Find a package…" aria-label="Find a package">
     <div class="btn-group btn-group-sm" role="group" aria-label="Impact direction">
@@ -40,6 +41,63 @@
     <h2 class="h6" id="dm-lim">How to read this (and its limits)</h2>
     <ul class="small mb-0" id="dm-limitations"></ul>
   </div></section>
+
+  <section id="dm-proc" class="mt-4 d-none" aria-labelledby="dm-proc-h">
+    <h2 class="h5 mb-1" id="dm-proc-h">Business-process risk</h2>
+    <p class="small text-body-secondary mb-2">CIA's static findings projected onto the ERP business processes mapped for this run &mdash; which processes carry the most static risk, and on which components. It joins two things already in the run (the process&rarr;component mapping and the findings); it maps nothing new.</p>
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+      <div class="form-check form-check-inline">
+        <input class="form-check-input" type="checkbox" id="dm-proc-risk-only" checked><label class="form-check-label small" for="dm-proc-risk-only">Processes with findings only</label>
+      </div>
+      <span class="small text-body-secondary" id="dm-proc-stats"></span>
+    </div>
+    <div id="dm-proc-list" class="row g-2"></div>
+    <section class="card shadow-sm mt-3"><div class="card-body">
+      <h3 class="h6">How this is built (and its limits)</h3>
+      <ul class="small mb-0" id="dm-proc-limitations"></ul>
+    </div></section>
+  </section>
+ </div>
+
+ <div id="dm-el-view" class="d-none">
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="dm-el-back">&larr; Back to packages</button>
+    <h2 class="h6 mb-0" id="dm-el-title">Elements</h2>
+    <span class="small text-body-secondary" id="dm-el-stats"></span>
+  </div>
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+    <input type="search" id="dm-el-search" class="form-control form-control-sm" style="max-width:15rem" placeholder="Find an element…" aria-label="Find an element">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Element impact direction">
+      <input type="radio" class="btn-check" name="dm-el-dir" id="dm-el-dir-down" autocomplete="off" checked>
+      <label class="btn btn-outline-secondary" for="dm-el-dir-down" title="Elements the selected one references">References ▸</label>
+      <input type="radio" class="btn-check" name="dm-el-dir" id="dm-el-dir-up" autocomplete="off">
+      <label class="btn btn-outline-secondary" for="dm-el-dir-up" title="Elements that reference the selected one (what a change here could affect)">◂ Impact</label>
+      <input type="radio" class="btn-check" name="dm-el-dir" id="dm-el-dir-both" autocomplete="off">
+      <label class="btn btn-outline-secondary" for="dm-el-dir-both">Both</label>
+    </div>
+    <div class="form-check form-check-inline ms-1">
+      <input class="form-check-input" type="checkbox" id="dm-el-risk-only"><label class="form-check-label small" for="dm-el-risk-only">Risk only</label>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="dm-el-fit">Reset view</button>
+  </div>
+  <div class="row g-2">
+    <div class="col-lg-9"><div id="dm-el-cy" class="dm-cy border rounded bg-white"></div></div>
+    <aside class="col-lg-3">
+      <div class="card shadow-sm"><div class="card-body">
+        <h2 class="h6 mb-1" id="dm-el-sel-title">Select an element</h2>
+        <div class="small text-body-secondary" id="dm-el-sel-body">Click an element to see its references and its risk.</div>
+      </div></div>
+      <div class="card shadow-sm mt-2"><div class="card-body">
+        <h2 class="h6">Legend</h2>
+        <ul class="small list-unstyled mb-0" id="dm-el-legend"></ul>
+      </div></div>
+    </aside>
+  </div>
+  <section class="card shadow-sm mt-3"><div class="card-body">
+    <h2 class="h6">How to read this (and its limits)</h2>
+    <ul class="small mb-0" id="dm-el-limitations"></ul>
+  </div></section>
+ </div>
 </div>
 {% endblock %}
 {% block scripts %}<script src="/static/vendor/cytoscape.min.js?v={{ static_v() }}"></script>{% endblock %}

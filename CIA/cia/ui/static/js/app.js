@@ -930,6 +930,12 @@
   var DM_RISK_RING = { high: "#c0392b", medium: "#e08e0b", low: "#aab4bf", none: "#dfe5ec" };
 
   function initDepMap() {
+    loadProcessRisk();
+    $("dm-el-back").addEventListener("click", function () {
+      if (dmElCy) { dmElCy.destroy(); dmElCy = null; }
+      $("dm-el-view").classList.add("d-none");
+      $("dm-pkg-view").classList.remove("d-none");
+    });
     api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/d365/graph").then(function (d) {
       if (!d.available) { var e = $("dm-empty"); e.classList.remove("d-none"); e.textContent = d.reason; return; }
       var g = d.graph || {};
@@ -997,6 +1003,12 @@
       affected.slice(0, 60).forEach(function (m) { append(ul, el("li", { text: m.data("label") })); });
       if (!affected.length) append(ul, el("li", { cls: "text-body-secondary", text: "none recorded" }));
       append(body, ul);
+      if (data.in_archive) {
+        append(body, el("div", { cls: "mt-2" }, el("button", { cls: "btn btn-sm btn-primary", text: "Drill into elements \u2192",
+          on: { click: function () { dmDrillInto(data.label); } } })));
+      } else {
+        append(body, el("div", { cls: "small text-body-secondary mt-2", text: "Referenced package — not in this archive, so no elements to drill into." }));
+      }
     }
     function selectNode(node) {
       resetHl();
@@ -1038,6 +1050,193 @@
     $("dm-risk-only").addEventListener("change", applyFilters);
     ["dm-dir-up", "dm-dir-down", "dm-dir-both"].forEach(function (id) {
       $(id).addEventListener("change", function () { var s = cy.$("node.sel"); if (s.length) selectNode(s); });
+    });
+  }
+
+  function dmBandBadge(band) {
+    var cls = band === "high" ? "text-bg-danger" : band === "medium" ? "text-bg-warning" : band === "low" ? "text-bg-secondary" : "text-bg-light border";
+    return el("span", { cls: "badge " + cls, text: band === "none" ? "no findings" : band + " risk" });
+  }
+
+  function dmProcCard(p) {
+    var body = el("div", { cls: "card-body" });
+    var head = el("div", { cls: "d-flex align-items-center gap-2 mb-1" });
+    append(head, el("h3", { cls: "h6 mb-0 me-auto text-break", text: p.process }));
+    append(head, dmBandBadge(p.risk_band));
+    append(body, head);
+    var sev = p.severity || {};
+    append(body, el("div", { cls: "small text-body-secondary mb-2", text:
+      p.components_with_findings + " of " + p.component_count + " components with findings · " + (p.findings || 0) + " finding(s)" +
+      (sev.critical ? " · " + sev.critical + " critical" : "") + (sev.high ? " · " + sev.high + " high" : "") +
+      (sev.medium ? " · " + sev.medium + " medium" : "") }));
+    var withF = (p.components || []).filter(function (c) { return c.findings; });
+    var table = el("table", { cls: "table table-sm mb-0" });
+    var tr = el("tr");
+    ["Component", "Role", "Type", "Findings", "Risk"].forEach(function (h) { append(tr, el("th", { scope: "col", cls: "small", text: h })); });
+    append(table, el("thead", {}, tr));
+    var tb = el("tbody");
+    (withF.length ? withF : (p.components || []).slice(0, 5)).forEach(function (c) {
+      var row = el("tr");
+      append(row, el("td", { cls: "small text-break", text: c.name }));
+      append(row, el("td", { cls: "small", text: c.role || "—" }));
+      append(row, el("td", { cls: "small", text: c.type || "" }));
+      append(row, el("td", { cls: "small", text: String(c.findings || 0) }));
+      append(row, el("td", {}, dmBandBadge(c.risk_band)));
+      append(tb, row);
+      if (c.findings && c.top_rules && c.top_rules.length) {
+        append(tb, el("tr", {}, el("td", { cls: "small text-body-secondary", colspan: "5", text: "rules: " + c.top_rules.join(", ") })));
+      }
+    });
+    append(table, tb);
+    append(body, el("div", { cls: "table-responsive dm-afflist", style: "max-height:32vh" }, table));
+    if (p.components_truncated) append(body, el("div", { cls: "small text-body-secondary mt-1", text: "+" + p.components_truncated + " more components not shown." }));
+    if (!withF.length) append(body, el("div", { cls: "small text-body-secondary mt-1", text: "No static finding on a mapped component (not a guarantee it is safe)." }));
+    return el("div", { cls: "col-lg-6" }, el("section", { cls: "card shadow-sm h-100" }, body));
+  }
+
+  function loadProcessRisk() {
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/d365/process-risk").then(function (d) {
+      if (!d.available) return;  // optional lens; the graph above still shows
+      var pr = d.process_risk || {};
+      $("dm-proc").classList.remove("d-none");
+      var st = pr.stats || {};
+      $("dm-proc-stats").textContent = (st.processes_with_risk || 0) + " of " + (st.processes || 0) +
+        " processes carry static findings · " + (st.components_with_findings || 0) + "/" + (st.components || 0) + " mapped components";
+      var lim = clear($("dm-proc-limitations"));
+      (pr.limitations || []).forEach(function (l) { append(lim, el("li", { text: l })); });
+      function draw() {
+        var riskOnly = $("dm-proc-risk-only").checked;
+        var list = clear($("dm-proc-list"));
+        var shown = 0;
+        (pr.processes || []).forEach(function (p) { if (riskOnly && !p.findings) return; shown++; append(list, dmProcCard(p)); });
+        if (!shown) append(list, el("div", { cls: "col-12 small text-body-secondary",
+          text: riskOnly ? "No mapped process carries a static finding. Untick the filter to see all mapped processes." : "No processes were mapped." }));
+      }
+      $("dm-proc-risk-only").addEventListener("change", draw);
+      draw();
+    }).catch(function () { /* process risk is optional; never break the map page */ });
+  }
+
+  // ------------------------------------------------------ element-level drill-down (one package)
+  var dmElCy = null;
+
+  function dmElemColor(etype) {
+    var t = (etype || "").toLowerCase();
+    if (t.indexOf("axsecurity") === 0) return "#7d3cb5";
+    if (t.indexOf("axform") === 0 || t.indexOf("axmenu") === 0 || t.indexOf("axtile") === 0 || t.indexOf("axreport") === 0) return "#1f6feb";
+    if (t === "axclass") return "#b5890b";
+    if (t.indexOf("axtable") === 0 || t.indexOf("axview") === 0 || t.indexOf("axquery") === 0 || t.indexOf("axdata") === 0 ||
+        t.indexOf("axedt") === 0 || t.indexOf("axenum") === 0 || t.indexOf("axmap") === 0) return "#1d6f42";
+    return "#51607a";
+  }
+
+  function dmDrillInto(pkg) {
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/d365/graph/elements?package=" + encodeURIComponent(pkg)).then(function (d) {
+      if (!d.available) { toast(d.reason || "No elements for this package.", true); return; }
+      var g = d.graph || {};
+      $("dm-pkg-view").classList.add("d-none");
+      $("dm-el-view").classList.remove("d-none");
+      $("dm-el-title").textContent = "Elements of " + pkg;
+      var st = g.stats || {};
+      $("dm-el-stats").textContent = (st.elements || 0) + " elements · " + (st.edges || 0) + " references" + (st.truncated ? " (capped for size)" : "");
+      var leg = clear($("dm-el-legend"));
+      [["Data (table/view/EDT/enum)", "#1d6f42"], ["Code (class)", "#b5890b"], ["UI (form/menu/report)", "#1f6feb"],
+       ["Security", "#7d3cb5"], ["Other / outside package", "#51607a"]].forEach(function (p) {
+        append(leg, el("li", { cls: "mb-1 d-flex align-items-start gap-2" },
+          el("span", { cls: "dm-swatch", style: "background:" + p[1] }), el("span", { cls: "small", text: p[0] })));
+      });
+      append(leg, el("li", { cls: "mt-2 small text-body-secondary", text: "A red ring marks a static finding; a diamond is an extension; a dashed edge points outside the package. Arrow A → B means A references B." }));
+      var lim = clear($("dm-el-limitations"));
+      (g.limitations || []).forEach(function (l) { append(lim, el("li", { text: l })); });
+      if (typeof window.cytoscape === "undefined") { toast("The graph library did not load.", true); return; }
+      renderElementGraph(g);
+    }).catch(function (e) { toast(e.message, true); });
+  }
+
+  function renderElementGraph(g) {
+    if (dmElCy) { dmElCy.destroy(); dmElCy = null; }
+    var els = [];
+    (g.nodes || []).forEach(function (n) { els.push({ data: n.data }); });
+    (g.edges || []).forEach(function (e) { els.push({ data: e.data }); });
+    var cy = window.cytoscape({
+      container: $("dm-el-cy"), elements: els, wheelSensitivity: 0.2,
+      style: [
+        { selector: "node", style: {
+          "label": "data(label)", "font-size": 8, "text-wrap": "wrap", "text-max-width": 100,
+          "text-valign": "center", "color": "#fff", "text-outline-width": 1.2, "text-outline-color": "#2b3440",
+          "background-color": function (n) { return n.data("in_package") ? dmElemColor(n.data("etype")) : "#9aa6b2"; },
+          "border-color": function (n) { return DM_RISK_RING[n.data("risk_band")] || "#dfe5ec"; },
+          "border-width": function (n) { var b = n.data("risk_band"); return b === "high" ? 6 : b === "medium" ? 4 : 2; },
+          "width": 24, "height": 24,
+          "shape": function (n) { return !n.data("in_package") ? "round-rectangle" : (n.data("is_extension") ? "diamond" : "ellipse"); }
+        } },
+        { selector: "edge", style: {
+          "width": 1, "line-color": "#b7c0cb", "target-arrow-color": "#b7c0cb", "target-arrow-shape": "triangle",
+          "curve-style": "bezier", "arrow-scale": 0.7,
+          "line-style": function (e) { return e.data("external") ? "dashed" : "solid"; }
+        } },
+        { selector: ".dim", style: { "opacity": 0.1 } },
+        { selector: "node.sel", style: { "border-color": "#0d6efd", "border-width": 6 } },
+        { selector: "edge.path", style: { "line-color": "#0d6efd", "target-arrow-color": "#0d6efd", "width": 2.2, "opacity": 1 } }
+      ],
+      layout: { name: "cose", animate: false, nodeRepulsion: 8000, idealEdgeLength: 70, padding: 20 }
+    });
+    dmElCy = cy;
+
+    function direction() { return $("dm-el-dir-up").checked ? "up" : ($("dm-el-dir-both").checked ? "both" : "down"); }
+    function resetHl() { cy.elements().removeClass("dim sel path"); }
+    function describe(node, d) {
+      var data = node.data();
+      $("dm-el-sel-title").textContent = data.label;
+      var body = clear($("dm-el-sel-body"));
+      append(body, el("div", { cls: "small mb-1", text: "Type: " + (data.etype || "?") +
+        (data.is_extension ? " (extension" + (data.extends ? " of " + data.extends : "") + ")" : "") + (data.in_package ? "" : " · outside package") }));
+      append(body, el("div", { cls: "small mb-1", text: "Risk: " + (data.findings || 0) + " static finding(s)" + (data.findings ? " — band " + data.risk_band : "") }));
+      if (data.top_rules && data.top_rules.length) append(body, el("div", { cls: "small text-body-secondary mb-1", text: "rules: " + data.top_rules.join(", ") }));
+      if (data.path) append(body, el("div", { cls: "small text-body-secondary mb-1 text-break", text: data.path + (data.line ? ":" + data.line : "") }));
+      append(body, el("div", { cls: "small mb-1", text: "References " + node.outgoers("node").length + " · Referenced by " + node.incomers("node").length }));
+      var affected = (d === "up") ? node.predecessors("node") : (d === "both") ? node.predecessors("node").union(node.successors("node")) : node.successors("node");
+      append(body, el("div", { cls: "small fw-semibold mt-2", text: (d === "up" ? "Could be affected by a change here (" : d === "both" ? "Connected both ways (" : "This element references (") + affected.length + "):" }));
+      var ul = el("ul", { cls: "small mb-0 dm-afflist" });
+      affected.slice(0, 60).forEach(function (m) { append(ul, el("li", { text: m.data("label") })); });
+      if (!affected.length) append(ul, el("li", { cls: "text-body-secondary", text: "none recorded" }));
+      append(body, ul);
+    }
+    function selectNode(node) {
+      resetHl();
+      var d = direction(), set = node;
+      if (d === "down" || d === "both") set = set.union(node.successors());
+      if (d === "up" || d === "both") set = set.union(node.predecessors());
+      cy.elements().addClass("dim");
+      set.removeClass("dim");
+      set.edges().addClass("path");
+      node.addClass("sel");
+      describe(node, d);
+    }
+    cy.on("tap", "node", function (ev) { selectNode(ev.target); });
+    cy.on("tap", function (ev) {
+      if (ev.target !== cy) return;
+      resetHl();
+      $("dm-el-sel-title").textContent = "Select an element";
+      clear($("dm-el-sel-body")).textContent = "Click an element to see its references and its risk.";
+    });
+    $("dm-el-fit").onclick = function () { resetHl(); cy.fit(undefined, 30); };
+    $("dm-el-search").oninput = function () {
+      var q = this.value.trim().toLowerCase();
+      resetHl();
+      if (!q) return;
+      cy.elements().addClass("dim");
+      cy.nodes().filter(function (n) { return n.data("label").toLowerCase().indexOf(q) >= 0; }).removeClass("dim");
+    };
+    $("dm-el-risk-only").onchange = function () {
+      var riskOnly = this.checked;
+      cy.batch(function () { cy.nodes().forEach(function (n) {
+        var b = n.data("risk_band");
+        n.style("display", (riskOnly && b !== "high" && b !== "medium") ? "none" : "element");
+      }); });
+    };
+    ["dm-el-dir-up", "dm-el-dir-down", "dm-el-dir-both"].forEach(function (id) {
+      $(id).onchange = function () { var s = cy.$("node.sel"); if (s.length) selectNode(s); };
     });
   }
 

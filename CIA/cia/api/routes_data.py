@@ -723,3 +723,30 @@ def d365_blast_radius(request: Request, run_id: str, element: str, package: str 
         if not data["known"] and not data["target"]["total_dependents"]:
             return {"available": False, "reason": f"element '{element}' was not found in this run's D365 metadata"}
         return {"available": True, "blast": data}
+
+
+@router.get("/runs/{run_id}/code/graph")
+def code_graph(request: Request, run_id: str, project_id: int | None = None) -> dict[str, Any]:
+    """Language-agnostic file-level import dependency / impact / risk graph (static, metadata-only).
+
+    Works for any analysed language (Python, Java, JS/TS, C#, C/C++, PHP, ...): nodes are source
+    files, edges are imports CIA resolved to another file in the run, risk is static findings per file.
+    """
+    settings = get_settings(request)
+    with db(settings) as s:
+        require_run(s, run_id)
+        try:
+            from cia.architecture.graph import build_code_graph
+        except ImportError:
+            return {"available": False, "reason": "the code dependency-map module is not installed"}
+        try:
+            graph = build_code_graph(s, run_id, project_id)
+        except Exception as exc:  # noqa: BLE001 - a graph error must not break the dashboard
+            return {"available": False, "reason": f"code graph could not be built: {type(exc).__name__}: {exc}"}
+        if not graph:
+            return {"available": False, "reason": "no analysable source files were found in this run"}
+        if not graph["nodes"]:
+            return {"available": False,
+                    "reason": "CIA resolved no import dependencies between files in this run "
+                              "(the languages present may not have import resolution, or the files have no intra-project imports)"}
+        return {"available": True, "graph": graph}

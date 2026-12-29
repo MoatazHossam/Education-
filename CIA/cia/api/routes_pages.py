@@ -122,6 +122,11 @@ def dependency_map_page(request: Request, run_id: str) -> HTMLResponse:
     return _render(request, "dependency_map.html", _ctx(request, "depmap", "Dependency & Impact Map", run_id))
 
 
+@router.get("/runs/{run_id}/code-map", response_class=HTMLResponse)
+def code_map_page(request: Request, run_id: str) -> HTMLResponse:
+    return _render(request, "code_map.html", _ctx(request, "codemap", "Code Dependency Map", run_id))
+
+
 @router.get("/runs/{run_id}/evidence", response_class=HTMLResponse)
 def evidence_page(request: Request, run_id: str) -> HTMLResponse:
     return _render(request, "evidence.html", _ctx(request, "evidence", "Evidence", run_id))

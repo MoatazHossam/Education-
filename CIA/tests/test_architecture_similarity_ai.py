@@ -287,3 +287,24 @@ def test_anthropic_provider_reports_missing_sdk_or_key(cia_home, monkeypatch):
     monkeypatch.delenv("CIA_TEST_UNSET_KEY_VAR", raising=False)
     ok, why = AnthropicProvider(cia_home).availability()
     assert not ok and ("not installed" in why or "not set" in why)
+
+
+def test_resolve_import_when_root_dir_is_the_package():
+    """Absolute imports resolve when the project root directory is itself the top-level package
+    (the archive's top folder == the importable package, so the import repeats the root's leaf)."""
+    from collections import defaultdict
+
+    from cia.architecture.phase import ProjectArch
+
+    arch = object.__new__(ProjectArch)
+    arch.root = "pkg"
+    paths = {"pkg/app.py": 3, "pkg/db.py": 4, "pkg/utils.py": 5, "pkg/__init__.py": 6}
+    lower = {k.lower(): v for k, v in paths.items()}
+    suffix: dict[str, list[int]] = defaultdict(list)
+    for p, fid in paths.items():
+        suffix[p.rsplit("/", 1)[-1].lower()].append(fid)
+
+    assert arch.resolve_import("pkg/app.py", "Python", "pkg.db", False, paths, lower, suffix, set()) == 4
+    assert arch.resolve_import("pkg/db.py", "Python", "pkg.utils", False, paths, lower, suffix, set()) == 5
+    # a genuinely third-party import still stays external (None)
+    assert arch.resolve_import("pkg/db.py", "Python", "os", False, paths, lower, suffix, set()) is None

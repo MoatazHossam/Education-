@@ -1,0 +1,133 @@
+"""Unit tests for the language-agnostic code dependency/impact/risk graph (cia/architecture/graph.py)."""
+
+from __future__ import annotations
+
+import cia.architecture.graph as graph_mod
+from cia.architecture.graph import build_code_graph
+from cia.database.models import AnalysisRun, FileRecord, ImportRecord, Project, SecurityFinding
+from cia.database.session import session_scope
+
+
+def _run(s, rid: str) -> None:
+    s.add(AnalysisRun(id=rid, source_path="x", source_kind="zip", workspace_path="w", extraction_path="e"))
+
+
+def _file(s, rid: str, rel: str, *, language: str = "python", is_test: bool = False,
+          is_vendor: bool = False, code_lines: int = 10) -> int:
+    f = FileRecord(run_id=rid, rel_path=rel, filename=rel.rsplit("/", 1)[-1], language=language,
+                   code_lines=code_lines, is_test=is_test, is_vendor=is_vendor)
+    s.add(f)
+    s.flush()
+    return f.id
+
+
+def _finding(s, rid: str, file_id: int, severity: str) -> None:
+    s.add(SecurityFinding(run_id=rid, file_id=file_id, path="p", rule_id="R", category="c",
+                          finding_class="vulnerability", severity=severity, confidence="medium",
+                          verification_status="unverified", title="t", scanner="cia"))
+
+
+def test_graph_is_none_when_no_files(cia_home):
+    with session_scope(cia_home.database_path) as s:
+        _run(s, "RUN-EMPTY")
+        s.flush()
+        assert build_code_graph(s, "RUN-EMPTY") is None
+
+
+def test_graph_empty_nodes_when_no_resolved_edges(cia_home):
+    rid = "RUN-NOEDGE"
+    with session_scope(cia_home.database_path) as s:
+        _run(s, rid)
+        a = _file(s, rid, "svc/a.py")
+        # only an external import: nothing to draw
+        s.add(ImportRecord(run_id=rid, file_id=a, module="os", is_external=True, resolved_file_id=None))
+        s.flush()
+        g = build_code_graph(s, rid)
+    assert g is not None
+    assert g["nodes"] == []
+    assert g["stats"]["source_files"] == 1
+    assert g["stats"]["isolated"] == 1
+
+
+def test_nodes_edges_degree_external_and_risk(cia_home):
+    rid = "RUN-CG1"
+    with session_scope(cia_home.database_path) as s:
+        _run(s, rid)
+        a = _file(s, rid, "svc/a.py")
+        b = _file(s, rid, "svc/b.py")
+        c = _file(s, rid, "svc/c.py")
+        _file(s, rid, "svc/lonely.py")  # no imports -> isolated, not drawn
+        # a imports b (resolved) and os (external); b imports c (resolved) and one unresolved-internal
+        s.add(ImportRecord(run_id=rid, file_id=a, module="svc.b", is_external=False, resolved_file_id=b, line=1))
+        s.add(ImportRecord(run_id=rid, file_id=a, module="os", is_external=True, resolved_file_id=None, line=2))
+        s.add(ImportRecord(run_id=rid, file_id=b, module="svc.c", is_external=False, resolved_file_id=c, line=1))
+        s.add(ImportRecord(run_id=rid, file_id=b, module="svc.mystery", is_external=False, resolved_file_id=None, line=2))
+        _finding(s, rid, c, "high")
+        s.flush()
+        g = build_code_graph(s, rid)
+
+    assert g is not None
+    nodes = {n["data"]["path"]: n["data"] for n in g["nodes"]}
+    # the three connected files are drawn; the lonely one is not
+    assert set(nodes) == {"svc/a.py", "svc/b.py", "svc/c.py"}
+    edges = {(e["data"]["source"], e["data"]["target"]) for e in g["edges"]}
+    assert edges == {(str(nodes["svc/a.py"]["id"]), str(nodes["svc/b.py"]["id"])),
+                     (str(nodes["svc/b.py"]["id"]), str(nodes["svc/c.py"]["id"]))}
+
+    assert nodes["svc/a.py"]["fan_out"] == 1 and nodes["svc/a.py"]["fan_in"] == 0
+    assert nodes["svc/a.py"]["external_imports"] == 1
+    assert nodes["svc/b.py"]["fan_in"] == 1 and nodes["svc/b.py"]["fan_out"] == 1
+    assert nodes["svc/b.py"]["unresolved_imports"] == 1
+    assert nodes["svc/c.py"]["fan_in"] == 1
+    assert nodes["svc/c.py"]["findings"] == 1 and nodes["svc/c.py"]["risk_band"] == "high"
+
+    st = g["stats"]
+    assert st["source_files"] == 4 and st["isolated"] == 1 and st["edges"] == 2
+    assert st["with_findings"] == 1 and st["truncated"] is False
+    assert g["legend"].get("python") == 3
+
+
+def test_project_scope_filters_nodes(cia_home):
+    rid = "RUN-CGPROJ"
+    with session_scope(cia_home.database_path) as s:
+        _run(s, rid)
+        p1 = Project(run_id=rid, uid="p1", name="p1", root_path="p1", kind="application")
+        p2 = Project(run_id=rid, uid="p2", name="p2", root_path="p2", kind="application")
+        s.add_all([p1, p2])
+        s.flush()
+        a = FileRecord(run_id=rid, project_id=p1.id, rel_path="p1/a.py", filename="a.py", language="python")
+        b = FileRecord(run_id=rid, project_id=p1.id, rel_path="p1/b.py", filename="b.py", language="python")
+        x = FileRecord(run_id=rid, project_id=p2.id, rel_path="p2/x.py", filename="x.py", language="python")
+        y = FileRecord(run_id=rid, project_id=p2.id, rel_path="p2/y.py", filename="y.py", language="python")
+        s.add_all([a, b, x, y])
+        s.flush()
+        s.add(ImportRecord(run_id=rid, project_id=p1.id, file_id=a.id, module="p1.b", is_external=False, resolved_file_id=b.id))
+        s.add(ImportRecord(run_id=rid, project_id=p2.id, file_id=x.id, module="p2.y", is_external=False, resolved_file_id=y.id))
+        s.flush()
+        g = build_code_graph(s, rid, project_id=p1.id)
+    paths = {n["data"]["path"] for n in g["nodes"]}
+    assert paths == {"p1/a.py", "p1/b.py"}
+
+
+def test_cap_keeps_connected_and_drops_dangling_edges(cia_home, monkeypatch):
+    """Over the node cap, keep the most-connected files and never emit an edge to a dropped file."""
+    monkeypatch.setattr(graph_mod, "_CODE_MAX_NODES", 2)
+    rid = "RUN-CGCAP"
+    with session_scope(cia_home.database_path) as s:
+        _run(s, rid)
+        hub = _file(s, rid, "svc/hub.py")
+        caller = _file(s, rid, "svc/caller.py")
+        lonely = _file(s, rid, "svc/leaf.py")
+        # both caller and lonely import hub -> hub has the highest degree and must be kept
+        s.add(ImportRecord(run_id=rid, file_id=caller, module="svc.hub", is_external=False, resolved_file_id=hub))
+        s.add(ImportRecord(run_id=rid, file_id=lonely, module="svc.hub", is_external=False, resolved_file_id=hub))
+        s.flush()
+        g = build_code_graph(s, rid)
+
+    ids = {n["data"]["id"] for n in g["nodes"]}
+    assert len(ids) <= 2
+    assert str(hub) in ids  # highest-degree node kept
+    for e in g["edges"]:
+        assert e["data"]["source"] in ids and e["data"]["target"] in ids  # no dangling edge
+    assert g["stats"]["truncated"] is True
+    assert g["stats"]["total_nodes"] == 3

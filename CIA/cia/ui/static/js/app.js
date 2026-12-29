@@ -1373,7 +1373,130 @@
     });
   }
 
+  // ---- Code Dependency Map (general, language-agnostic) --------------------------------------
+  var CM_LANG_COLOR = {
+    python: "#3572A5", javascript: "#f1c40f", typescript: "#2b7489", java: "#b07219",
+    csharp: "#68217a", "c#": "#68217a", c: "#555555", "c++": "#6f4e9c", cpp: "#6f4e9c",
+    php: "#4F5D95", go: "#00ADD8", ruby: "#cc342d", rust: "#dea584", kotlin: "#A97BFF",
+    swift: "#F05138", scala: "#c22d40", "x++": "#7a4f9c"
+  };
+  function cmColor(lang) { return CM_LANG_COLOR[(lang || "").toLowerCase()] || "#51607a"; }
+
+  function initCodeMap() {
+    api("GET", "/api/runs/" + encodeURIComponent(RUN) + "/code/graph").then(function (d) {
+      if (!d.available) { var e = $("cm-empty"); e.classList.remove("d-none"); e.textContent = d.reason; return; }
+      var g = d.graph || {};
+      $("cm-content").classList.remove("d-none");
+      var leg = clear($("cm-legend"));
+      var langs = g.legend || {};
+      Object.keys(langs).forEach(function (k) {
+        append(leg, el("li", { cls: "mb-1 d-flex align-items-center gap-2" },
+          el("span", { cls: "dm-swatch", style: "background:" + cmColor(k) }),
+          el("span", { cls: "small", text: k + " (" + langs[k] + ")" })));
+      });
+      append(leg, el("li", { cls: "mt-2 small text-body-secondary", text: "A red ring marks higher static risk; node size grows with how connected the file is. Arrow A → B means A imports B (A depends on B)." }));
+      var lim = clear($("cm-limitations"));
+      (g.limitations || []).forEach(function (l) { append(lim, el("li", { text: l })); });
+      var st = g.stats || {};
+      var shown = (st.truncated && st.total_nodes > st.nodes_shown) ? (st.nodes_shown + " of " + st.total_nodes + " connected files (most-connected shown)") : ((st.nodes_shown || 0) + " files");
+      $("cm-stats").textContent = shown + " · " + (st.edges || 0) + " imports" + (st.isolated ? " · " + st.isolated + " isolated (not drawn)" : "");
+      if (typeof window.cytoscape === "undefined") { toast("The graph library did not load.", true); return; }
+      if (!(g.nodes || []).length) { $("cm-stats").textContent += " — nothing to draw"; return; }
+      renderCodeGraph(g);
+    }).catch(function (e) { toast(e.message, true); });
+  }
+
+  function renderCodeGraph(g) {
+    var els = [];
+    var ids = {};
+    (g.nodes || []).forEach(function (n) { ids[n.data.id] = true; els.push({ data: n.data }); });
+    (g.edges || []).forEach(function (e) { if (ids[e.data.source] && ids[e.data.target]) els.push({ data: e.data }); });
+    var cy = window.cytoscape({
+      container: $("cm-cy"), elements: els, wheelSensitivity: 0.2,
+      style: [
+        { selector: "node", style: {
+          "label": "data(label)", "font-size": 8, "text-wrap": "wrap", "text-max-width": 110,
+          "text-valign": "center", "color": "#fff", "text-outline-width": 1.2, "text-outline-color": "#2b3440",
+          "background-color": function (n) { return cmColor(n.data("language")); },
+          "border-color": function (n) { return DM_RISK_RING[n.data("risk_band")] || "#dfe5ec"; },
+          "border-width": function (n) { var b = n.data("risk_band"); return b === "high" ? 6 : b === "medium" ? 4 : 2; },
+          "width": function (n) { return 22 + Math.min(44, (n.data("degree") || 1) * 3); },
+          "height": function (n) { return 22 + Math.min(44, (n.data("degree") || 1) * 3); },
+          "shape": function (n) { return n.data("is_vendor") ? "round-rectangle" : "ellipse"; }
+        } },
+        { selector: "edge", style: {
+          "width": 1.2, "line-color": "#b7c0cb", "target-arrow-color": "#b7c0cb", "target-arrow-shape": "triangle",
+          "curve-style": "bezier", "arrow-scale": 0.8
+        } },
+        { selector: ".dim", style: { "opacity": 0.1 } },
+        { selector: "node.sel", style: { "border-color": "#0d6efd", "border-width": 6 } },
+        { selector: "edge.path", style: { "line-color": "#0d6efd", "target-arrow-color": "#0d6efd", "width": 2.4, "opacity": 1 } }
+      ],
+      layout: { name: "cose", animate: false, nodeRepulsion: 9000, idealEdgeLength: 90, padding: 20 }
+    });
+
+    function direction() { return $("cm-dir-up").checked ? "up" : ($("cm-dir-both").checked ? "both" : "down"); }
+    function resetHl() { cy.elements().removeClass("dim sel path"); }
+    function describe(node, d) {
+      var data = node.data();
+      $("cm-sel-title").textContent = data.label;
+      var body = clear($("cm-sel-body"));
+      append(body, el("div", { cls: "small text-break mb-1", text: data.path }));
+      append(body, el("div", { cls: "small mb-1", text: "Language: " + data.language + " · " + (data.loc || 0) + " LOC" + (data.is_test ? " · test" : "") + (data.is_vendor ? " · vendor/generated" : "") }));
+      append(body, el("div", { cls: "small mb-1", text: "Risk: " + (data.findings || 0) + " static finding(s)" + (data.findings ? " — band " + data.risk_band : "") }));
+      append(body, el("div", { cls: "small mb-1", text: "Imports " + node.outgoers("node").length + " · Imported by " + node.incomers("node").length + (data.external_imports ? " · " + data.external_imports + " external import(s)" : "") }));
+      var affected = (d === "up") ? node.predecessors("node")
+        : (d === "both") ? node.predecessors("node").union(node.successors("node")) : node.successors("node");
+      append(body, el("div", { cls: "small fw-semibold mt-2", text: (d === "up" ? "Could be affected by a change here (" : d === "both" ? "Connected both ways (" : "This file imports (") + affected.length + "):" }));
+      var ul = el("ul", { cls: "small mb-0 dm-afflist" });
+      affected.slice(0, 60).forEach(function (m) { append(ul, el("li", { text: m.data("label") })); });
+      if (!affected.length) append(ul, el("li", { cls: "text-body-secondary", text: "none recorded" }));
+      append(body, ul);
+    }
+    function selectNode(node) {
+      resetHl();
+      var d = direction(), set = node;
+      if (d === "down" || d === "both") set = set.union(node.successors());
+      if (d === "up" || d === "both") set = set.union(node.predecessors());
+      cy.elements().addClass("dim");
+      set.removeClass("dim");
+      set.edges().addClass("path");
+      node.addClass("sel");
+      describe(node, d);
+    }
+    cy.on("tap", "node", function (ev) { selectNode(ev.target); });
+    cy.on("tap", function (ev) {
+      if (ev.target !== cy) return;
+      resetHl();
+      $("cm-sel-title").textContent = "Select a file";
+      clear($("cm-sel-body")).textContent = "Click a node to see what it imports, what imports it, and its risk.";
+    });
+    $("cm-fit").addEventListener("click", function () { resetHl(); cy.fit(undefined, 30); });
+    $("cm-search").addEventListener("input", function () {
+      var q = this.value.trim().toLowerCase();
+      resetHl();
+      if (!q) return;
+      cy.elements().addClass("dim");
+      cy.nodes().filter(function (n) { return (n.data("label") + " " + n.data("path")).toLowerCase().indexOf(q) >= 0; }).removeClass("dim");
+    });
+    function applyFilters() {
+      var riskOnly = $("cm-risk-only").checked, hideTests = $("cm-hide-tests").checked;
+      cy.batch(function () {
+        cy.nodes().forEach(function (n) {
+          var b = n.data("risk_band");
+          var hide = (riskOnly && b !== "high" && b !== "medium") || (hideTests && n.data("is_test"));
+          n.style("display", hide ? "none" : "element");
+        });
+      });
+    }
+    $("cm-risk-only").addEventListener("change", applyFilters);
+    $("cm-hide-tests").addEventListener("change", applyFilters);
+    ["cm-dir-up", "cm-dir-down", "cm-dir-both"].forEach(function (id) {
+      $(id).addEventListener("change", function () { var s = cy.$("node.sel"); if (s.length) selectNode(s); });
+    });
+  }
+
   var INIT = { home: initHome, run: initRun, projects: initProjects, project: initProject, findings: initFindings, portfolio: initPortfolio,
-    reports: initReports, d365: initD365, depmap: initDepMap, evidence: initEvidence, compare: initCompare, coverage: initCoverage };
+    reports: initReports, d365: initD365, depmap: initDepMap, codemap: initCodeMap, evidence: initEvidence, compare: initCompare, coverage: initCoverage };
   if (INIT[PAGE]) INIT[PAGE]();
 })();

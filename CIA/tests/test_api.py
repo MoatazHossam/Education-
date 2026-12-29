@@ -596,6 +596,20 @@ def test_d365_blast_radius_endpoint(client, populated):
     assert client.get("/api/runs/RUN-nope/d365/blast-radius", params={"element": "X"}).status_code == 404
 
 
+def test_code_graph_endpoint(client, populated):
+    d = client.get(f"/api/runs/{populated}/code/graph").json()
+    assert d["available"] in (False, True)
+    if d["available"]:
+        g = d["graph"]
+        assert isinstance(g["nodes"], list) and isinstance(g["edges"], list) and "stats" in g
+        ids = {n["data"]["id"] for n in g["nodes"]}
+        for e in g["edges"]:
+            assert e["data"]["source"] in ids and e["data"]["target"] in ids
+    else:
+        assert d["reason"]
+    assert client.get("/api/runs/RUN-nope/code/graph").status_code == 404
+
+
 def test_events_endpoint(client, populated):
     d = client.get(f"/api/runs/{populated}/events").json()
     assert isinstance(d["events"], list)

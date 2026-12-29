@@ -74,6 +74,7 @@ CLI: `cia status <RUN-ID>` and `cia runs`.
 | Reports | generate, view, download reports; compare two runs |
 | D365 F&O | shown when the run contains Dynamics 365 F&O metadata: models/packages, elements, extensions, security graph, integrations, diagnostics |
 | Dependency Map | interactive package dependency & impact map for D365 F&O runs (see below) |
+| Code Map | interactive file-level import dependency & impact map for ordinary source code, any analysed language (see below) |
 
 **D365 F&O options** (configured in `config\cia.yaml`, see [D365_FO.md](D365_FO.md)): organisational rules
 (`d365.custom_rules_file`), a business-process catalog (`d365.process_catalog_file`), and data-driven Segregation of
@@ -114,6 +115,21 @@ the impact set touches and a static-risk rollup — the "if I change this, what 
 metadata-only and honest: references are *declared*, not a runtime call graph, so a dependent "may be affected", never
 provably; the set is matched by element name, so it over-approximates where a name exists in several packages; and risk
 is a static indicator, not a verified vulnerability count.
+
+**Code Dependency Map (any language).** The **Code Map** tab is the same idea for ordinary source code, so it is not
+limited to D365 runs. It draws the run's source **files** as nodes and the **import dependencies** CIA resolved between
+them as edges (file A imports a module that resolves to file B — arrow A → B means A depends on B), for every language
+whose imports CIA resolves: Python, Java, JavaScript/TypeScript, C#, C/C++, PHP. Click a file to trace **impact** with
+the same direction toggle — what it imports (**Dependencies ▸**), what imports it (**◂ Impact** — what a change here
+could affect), or **Both** — with the connected files highlighted and listed while the rest dim. Node colour is the
+file's language, node size grows with how connected the file is, and a red ring plus the **Risk only** filter mark
+files that carry static findings; **Hide tests** drops test files. The side panel shows the file's path, language, LOC,
+risk, how many files it imports and is imported by, and its external-import count. A very large codebase is capped to
+the most-connected files and the ones carrying findings (the count then reads "N of total"), and files with no resolved
+intra-run import (leaf scripts, config, assets) are not drawn — the stats say how many were left out as isolated. Same
+honesty as the D365 map: edges are *static* imports observed in the code, not a runtime call graph; dynamic imports,
+dependency injection and reflection are not captured; an impact set means "may be affected", not proof; and per-file
+risk is a static indicator, not a verified vulnerability count.
 
 ## 6. Reports
 Generated automatically at the end of a run into `reports\<RUN-ID>\` (also: Reports page -> Generate, or

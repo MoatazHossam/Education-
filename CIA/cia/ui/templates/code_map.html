@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="h4 mb-1">Code Dependency Map <span class="badge text-bg-light border align-text-bottom">source files</span></h1>
+<p class="small text-body-secondary mb-2">The source files in this run and the import dependencies CIA resolved between them: who depends on whom, what a change could affect (impact), and where the static risk sits. Works across the analysed languages (Python, Java, JS/TS, C#, C/C++, PHP&hellip;). Static and metadata-only &mdash; no code is executed.</p>
+<div id="cm-empty" class="alert alert-secondary d-none" role="status"></div>
+<div id="cm-content" class="d-none">
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-2" id="cm-toolbar">
+    <input type="search" id="cm-search" class="form-control form-control-sm" style="max-width:16rem" placeholder="Find a file…" aria-label="Find a file">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Impact direction">
+      <input type="radio" class="btn-check" name="cm-dir" id="cm-dir-down" autocomplete="off" checked>
+      <label class="btn btn-outline-secondary" for="cm-dir-down" title="Files the selected one imports (what it pulls in)">Dependencies ▸</label>
+      <input type="radio" class="btn-check" name="cm-dir" id="cm-dir-up" autocomplete="off">
+      <label class="btn btn-outline-secondary" for="cm-dir-up" title="Files that import the selected one (what a change here could affect)">◂ Impact</label>
+      <input type="radio" class="btn-check" name="cm-dir" id="cm-dir-both" autocomplete="off">
+      <label class="btn btn-outline-secondary" for="cm-dir-both">Both</label>
+    </div>
+    <div class="form-check form-check-inline ms-1">
+      <input class="form-check-input" type="checkbox" id="cm-risk-only"><label class="form-check-label small" for="cm-risk-only">Risk only</label>
+    </div>
+    <div class="form-check form-check-inline">
+      <input class="form-check-input" type="checkbox" id="cm-hide-tests"><label class="form-check-label small" for="cm-hide-tests">Hide tests</label>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="cm-fit">Reset view</button>
+    <span class="small text-body-secondary ms-auto" id="cm-stats"></span>
+  </div>
+  <div class="row g-2">
+    <div class="col-lg-9"><div id="cm-cy" class="dm-cy border rounded bg-white"></div></div>
+    <aside class="col-lg-3">
+      <div class="card shadow-sm"><div class="card-body">
+        <h2 class="h6 mb-1" id="cm-sel-title">Select a file</h2>
+        <div class="small text-body-secondary" id="cm-sel-body">Click a node to see what it imports, what imports it, and its risk.</div>
+      </div></div>
+      <div class="card shadow-sm mt-2"><div class="card-body">
+        <h2 class="h6">Languages</h2>
+        <ul class="small list-unstyled mb-0" id="cm-legend"></ul>
+      </div></div>
+    </aside>
+  </div>
+  <section class="card shadow-sm mt-3" aria-labelledby="cm-lim"><div class="card-body">
+    <h2 class="h6" id="cm-lim">How to read this (and its limits)</h2>
+    <ul class="small mb-0" id="cm-limitations"></ul>
+  </div></section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/vendor/cytoscape.min.js?v={{ static_v() }}"></script>{% endblock %}

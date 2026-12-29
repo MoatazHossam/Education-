@@ -462,17 +462,25 @@ class ProjectArch:
                 return -1
             rel = mod.replace(".", "/")
             roots = {self.root, posixpath.join(self.root, "src") if self.root else "src"}
+            # The project root directory can itself be the top-level importable package (the archive's
+            # top folder *is* the package), so an absolute import repeats the root's leaf (root "pkg",
+            # import "pkg.app" -> file "pkg/app.py"). Resolving from the root's parent then finds it.
+            if self.root:
+                roots.add(posixpath.dirname(self.root))
             for r in roots:
                 for c in (posixpath.join(r, rel + ".py") if r else rel + ".py", posixpath.join(r, rel, "__init__.py") if r else rel + "/__init__.py"):
                     if c in paths:
                         return paths[c]
-            # module in a sub-folder of the project (e.g. backend/app/x.py imported as app.x)
+            # module in a sub-folder of the project (e.g. backend/app/x.py imported as app.x), or at the
+            # project root itself when the root is the package (match an exact path, not only a suffix)
             leaf = (rel.rsplit("/", 1)[-1] + ".py").lower()
             for fid in suffix_index.get(leaf, []):
-                if self._path_of(fid, paths).endswith("/" + rel + ".py"):
+                p = self._path_of(fid, paths)
+                if p == rel + ".py" or p.endswith("/" + rel + ".py"):
                     return fid
             for fid in suffix_index.get("__init__.py", []):
-                if self._path_of(fid, paths).endswith("/" + rel + "/__init__.py"):
+                p = self._path_of(fid, paths)
+                if p == rel + "/__init__.py" or p.endswith("/" + rel + "/__init__.py"):
                     return fid
             return None
         if language in ("JavaScript", "TypeScript", "Vue", "Svelte"):

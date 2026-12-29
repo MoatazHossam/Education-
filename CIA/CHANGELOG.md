@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Added
+- **Dashboard: Code Dependency Map — an interactive import dependency/impact map for ordinary source code (any
+  analysed language).** The counterpart of the D365 Dependency Map, generalised to normal codebases: a new **Code Map**
+  tab draws the run's source files as nodes and the import dependencies CIA resolved between them as edges (file A
+  imports a module that resolves to file B), with the same impact-on-click (what a file imports, and what a change to it
+  could affect), per-file risk ring from CIA's static `SecurityFinding` rows, node size by connectivity, and a
+  languages legend. It reuses what the analyzers and the architecture phase already extract (`FileRecord`,
+  `ImportRecord.resolved_file_id`, `SecurityFinding`), so it works for every language whose imports CIA resolves —
+  Python, Java, JavaScript/TypeScript, C#, C/C++, PHP — with no new parsing. Over a node cap it keeps the
+  most-connected files and the ones carrying findings (count shown as "N of total") and drops any dangling edge so a
+  large repo always renders. New endpoint `GET /runs/{run_id}/code/graph[?project_id=]`
+  (`cia/architecture/graph.py:build_code_graph`). Honesty mirrors the D365 map: edges are *static* imports, not a
+  runtime call graph; dynamic imports, DI and reflection are not captured; an impact set means "may be affected"; and
+  per-file risk is a static indicator, not a verified count. Builder, route and resolver-regression tests; verified
+  end-to-end against a live dashboard in an offline Playwright harness.
+- **Import resolution now handles a project whose root directory is itself the top-level package.** When an archive's
+  top folder *is* the importable package (root `pkg`, import `pkg.app`), absolute imports previously went unresolved
+  and were counted external. The Python resolver in the architecture phase now also resolves from the root's parent and
+  matches an exact path, so these edges are recorded — improving the architecture module's module graph and execution
+  paths as well as the new Code Map (`cia/architecture/phase.py:resolve_import`).
+
 ### Fixed
 - **Dashboard: element drill-down rendered blank on a package larger than the view cap (Dynamics 365 F&O).** For a
   package with more elements than the node cap (e.g. Ledger), the element graph could emit a reference whose source

@@ -169,6 +169,7 @@ def build_element_graph(session: Session, run_id: str, package: str) -> dict[str
         return None
 
     el_in_pkg = [e for e in c["elements"] if (e.package_name or "") == package]
+    total_in_pkg = len(el_in_pkg)
     names_in_pkg = {e.name for e in el_in_pkg}
 
     # findings per element name, scoped to this package (or diagnostics with no package recorded)
@@ -176,6 +177,20 @@ def build_element_graph(session: Session, run_id: str, package: str) -> dict[str
     for d in c["diags"]:
         if d.artifact_name and (d.package_name == package or not d.package_name):
             diag_by_name[d.artifact_name].append(d)
+
+    # When the package has more elements than the node cap, keep the most-connected and the ones that
+    # carry findings, rather than an arbitrary slice, so the drilled graph stays useful for a big
+    # package (e.g. Ledger). Degree is over the declared references within the package.
+    if total_in_pkg > _EL_MAX_NODES:
+        deg: dict[str, int] = defaultdict(int)
+        for r in c["refs"]:
+            s = (r.source_name or "").split(".")[0]
+            t = (r.target_name or "").split(".")[0]
+            if s in names_in_pkg:
+                deg[s] += 1
+            if t in names_in_pkg and t != s:
+                deg[t] += 1
+        el_in_pkg = sorted(el_in_pkg, key=lambda e: (bool(diag_by_name.get(e.name)), deg.get(e.name, 0)), reverse=True)
 
     nodes: dict[str, dict[str, Any]] = {}
 
@@ -216,7 +231,10 @@ def build_element_graph(session: Session, run_id: str, package: str) -> dict[str
         in_pkg_tgt = tgt in names_in_pkg
         if tgt not in nodes and len(nodes) < _EL_MAX_NODES:
             ensure_el(tgt, in_pkg_tgt, r.target_type)
-        if tgt in nodes:
+        # Only connect two nodes that actually exist. A package larger than the node cap keeps every
+        # name in ``names_in_pkg`` but not every one as a node, so guarding the source on ``names_in_pkg``
+        # alone could emit an edge from a capped-out element and make the browser graph fail to render.
+        if src in nodes and tgt in nodes:
             edge_set.setdefault((src, tgt), {"kind": r.kind, "basis": r.basis, "confidence": r.confidence,
                                              "external": not in_pkg_tgt})
 
@@ -250,10 +268,13 @@ def build_element_graph(session: Session, run_id: str, package: str) -> dict[str
         "nodes": out_nodes,
         "edges": out_edges,
         "stats": {"elements": len(out_nodes), "edges": len(out_edges), "with_findings": with_findings,
-                  "truncated": truncated_edges or len(nodes) >= _EL_MAX_NODES},
+                  "total_in_package": total_in_pkg,
+                  "truncated": truncated_edges or total_in_pkg > _EL_MAX_NODES},
         "limitations": [
             "This is the elements of one package and the references declared between them (observed in metadata), "
             "not a runtime call graph; an element outside the package is shown only when a reference points to it.",
+            "A package with more elements than the view can show keeps the most-connected elements and the ones that "
+            "carry findings; the rest, and references to them, are left out (the count then reads 'shown of total').",
             "An impact set computed from these edges means 'may be affected', not a proof a change propagates.",
             "Per-element risk aggregates CIA static findings matched by artifact name; it is a static indicator, "
             "not a verified vulnerability count, and an element with no finding is not necessarily safe.",

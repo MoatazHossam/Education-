@@ -187,6 +187,38 @@ def test_element_graph_scopes_to_package_with_refs_and_risk(cia_home):
     assert g["stats"]["elements"] == 3 and g["stats"]["with_findings"] == 1 and g["limitations"]
 
 
+def test_element_graph_capped_drops_dangling_edges(cia_home, monkeypatch):
+    """A package larger than the node cap must not emit an edge whose source was capped out (such an
+    edge made the whole browser graph render blank). The kept nodes are the most-connected / risky."""
+    import cia.d365.graph as graph_mod
+    monkeypatch.setattr(graph_mod, "_EL_MAX_NODES", 2)
+    rid = "RUN-ELCAP"
+    with session_scope(cia_home.database_path) as s:
+        _run(s, rid)
+        s.add(D365Model(run_id=rid, package_name="BigPkg", model_name="M", is_customization=True,
+                        module_references_json="[]"))
+        # three elements, cap is 2: Hub is referenced by both others, Lonely by nobody
+        for nm in ("Hub", "Caller", "Lonely"):
+            s.add(D365Element(run_id=rid, package_name="BigPkg", model_name="M", element_type="AxClass", name=nm))
+        # Caller and Lonely both reference Hub; whichever element is capped out must not leave a dangling edge
+        s.add(D365Reference(run_id=rid, source_type="AxClass", source_name="Caller", target_type="AxClass",
+                            target_name="Hub", kind="invoke"))
+        s.add(D365Reference(run_id=rid, source_type="AxClass", source_name="Lonely", target_type="AxClass",
+                            target_name="Hub", kind="invoke"))
+        s.flush()
+        g = graph_mod.build_element_graph(s, rid, "BigPkg")
+
+    assert g is not None
+    node_ids = {n["data"]["id"] for n in g["nodes"]}
+    assert len(node_ids) <= 2
+    # Hub has the highest degree, so it is kept when capping
+    assert "Hub" in node_ids
+    # every emitted edge connects two real nodes (no dangling source/target)
+    for e in g["edges"]:
+        assert e["data"]["source"] in node_ids and e["data"]["target"] in node_ids
+    assert g["stats"]["truncated"] is True and g["stats"]["total_in_package"] == 3
+
+
 def _seed_cross_package(s, rid: str) -> None:
     """A small cross-package graph: BasePkg.PurchTable is referenced by two CustPkg artifacts, one of
     which (PurchPost) is itself referenced by CustPkg2.ReportX — so changing PurchTable reaches three

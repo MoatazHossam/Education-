@@ -74,7 +74,7 @@ CLI: `cia status <RUN-ID>` and `cia runs`.
 | Reports | generate, view, download reports; compare two runs |
 | D365 F&O | shown when the run contains Dynamics 365 F&O metadata: models/packages, elements, extensions, security graph, integrations, diagnostics |
 | Dependency Map | interactive package dependency & impact map for D365 F&O runs (see below) |
-| Code Map | interactive file-level import dependency & impact map for ordinary source code, any analysed language (see below) |
+| Code Map | interactive file-level import dependency & impact map for ordinary source code, any analysed language, with change hotspots & blast radius (see below) |
 
 **D365 F&O options** (configured in `config\cia.yaml`, see [D365_FO.md](D365_FO.md)): organisational rules
 (`d365.custom_rules_file`), a business-process catalog (`d365.process_catalog_file`), and data-driven Segregation of
@@ -130,6 +130,15 @@ intra-run import (leaf scripts, config, assets) are not drawn — the stats say 
 honesty as the D365 map: edges are *static* imports observed in the code, not a runtime call graph; dynamic imports,
 dependency injection and reflection are not captured; an impact set means "may be affected", not proof; and per-file
 risk is a static indicator, not a verified vulnerability count.
+
+Below the map, **Impact hotspots & blast radius** turns those same edges into a change-planning view for the whole run.
+**Dependency hotspots** ranks the source files by **fan-in** — how many other files import them — so the files whose
+change reaches the widest surface rise to the top (a hub with high fan-in is where a change is riskiest). Select a
+hotspot, or type any file path, and **Blast radius** traces every file that imports it directly or transitively (reverse
+reachability over the resolved imports) — the "if I change this file, what may need retesting?" set — with a per-folder
+breakdown, how many of the affected files carry static findings, and each file's **hops** (import steps) from the one you
+traced. The limits carry over: fan-in counts resolved static imports only, so it is a lower bound; an affected file "may
+be affected", it is not proof a change propagates; and the per-file risk is a static indicator, not a verified count.
 
 ## 6. Reports
 Generated automatically at the end of a run into `reports\<RUN-ID>\` (also: Reports page -> Generate, or

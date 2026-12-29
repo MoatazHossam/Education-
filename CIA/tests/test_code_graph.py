@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import cia.architecture.graph as graph_mod
-from cia.architecture.graph import build_code_graph
+from cia.architecture.graph import build_code_blast_radius, build_code_graph, build_code_hotspots
 from cia.database.models import AnalysisRun, FileRecord, ImportRecord, Project, SecurityFinding
 from cia.database.session import session_scope
 
@@ -131,3 +131,78 @@ def test_cap_keeps_connected_and_drops_dangling_edges(cia_home, monkeypatch):
         assert e["data"]["source"] in ids and e["data"]["target"] in ids  # no dangling edge
     assert g["stats"]["truncated"] is True
     assert g["stats"]["total_nodes"] == 3
+
+
+def _chain(s, rid: str) -> dict[str, int]:
+    """handlers -> app -> {db, utils} and db -> utils; so utils is the hub (fan-in 2)."""
+    a = _file(s, rid, "pkg/app.py")
+    b = _file(s, rid, "pkg/db.py")
+    u = _file(s, rid, "pkg/utils.py")
+    h = _file(s, rid, "pkg/handlers.py")
+    for src, tgt, mod in [(h, a, "pkg.app"), (a, b, "pkg.db"), (a, u, "pkg.utils"), (b, u, "pkg.utils")]:
+        s.add(ImportRecord(run_id=rid, file_id=src, module=mod, is_external=False, resolved_file_id=tgt))
+    return {"app": a, "db": b, "utils": u, "handlers": h}
+
+
+def test_hotspots_none_when_no_files(cia_home):
+    with session_scope(cia_home.database_path) as s:
+        _run(s, "RUN-HNONE")
+        s.flush()
+        assert build_code_hotspots(s, "RUN-HNONE") is None
+
+
+def test_hotspots_rank_by_fan_in(cia_home):
+    rid = "RUN-HOT"
+    with session_scope(cia_home.database_path) as s:
+        _run(s, rid)
+        _chain(s, rid)
+        s.flush()
+        d = build_code_hotspots(s, rid)
+    hs = d["hotspots"]
+    # utils (imported by app and db) ranks first by fan-in
+    assert hs[0]["file"] == "pkg/utils.py" and hs[0]["fan_in"] == 2
+    # app and db each have one dependent; handlers has none, so it is not a hotspot
+    paths = {h["file"] for h in hs}
+    assert paths == {"pkg/utils.py", "pkg/app.py", "pkg/db.py"}
+    assert "pkg/handlers.py" not in paths
+    assert d["stats"]["max_fan_in"] == 2 and d["stats"]["ranked"] == 3
+
+
+def test_blast_radius_reverse_transitive(cia_home):
+    rid = "RUN-BLAST"
+    with session_scope(cia_home.database_path) as s:
+        _run(s, rid)
+        ids = _chain(s, rid)
+        _finding(s, rid, ids["handlers"], "high")
+        s.flush()
+        d = build_code_blast_radius(s, rid, "pkg/utils.py")
+    assert d["known"] is True
+    t = d["target"]
+    assert t["file"] == "pkg/utils.py"
+    # app + db import utils directly (hops 1); handlers reaches it through app (hops 2)
+    assert t["direct_dependents"] == 2 and t["total_dependents"] == 3
+    rows = {r["file"]: r for r in d["files"]}
+    assert set(rows) == {"pkg/app.py", "pkg/db.py", "pkg/handlers.py"}
+    assert rows["pkg/app.py"]["depth"] == 1 and rows["pkg/handlers.py"]["depth"] == 2
+    assert rows["pkg/handlers.py"]["risk_band"] == "high"
+    assert d["risk"]["affected_with_findings"] == 1
+
+
+def test_blast_radius_accepts_unique_suffix(cia_home):
+    rid = "RUN-BLAST2"
+    with session_scope(cia_home.database_path) as s:
+        _run(s, rid)
+        _chain(s, rid)
+        s.flush()
+        d = build_code_blast_radius(s, rid, "utils.py")  # unique suffix match
+    assert d["known"] is True and d["target"]["file"] == "pkg/utils.py"
+
+
+def test_blast_radius_unknown_file(cia_home):
+    rid = "RUN-BLASTX"
+    with session_scope(cia_home.database_path) as s:
+        _run(s, rid)
+        _file(s, rid, "pkg/a.py")
+        s.flush()
+        d = build_code_blast_radius(s, rid, "nope/missing.py")
+    assert d["known"] is False

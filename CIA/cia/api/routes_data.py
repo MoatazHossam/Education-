@@ -750,3 +750,45 @@ def code_graph(request: Request, run_id: str, project_id: int | None = None) -> 
                     "reason": "CIA resolved no import dependencies between files in this run "
                               "(the languages present may not have import resolution, or the files have no intra-project imports)"}
         return {"available": True, "graph": graph}
+
+
+@router.get("/runs/{run_id}/code/hotspots")
+def code_hotspots(request: Request, run_id: str, project_id: int | None = None) -> dict[str, Any]:
+    """Dependency hubs: source files ranked by fan-in (widest change blast radius). Static, metadata-only."""
+    settings = get_settings(request)
+    with db(settings) as s:
+        require_run(s, run_id)
+        try:
+            from cia.architecture.graph import build_code_hotspots
+        except ImportError:
+            return {"available": False, "reason": "the code dependency-map module is not installed"}
+        try:
+            data = build_code_hotspots(s, run_id, project_id)
+        except Exception as exc:  # noqa: BLE001 - a graph error must not break the dashboard
+            return {"available": False, "reason": f"code hotspots could not be built: {type(exc).__name__}: {exc}"}
+        if not data:
+            return {"available": False, "reason": "no analysable source files were found in this run"}
+        if not data["hotspots"]:
+            return {"available": False, "reason": "CIA resolved no import dependencies between files in this run"}
+        return {"available": True, "hotspots": data}
+
+
+@router.get("/runs/{run_id}/code/blast-radius")
+def code_blast_radius(request: Request, run_id: str, file: str, project_id: int | None = None) -> dict[str, Any]:
+    """Whole-run cross-file impact set for one source file (reverse import reachability). Static, metadata-only."""
+    settings = get_settings(request)
+    with db(settings) as s:
+        require_run(s, run_id)
+        try:
+            from cia.architecture.graph import build_code_blast_radius
+        except ImportError:
+            return {"available": False, "reason": "the code dependency-map module is not installed"}
+        try:
+            data = build_code_blast_radius(s, run_id, file, project_id)
+        except Exception as exc:  # noqa: BLE001 - a graph error must not break the dashboard
+            return {"available": False, "reason": f"code blast radius could not be built: {type(exc).__name__}: {exc}"}
+        if not data:
+            return {"available": False, "reason": "no analysable source files were found in this run"}
+        if not data["known"]:
+            return {"available": False, "reason": f"no file matching '{file}' was found in this run"}
+        return {"available": True, "blast": data}

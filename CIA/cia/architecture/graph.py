@@ -22,7 +22,7 @@ count, and a file with no finding is not necessarily safe.
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import defaultdict, deque
 from typing import Any
 
 from sqlalchemy import select
@@ -63,12 +63,18 @@ def _short_module(path: str) -> str:
     return parts[-2] + "/" + parts[-1]
 
 
-def build_code_graph(session: Session, run_id: str, project_id: int | None = None) -> dict[str, Any] | None:
-    """File-level import dependency/impact/risk graph for ``run_id`` (optionally one project).
+def _top_dir(path: str) -> str:
+    """The top-level directory of a file (its 'package-like' group); '(root)' for a file at the root."""
+    parts = [p for p in path.replace("\\", "/").split("/") if p]
+    return parts[0] if len(parts) > 1 else "(root)"
 
-    Returns ``None`` when the run holds no analysable source files at all (the route turns that into a
-    graceful 'not available'); a dict with an empty ``nodes`` list when there are files but CIA
-    resolved no import edges between them in the run.
+
+def _load_files_and_edges(session: Session, run_id: str, project_id: int | None):
+    """Shared loader for the file-level dependency graph used by every builder here.
+
+    Returns ``(files, file_by_id, edge_meta, external_count, unresolved_count)`` where ``edge_meta``
+    maps a resolved ``(src_file_id, tgt_file_id)`` import to one representative ``{module, line}``.
+    ``files`` is ``None`` when the run holds no analysable source files.
     """
     fstmt = select(
         FileRecord.id, FileRecord.rel_path, FileRecord.filename, FileRecord.language,
@@ -78,20 +84,9 @@ def build_code_graph(session: Session, run_id: str, project_id: int | None = Non
         fstmt = fstmt.where(FileRecord.project_id == project_id)
     files = session.execute(fstmt).all()
     if not files:
-        return None
-
+        return None, {}, {}, {}, {}
     file_by_id = {f.id: f for f in files}
 
-    # Findings per file -> severity counts (for the risk ring).
-    sev_by_file: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    fstmt_sec = select(SecurityFinding.file_id, SecurityFinding.severity).where(SecurityFinding.run_id == run_id)
-    if project_id is not None:
-        fstmt_sec = fstmt_sec.where(SecurityFinding.project_id == project_id)
-    for fid, sev in session.execute(fstmt_sec).all():
-        if fid in file_by_id:
-            sev_by_file[fid][(sev or "info").lower()] += 1
-
-    # Imports -> resolved intra-run edges, plus external / unresolved counts per file.
     istmt = select(
         ImportRecord.file_id, ImportRecord.resolved_file_id, ImportRecord.is_external,
         ImportRecord.module, ImportRecord.line,
@@ -109,12 +104,40 @@ def build_code_graph(session: Session, run_id: str, project_id: int | None = Non
             external_count[src] += 1
             continue
         if tgt is None:
-            # Looks internal to the analyzer but CIA could not pin it to a file in this run.
             unresolved_count[src] += 1
             continue
         if tgt == src or tgt not in file_by_id:
             continue
         edge_meta.setdefault((src, tgt), {"module": module or "", "line": line})
+    return files, file_by_id, edge_meta, external_count, unresolved_count
+
+
+def _findings_by_file(session: Session, run_id: str, project_id: int | None,
+                      file_by_id: dict[int, Any]) -> dict[int, dict[str, int]]:
+    """Static ``SecurityFinding`` severities grouped per file id (for the risk ring / rollups)."""
+    sev_by_file: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    stmt = select(SecurityFinding.file_id, SecurityFinding.severity).where(SecurityFinding.run_id == run_id)
+    if project_id is not None:
+        stmt = stmt.where(SecurityFinding.project_id == project_id)
+    for fid, sev in session.execute(stmt).all():
+        if fid in file_by_id:
+            sev_by_file[fid][(sev or "info").lower()] += 1
+    return sev_by_file
+
+
+def build_code_graph(session: Session, run_id: str, project_id: int | None = None) -> dict[str, Any] | None:
+    """File-level import dependency/impact/risk graph for ``run_id`` (optionally one project).
+
+    Returns ``None`` when the run holds no analysable source files at all (the route turns that into a
+    graceful 'not available'); a dict with an empty ``nodes`` list when there are files but CIA
+    resolved no import edges between them in the run.
+    """
+    files, file_by_id, edge_meta, external_count, unresolved_count = _load_files_and_edges(session, run_id, project_id)
+    if not files:
+        return None
+
+    # Findings per file -> severity counts (for the risk ring).
+    sev_by_file = _findings_by_file(session, run_id, project_id, file_by_id)
 
     # Degree over resolved edges (drives node selection under the cap, and node size in the UI).
     fan_out: dict[int, int] = defaultdict(int)
@@ -212,5 +235,149 @@ def build_code_graph(session: Session, run_id: str, project_id: int | None = Non
             "verified vulnerability count, and a file with no finding is not necessarily safe.",
             "Files with no resolved intra-run import (leaf scripts, config, assets) are not drawn; the "
             "stats report how many were left out as isolated.",
+        ],
+    }
+
+
+_BAND_ORDER = {"high": 3, "medium": 2, "low": 1, "none": 0}
+_BLAST_MAX_FILES = 400
+
+
+def build_code_hotspots(session: Session, run_id: str, project_id: int | None = None,
+                        limit: int = 25) -> dict[str, Any] | None:
+    """Dependency hubs: source files ranked by **fan-in** — how many other files import them — so the
+    files whose change reaches the widest surface to the top.
+
+    Returns ``None`` when the run holds no analysable source files; a dict with an empty ``hotspots``
+    list when CIA resolved no import edges between files. Static and metadata-only, same honesty as the
+    Code Map: edges are resolved imports, not a runtime call graph.
+    """
+    files, file_by_id, edge_meta, _external, _unresolved = _load_files_and_edges(session, run_id, project_id)
+    if files is None:
+        return None
+
+    dependents_of: dict[int, set[int]] = defaultdict(set)
+    deps_of: dict[int, set[int]] = defaultdict(set)
+    for (src, tgt) in edge_meta:
+        dependents_of[tgt].add(src)
+        deps_of[src].add(tgt)
+    sev_by_file = _findings_by_file(session, run_id, project_id, file_by_id)
+
+    ranked = [fid for fid in file_by_id if dependents_of.get(fid)]
+    ranked.sort(key=lambda fid: (len(dependents_of[fid]), sum(sev_by_file.get(fid, {}).values())), reverse=True)
+
+    hotspots = []
+    for fid in ranked[:limit]:
+        f = file_by_id[fid]
+        sev = dict(sev_by_file.get(fid, {}))
+        hotspots.append({
+            "file": f.rel_path,
+            "label": _short_module(f.rel_path),
+            "language": (f.language or "other").lower(),
+            "fan_in": len(dependents_of[fid]),
+            "fan_out": len(deps_of.get(fid, ())),
+            "findings": sum(sev.values()),
+            "risk_band": _risk_band(sev),
+        })
+
+    return {
+        "hotspots": hotspots,
+        "stats": {
+            "ranked": len(ranked),
+            "shown": len(hotspots),
+            "files": len(files),
+            "max_fan_in": max((len(v) for v in dependents_of.values()), default=0),
+        },
+        "limitations": [
+            "Fan-in counts the files that statically import a file (resolved imports), not runtime calls; "
+            "a high fan-in means a change there reaches many files, so it is a change-risk signal.",
+            "Imports CIA could not resolve to a file in this run, and dynamic/reflection wiring, are not "
+            "counted, so fan-in is a lower bound.",
+            "Per-file risk aggregates CIA static findings; it is a static indicator, not a verified count.",
+        ],
+    }
+
+
+def build_code_blast_radius(session: Session, run_id: str, file: str,
+                            project_id: int | None = None) -> dict[str, Any] | None:
+    """Whole-run impact set for one file: every file that imports it directly or transitively (reverse
+    reachability over resolved imports) — the "if I change this file, what may need retesting?" view.
+
+    ``file`` is a repo-relative path (exact, or a unique suffix match for convenience). Returns ``None``
+    when the run holds no source files; a dict with ``known: False`` when the path matches no file.
+    Static and metadata-only: a dependent "may be affected", it is not proof a change propagates.
+    """
+    files, file_by_id, edge_meta, _external, _unresolved = _load_files_and_edges(session, run_id, project_id)
+    if files is None:
+        return None
+
+    by_path = {f.rel_path: f.id for f in files}
+    target_id = by_path.get(file)
+    if target_id is None:
+        matches = [f.id for f in files if f.rel_path.endswith("/" + file) or f.rel_path == file]
+        if len(matches) == 1:
+            target_id = matches[0]
+    if target_id is None:
+        return {"known": False, "target": {"file": file, "total_dependents": 0, "direct_dependents": 0}}
+
+    dependents_of: dict[int, set[int]] = defaultdict(set)
+    for (src, tgt) in edge_meta:
+        dependents_of[tgt].add(src)
+    sev_by_file = _findings_by_file(session, run_id, project_id, file_by_id)
+
+    # reverse BFS: who depends on the target, directly and transitively
+    depth = {target_id: 0}
+    queue: deque[int] = deque([target_id])
+    while queue:
+        cur = queue.popleft()
+        for dep in dependents_of.get(cur, ()):
+            if dep not in depth:
+                depth[dep] = depth[cur] + 1
+                queue.append(dep)
+    affected = [fid for fid in depth if fid != target_id]
+
+    band_of = {fid: _risk_band(sev_by_file.get(fid, {})) for fid in affected}
+    by_dir: dict[str, dict[str, int]] = defaultdict(lambda: {"count": 0, "with_findings": 0})
+    affected_with_findings = 0
+    for fid in affected:
+        d = _top_dir(file_by_id[fid].rel_path)
+        by_dir[d]["count"] += 1
+        if sev_by_file.get(fid):
+            by_dir[d]["with_findings"] += 1
+            affected_with_findings += 1
+
+    affected.sort(key=lambda fid: (depth[fid], -_BAND_ORDER[band_of[fid]], file_by_id[fid].rel_path))
+    rows = []
+    for fid in affected[:_BLAST_MAX_FILES]:
+        f = file_by_id[fid]
+        sev = dict(sev_by_file.get(fid, {}))
+        rows.append({
+            "file": f.rel_path, "label": _short_module(f.rel_path), "dir": _top_dir(f.rel_path),
+            "language": (f.language or "other").lower(), "depth": depth[fid],
+            "findings": sum(sev.values()), "risk_band": band_of[fid],
+        })
+
+    tf = file_by_id[target_id]
+    tsev = dict(sev_by_file.get(target_id, {}))
+    return {
+        "known": True,
+        "target": {
+            "file": tf.rel_path, "label": _short_module(tf.rel_path), "language": (tf.language or "other").lower(),
+            "findings": sum(tsev.values()), "risk_band": _risk_band(tsev),
+            "direct_dependents": len(dependents_of.get(target_id, ())), "total_dependents": len(affected),
+        },
+        "by_dir": sorted(({"dir": k, **v} for k, v in by_dir.items()), key=lambda x: -x["count"]),
+        "files": rows,
+        "files_truncated": max(0, len(affected) - len(rows)),
+        "risk": {"affected_with_findings": affected_with_findings},
+        "truncated": len(affected) > len(rows),
+        "limitations": [
+            "The impact set is every file that imports the target directly or transitively (reverse "
+            "reachability over resolved imports); a file in it 'may be affected', it is not proof a change "
+            "propagates to it.",
+            "Static imports only — dynamic imports, dependency injection and reflection are not followed, "
+            "and an import CIA could not resolve is not counted, so the set can be incomplete.",
+            "'Hops' is the number of import steps from the target. Per-file risk is a static indicator, "
+            "not a verified vulnerability count.",
         ],
     }

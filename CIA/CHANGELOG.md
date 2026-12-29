@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- **Code Map: Impact hotspots & blast radius — a whole-run change-planning view, built from the same resolved import
+  edges.** Below the Code Map, **Dependency hotspots** ranks the run's source files by fan-in (how many files import
+  them), surfacing the hubs where a change reaches the widest surface; selecting a hotspot — or typing any file path —
+  traces its **blast radius**: every file that imports it directly or transitively (reverse reachability over resolved
+  imports), with a per-folder breakdown, how many affected files carry static findings, and each file's hop distance.
+  New endpoints `GET /runs/{run_id}/code/hotspots` and `GET /runs/{run_id}/code/blast-radius?file=`
+  (`cia/architecture/graph.py:build_code_hotspots`, `build_code_blast_radius`); the file/edge loading is now shared
+  with `build_code_graph`. Same honesty: fan-in counts resolved *static* imports only (a lower bound), an affected file
+  "may be affected" (not proof a change propagates), and per-file risk is a static indicator, not a verified count.
+  Builder and route tests; verified end-to-end against a live dashboard in an offline Playwright harness.
 - **Dashboard: Code Dependency Map — an interactive import dependency/impact map for ordinary source code (any
   analysed language).** The counterpart of the D365 Dependency Map, generalised to normal codebases: a new **Code Map**
   tab draws the run's source files as nodes and the import dependencies CIA resolved between them as edges (file A

@@ -74,6 +74,7 @@ Samples generated from the synthetic sample archive are in [`samples/`](samples/
 | [ROADMAP](docs/ROADMAP.md) | next-steps plan: detection depth, external benchmark, GTM — ordered by impact |
 | [PRICING](docs/PRICING.md) | GTM working doc: proposed tiers (free CLI / paid dashboard / D365 add-on / consultancy) and the sample-report funnel |
 | [D365_POSITIONING](docs/D365_POSITIONING.md) | GTM working doc: why the D365 F&O module is distinctive, where it fits (a complement, not a competitor), and how to lead with it |
+| [ONE_PAGER](docs/ONE_PAGER.en.md) ([العربية](docs/ONE_PAGER.ar.md)) | a client-facing one-page summary of what CIA is, what it does and its honesty posture (EN + AR) |
 | [BENCHMARK](docs/BENCHMARK.md) | measuring detection precision/recall on a labelled corpus (`cia benchmark`) |
 | [OWASP_BENCHMARK](docs/OWASP_BENCHMARK.md) | CIA scored on the external OWASP Benchmark (Java) — an honest independent number (`scripts/owasp_benchmark.py`) |
 | [COVERAGE](docs/COVERAGE.md) | which CWE Top 25 / OWASP Top 10 weaknesses CIA has a detector for (`cia coverage`) |

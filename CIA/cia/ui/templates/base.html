@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="cia-token" content="{{ api_token }}">
   <title>{{ title }} · CIA</title>
+  <!-- Loaded before the stylesheets so the saved colour theme applies before first paint (no flash).
+       Must be an external file: the dashboard CSP is `script-src 'self'` (no inline scripts). -->
+  <script src="/static/js/theme.js?v={{ static_v() }}"></script>
   <link rel="stylesheet" href="/static/vendor/bootstrap.min.css?v={{ static_v() }}">
   <link rel="stylesheet" href="/static/css/cia.css?v={{ static_v() }}">
 </head>
@@ -26,6 +29,17 @@
         <li class="nav-item"><a class="nav-link{% if page == 'coverage' %} active{% endif %}" href="/coverage">Coverage</a></li>
       </ul>
       <span class="navbar-text small text-white-50">v{{ version }} · local only · AI {{ 'enabled' if ai_enabled else 'off' }}</span>
+      <div class="dropdown ms-lg-3 mt-2 mt-lg-0">
+        <button class="btn btn-sm btn-outline-light dropdown-toggle" type="button" id="cia-theme-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Choose colour theme">
+          <span aria-hidden="true">&#127912;</span> <span class="d-lg-none d-xl-inline">Theme</span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="cia-theme-btn">
+          <li><h6 class="dropdown-header">Colour theme</h6></li>
+          <li><button class="dropdown-item cia-theme-opt" type="button" data-theme-value="light">Light</button></li>
+          <li><button class="dropdown-item cia-theme-opt" type="button" data-theme-value="dark">Dark</button></li>
+          <li><button class="dropdown-item cia-theme-opt" type="button" data-theme-value="high-contrast">High contrast</button></li>
+        </ul>
+      </div>
     </div>
   </div>
 </nav>

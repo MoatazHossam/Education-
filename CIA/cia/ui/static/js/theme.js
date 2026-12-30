@@ -3,7 +3,7 @@
    Must be an external file: the dashboard CSP is `script-src 'self'` (no inline scripts).
    Themes: light (default), dark, high-contrast. Bootstrap components follow data-bs-theme. */
 (function () {
-  var THEMES = ["light", "dark", "high-contrast"];
+  var THEMES = ["light", "teal", "dark", "high-contrast"];
   var root = document.documentElement;
 
   function resolve(t) {

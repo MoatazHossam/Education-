@@ -58,6 +58,23 @@
   --cia-dropzone-bg: #ffffff;
   --cia-dropzone-drag: #dbe9ff;
 }
+/* Teal (CIA): a light theme tinted to match the CIA logo's blue -> turquoise gradient. */
+[data-theme="teal"] {
+  --cia-accent: #0a8f8f;
+  --cia-bg: #f0f9f9;
+  --cia-text: #10353a;
+  --cia-muted: #47696a;
+  --cia-heading: #0b4a4f;
+  --cia-surface: #ffffff;
+  --cia-border: #cfe6e6;
+  --cia-border-soft: #e3f1f1;
+  --cia-code: #0a7373;
+  --cia-chart-text: #10353a;
+  --cia-mermaid-bg: #ffffff;
+  --cia-dropzone-border: #7fc4c4;
+  --cia-dropzone-bg: #f3fbfb;
+  --cia-dropzone-drag: #d7f0f0;
+}
 body { background: var(--cia-bg); color: var(--cia-text); }
 .skip-link { position: absolute; left: 1rem; top: .5rem; z-index: 2000; background: var(--cia-surface); color: var(--cia-text); padding: .25rem .5rem; }
 .cia-navbar { background: var(--cia-ink); --bs-navbar-color: rgba(255,255,255,.85); --bs-navbar-hover-color: #fff;
@@ -66,6 +83,8 @@ body { background: var(--cia-bg); color: var(--cia-text); }
 .cia-navbar .navbar-text { color: rgba(255,255,255,.75) !important; }
 .cia-navbar .navbar-toggler { border-color: rgba(255,255,255,.5); }
 .cia-navbar .navbar-toggler-icon { filter: invert(1); }
+/* Teal theme: give the navbar the same blue -> turquoise gradient as the CIA logo. */
+[data-theme="teal"] .cia-navbar { background: linear-gradient(135deg, #0d7377, #00a6a6); }
 /* Theme picker: the dropdown menu sits on a normal surface, not the dark navbar. */
 #cia-theme-btn { white-space: nowrap; }
 .cia-theme-opt.active::after { content: " \2713"; }

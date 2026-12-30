@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Added
+- **Dashboard: colour-theme picker.** A **Theme** button in the navbar switches the whole dashboard between
+  **Light** (default), **Dark** and **High contrast**; the choice is saved in the browser (`localStorage`) and applied
+  before first paint, so it survives reloads without a flash, and a first-time visitor inherits the operating system's
+  light/dark preference. Dark mode also sets Bootstrap's `data-bs-theme`, so its own components recolour. Themeable
+  colours now flow from CSS variables in `cia/ui/static/css/cia.css`; the picker logic lives in
+  `cia/ui/static/js/theme.js` (an external file — the dashboard CSP is `script-src 'self'`, so inline scripts are
+  blocked). Diagrams (mermaid) and the dependency/code graphs keep legible canvases in every theme. Stays fully local:
+  no network, no new dependency. Verified in all three themes against a live dashboard in an offline Playwright harness.
 - **Code Map: symbol-level drill-down — "Inside the file".** Select a file node and press *Inspect functions & classes*
   to open a per-file structure-and-risk view: the classes and functions/methods CIA extracted (methods nested under
   their class), each with its line range, complexity, parameter count and the static findings that fall inside its line

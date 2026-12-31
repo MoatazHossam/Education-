@@ -273,6 +273,106 @@ def test_d365_package_detected(cia_home, run_pipeline_for, make_zip):
     assert _files(cia_home, run_id)["Metadata/CiaxPkg/CiaxModel/AxClass/CiaxHelper.xml"].language == "X++"
 
 
+def _count_files(settings, run_id):
+    from sqlalchemy import func
+
+    with session_scope(settings.database_path) as s:
+        return s.execute(select(func.count(FileRecord.id)).where(FileRecord.run_id == run_id)).scalar_one()
+
+
+def test_walk_releases_write_lock_between_batches(cia_home, run_pipeline_for, tmp_path):
+    """Regression: the directory walk must commit each file batch in its own short transaction so the
+    write lock is released between batches. Before the fix the whole walk ran inside one open
+    transaction, so the per-batch progress/heartbeat write (on a separate connection) blocked and
+    eventually failed with 'database is locked' on large trees."""
+    import sqlite3
+
+    from cia.inventory.phase import _walk_directory
+    from cia.services.context import PipelineContext
+    from cia.services.pipeline import ensure_phase_rows
+
+    src = tmp_path / "many"
+    src.mkdir()
+    for i in range(50):
+        (src / f"f{i:02d}.py").write_text("x = 1\n", encoding="utf-8")
+
+    run_id = run_pipeline_for(src, phases=["validation", "extraction"])
+    cia_home.analysis.db_batch_size = 10
+    ctx = PipelineContext(cia_home, run_id)
+    ensure_phase_rows(ctx)
+    ctx.current_phase = "inventory"
+
+    db = str(cia_home.database_path)
+    results = {"ok": 0, "locked": 0}
+
+    def probe_concurrent_write() -> None:
+        # Stand in for the real progress/heartbeat writer, which uses a *separate* connection.
+        con = sqlite3.connect(db, timeout=0)
+        try:
+            con.execute("PRAGMA busy_timeout=1000")
+            con.execute("UPDATE analysis_runs SET heartbeat_at=? WHERE id=?", ("2026-01-01T00:00:00", run_id))
+            con.commit()
+            results["ok"] += 1
+        except sqlite3.OperationalError as exc:
+            if "locked" in str(exc).lower():
+                results["locked"] += 1
+            else:
+                raise
+        finally:
+            con.close()
+
+    orig_progress = ctx.progress
+
+    def progress(*a, **k):
+        probe_concurrent_write()
+        return orig_progress(*a, **k)
+
+    ctx.progress = progress  # type: ignore[method-assign]
+    _walk_directory(ctx)
+
+    assert results["ok"] >= 1, "walk never yielded the lock to a concurrent writer"
+    assert results["locked"] == 0, "concurrent write hit 'database is locked' — the walk held the lock across batches"
+    assert (ctx.outputs_dir / "inventory_walk_complete").exists()
+    assert _count_files(cia_home, run_id) == 50
+
+
+def test_walk_resume_after_interrupted_attempt_is_not_truncated(cia_home, run_pipeline_for, tmp_path):
+    """A walk interrupted part-way leaves rows but no completion marker. Re-walking must discard the
+    partial rows and register every file exactly once — never skip (truncate) or duplicate them."""
+    from cia.inventory.phase import _walk_directory
+    from cia.services.context import PipelineContext
+    from cia.services.pipeline import ensure_phase_rows
+
+    src = tmp_path / "proj"
+    src.mkdir()
+    for i in range(5):
+        (src / f"f{i}.py").write_text("x = 1\n", encoding="utf-8")
+
+    run_id = run_pipeline_for(src, phases=["validation", "extraction"])
+    ctx = PipelineContext(cia_home, run_id)
+    ensure_phase_rows(ctx)
+    ctx.current_phase = "inventory"
+
+    _walk_directory(ctx)
+    marker = ctx.outputs_dir / "inventory_walk_complete"
+    assert marker.exists() and _count_files(cia_home, run_id) == 5
+
+    # A second call once complete is a no-op (idempotent) — files are not duplicated.
+    _walk_directory(ctx)
+    assert _count_files(cia_home, run_id) == 5
+
+    # Simulate a crashed earlier attempt: a stray partial row and no marker.
+    with session_scope(cia_home.database_path) as s:
+        s.add(FileRecord(run_id=run_id, rel_path="stale/partial.py", filename="partial.py", extraction_status="not_applicable", inventory_status="pending", analysis_status="pending"))
+    marker.unlink()
+
+    _walk_directory(ctx)
+    assert marker.exists()
+    files = _files(cia_home, run_id)
+    assert "stale/partial.py" not in files  # partial row cleared
+    assert _count_files(cia_home, run_id) == 5  # every real file registered once, no duplicates
+
+
 def test_readme_source_uses_real_file_name_on_case_insensitive_filesystems(cia_home, run_pipeline_for, make_zip, monkeypatch):
     """Windows regression: Path('readme.md').exists() is True for README.md there, and the guessed lowercase name
     must not end up in the evidence (it would not match the inventoried path)."""

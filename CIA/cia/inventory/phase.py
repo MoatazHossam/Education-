@@ -12,9 +12,10 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 
 from cia.core.constants import AnalysisStatus, ExtractionStatus, InventoryStatus
+from cia.core.timeutil import utcnow
 from cia.database.models import FileRecord
 from cia.inventory import policy
 from cia.inventory.filetypes import detect_type, split_ext
@@ -25,51 +26,65 @@ from cia.services.context import PipelineContext
 
 def _walk_directory(ctx: PipelineContext) -> None:
     root = ctx.extraction_root
+    # A marker written only after the whole walk has committed distinguishes "walk finished" from
+    # "walk interrupted part-way". Each file batch is committed in its own short transaction (below) so
+    # the write lock is released between batches; without this marker a partial walk left by a crashed
+    # attempt would look "already registered" and be skipped, truncating the inventory on resume.
+    marker = ctx.outputs_dir / "inventory_walk_complete"
     with ctx.session() as s:
         have = s.execute(select(func.count(FileRecord.id)).where(FileRecord.run_id == ctx.run_id)).scalar_one()
     if have:
-        return  # already registered by an earlier attempt
+        if marker.exists():
+            return  # fully registered by an earlier attempt
+        # An earlier attempt was interrupted mid-walk: discard its partial rows and walk again cleanly.
+        with ctx.session() as s:
+            s.execute(delete(FileRecord).where(FileRecord.run_id == ctx.run_id))
     batch: list[dict] = []
     events: list[dict] = []
     count = 0
     limit = ctx.settings.limits.max_file_count
     stack = [root]
-    with ctx.session() as s:
-        while stack:
-            ctx.cancel.check()
-            d = stack.pop()
+    while stack:
+        ctx.cancel.check()
+        d = stack.pop()
+        try:
+            entries = list(os.scandir(d))
+        except OSError as exc:
+            rel_d = Path(d).relative_to(root).as_posix() if Path(d) != root else ""
+            events.append({"level": "error", "code": "walk_failed", "message": f"cannot list directory: {exc}", "path": rel_d})
+            continue
+        for e in sorted(entries, key=lambda x: x.name):
+            rel = Path(e.path).relative_to(root).as_posix()
             try:
-                entries = list(os.scandir(d))
+                if e.is_symlink():
+                    batch.append(_dir_row(ctx, rel, 0, None, ExtractionStatus.BLOCKED, "symbolic link not followed (link escape protection)"))
+                    events.append({"level": "warning", "code": "symlink", "message": "symbolic link not followed", "path": rel})
+                    continue
+                if e.is_dir(follow_symlinks=False):
+                    stack.append(e.path)
+                    continue
+                st = e.stat(follow_symlinks=False)
+                batch.append(_dir_row(ctx, rel, st.st_size, datetime.fromtimestamp(st.st_mtime), ExtractionStatus.NOT_APPLICABLE, None))
             except OSError as exc:
-                rel_d = Path(d).relative_to(root).as_posix() if Path(d) != root else ""
-                events.append({"level": "error", "code": "walk_failed", "message": f"cannot list directory: {exc}", "path": rel_d})
-                continue
-            for e in sorted(entries, key=lambda x: x.name):
-                rel = Path(e.path).relative_to(root).as_posix()
-                try:
-                    if e.is_symlink():
-                        batch.append(_dir_row(ctx, rel, 0, None, ExtractionStatus.BLOCKED, "symbolic link not followed (link escape protection)"))
-                        events.append({"level": "warning", "code": "symlink", "message": "symbolic link not followed", "path": rel})
-                        continue
-                    if e.is_dir(follow_symlinks=False):
-                        stack.append(e.path)
-                        continue
-                    st = e.stat(follow_symlinks=False)
-                    batch.append(_dir_row(ctx, rel, st.st_size, datetime.fromtimestamp(st.st_mtime), ExtractionStatus.NOT_APPLICABLE, None))
-                except OSError as exc:
-                    batch.append(_dir_row(ctx, rel, 0, None, ExtractionStatus.FAILED, f"cannot stat: {exc}"))
-                    events.append({"level": "error", "code": "stat_failed", "message": str(exc), "path": rel})
-                count += 1
-                if count > limit:
-                    from cia.core.errors import ArchiveValidationError
+                batch.append(_dir_row(ctx, rel, 0, None, ExtractionStatus.FAILED, f"cannot stat: {exc}"))
+                events.append({"level": "error", "code": "stat_failed", "message": str(exc), "path": rel})
+            count += 1
+            if count > limit:
+                from cia.core.errors import ArchiveValidationError
 
-                    raise ArchiveValidationError(f"directory contains more than limits.max_file_count ({limit}) files")
-                if len(batch) >= ctx.settings.analysis.db_batch_size:
+                raise ArchiveValidationError(f"directory contains more than limits.max_file_count ({limit}) files")
+            if len(batch) >= ctx.settings.analysis.db_batch_size:
+                # Commit each batch in its own short transaction so the write lock is not held across
+                # the whole walk; otherwise the progress/heartbeat write below (a separate connection)
+                # blocks on it and fails with "database is locked" on large trees.
+                with ctx.session() as s:
                     ctx.bulk_insert(s, FileRecord, batch)
-                    batch = []
-                    ctx.progress(message=f"registered {count} files", done=0)
+                batch = []
+                ctx.progress(message=f"registered {count} files", done=0)
+    with ctx.session() as s:
         ctx.bulk_insert(s, FileRecord, batch)
         ctx.events_bulk(s, events)
+    marker.write_text(utcnow().isoformat(), encoding="utf-8")
 
 
 def _dir_row(ctx: PipelineContext, rel: str, size: int, mtime: datetime | None, status: str, reason: str | None) -> dict:

@@ -62,9 +62,9 @@
   <div class="col-12 col-xl-5">
     <section class="card shadow-sm h-100" aria-labelledby="previous-title">
       <div class="card-body">
-        <h2 class="h5 card-title" id="previous-title">Previous analyses</h2>
+        <h2 class="h5 card-title" id="previous-title">Previous analyses{% if runs_total %} <span class="text-body-secondary fw-normal">({{ runs_total }})</span>{% endif %}</h2>
         {% if runs %}
-        <div class="table-responsive">
+        <div class="table-responsive runs-scroll" id="runs-scroll" data-total="{{ runs_total }}" data-page-size="{{ runs_page_size }}">
           <table class="table table-sm align-middle mb-0">
             <thead><tr><th scope="col">Run</th><th scope="col">Status</th><th scope="col">Coverage</th><th scope="col">Source</th><th scope="col" class="text-end">Actions</th></tr></thead>
             <tbody id="runs-tbody">
@@ -80,6 +80,7 @@
             </tbody>
           </table>
         </div>
+        <div id="runs-more" class="small text-body-secondary mt-2" aria-live="polite"></div>
         {% else %}
         <p class="text-body-secondary mb-0">No analyses yet. Start one on the left, or from PowerShell: <code>cia analyze "D:\Archives\portfolio.zip"</code></p>
         {% endif %}

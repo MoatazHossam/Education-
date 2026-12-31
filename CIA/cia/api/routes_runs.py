@@ -183,10 +183,13 @@ def health(request: Request) -> dict[str, Any]:
 
 
 @router.get("/runs")
-def list_runs(request: Request, limit: int = 100) -> dict[str, Any]:
+def list_runs(request: Request, limit: int = 100, offset: int = 0) -> dict[str, Any]:
     settings = get_settings(request)
     run_service.reconcile_stale_runs(settings)
-    return {"runs": run_service.list_runs(settings, min(max(limit, 1), 500))}
+    limit = min(max(limit, 1), 500)
+    offset = max(offset, 0)
+    runs = run_service.list_runs(settings, limit, offset)
+    return {"runs": runs, "total": run_service.count_runs(settings), "offset": offset, "limit": limit}
 
 
 @router.get("/runs/{run_id}")

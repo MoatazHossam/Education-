@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- **Dashboard: "Previous analyses" lists every run, not just the latest 50.** The panel now shows the total run count
+  in its heading, scrolls within a fixed height (sticky header), and lazy-loads the rest of the runs as you scroll —
+  so you can page through the whole history instead of being capped at 50. The `GET /api/runs` endpoint gained an
+  `offset` parameter and now returns `total`; a new `run_service.count_runs` backs the count. The first page is still
+  server-rendered (works without JS); the delete action is event-delegated so rows loaded on scroll behave the same.
 - **Dashboard: colour-theme picker.** A **Theme** button in the navbar switches the whole dashboard between
   **Light** (default), **Teal (CIA)** — a light theme tinted to match the logo's blue→turquoise gradient, which it also
   gives the navbar — **Dark** and **High contrast**; the choice is saved in the browser (`localStorage`) and applied

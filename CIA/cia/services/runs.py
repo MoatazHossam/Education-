@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import OperationalError
 
 from cia.core.config import CIASettings
@@ -176,14 +176,25 @@ def prepare_resume(settings: CIASettings, run_id: str) -> None:
         run.cancel_requested = False
 
 
-def list_runs(settings: CIASettings, limit: int = 100) -> list[dict[str, Any]]:
+def list_runs(settings: CIASettings, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
     init_db(settings.database_path)
     with session_scope(settings.database_path) as s:
         rows = s.execute(
             select(AnalysisRun).where(AnalysisRun.status != RunStatus.DELETING)
-            .order_by(AnalysisRun.created_at.desc()).limit(limit)
+            .order_by(AnalysisRun.created_at.desc()).offset(max(0, offset)).limit(limit)
         ).scalars().all()
         return [run_summary(r) for r in rows]
+
+
+def count_runs(settings: CIASettings) -> int:
+    """Total runs that list_runs pages through (excludes runs currently being deleted)."""
+    init_db(settings.database_path)
+    with session_scope(settings.database_path) as s:
+        return int(
+            s.execute(
+                select(func.count()).select_from(AnalysisRun).where(AnalysisRun.status != RunStatus.DELETING)
+            ).scalar_one()
+        )
 
 
 def run_summary(r: AnalysisRun) -> dict[str, Any]:

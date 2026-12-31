@@ -163,5 +163,8 @@ pre.evidence .ln.masked .t { color: #f2cc60; }
 .cia-toast { background: #14213d; color: #fff; border-radius: .5rem; padding: .6rem .8rem; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
 .cia-toast.error { background: #8b1a1a; }
 .table td, .table th { vertical-align: middle; }
+/* Previous-analyses list: scroll through all runs with a sticky header. */
+.runs-scroll { max-height: 60vh; overflow-y: auto; }
+.runs-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--cia-surface); }
 .text-break-all { word-break: break-all; }
 code { color: var(--cia-code); }

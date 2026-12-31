@@ -59,6 +59,15 @@
   paths as well as the new Code Map (`cia/architecture/phase.py:resolve_import`).
 
 ### Fixed
+- **Inventory phase failed with "database is locked" on large source trees.** The directory walk registered every file
+  inside one long-held write transaction and emitted per-batch progress/heartbeat updates on a *separate* connection,
+  which then blocked on that transaction's write lock and, after the 60 s busy-timeout, failed with
+  `sqlite3.OperationalError: database is locked` (seen as "registered N files" errors on the Analysis-progress page for
+  runs of several thousand files, especially on Windows). The walk now commits each file batch in its own short
+  transaction, so the write lock is released between batches and progress/heartbeat writes (and the dashboard) no longer
+  contend. Resume stays correct: a completion marker (`outputs/inventory_walk_complete`) distinguishes a finished walk
+  from one interrupted part-way, and an interrupted walk's partial rows are discarded and re-registered rather than
+  skipped (`cia/inventory/phase.py:_walk_directory`).
 - **Dashboard: element drill-down rendered blank on a package larger than the view cap (Dynamics 365 F&O).** For a
   package with more elements than the node cap (e.g. Ledger), the element graph could emit a reference whose source
   element had been capped out, which made the browser graph throw and render nothing. The builder now only connects two

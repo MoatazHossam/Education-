@@ -340,6 +340,27 @@ def test_mark_run_deleting_hides_run_immediately(cia_home, make_zip):
         assert s.get(AnalysisRun, run_id).status == RunStatus.DELETING
 
 
+def test_list_runs_pagination_pages_through_all(cia_home, make_zip):
+    """The runs listing pages through every run via offset, and count_runs reports the true total."""
+    from cia.services.runs import count_runs, create_run, list_runs, mark_run_deleting
+
+    ids = [create_run(cia_home, make_zip({"x/a.py": "a = %d\n" % i})) for i in range(5)]
+    assert count_runs(cia_home) == 5
+    # Page through in chunks of 2 using offset; the union must cover every run with no duplicates.
+    seen: list[str] = []
+    for off in (0, 2, 4):
+        page = list_runs(cia_home, 2, off)
+        assert len(page) <= 2
+        seen.extend(r["id"] for r in page)
+    assert sorted(seen) == sorted(ids)
+    assert len(seen) == len(set(seen))  # no run appears on two pages
+    assert list_runs(cia_home, 50, 100) == []  # offset past the end yields nothing
+    # A run being deleted drops out of both the count and the pages.
+    mark_run_deleting(cia_home, ids[0])
+    assert count_runs(cia_home) == 4
+    assert all(r["id"] != ids[0] for r in list_runs(cia_home, 50))
+
+
 def test_mark_run_deleting_refuses_active_run(cia_home, make_zip):
     import os
 

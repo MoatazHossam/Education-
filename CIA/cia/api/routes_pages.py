@@ -71,8 +71,11 @@ def _render(request: Request, template: str, ctx: dict[str, Any]) -> HTMLRespons
 def home(request: Request) -> HTMLResponse:
     settings = get_settings(request)
     run_service.reconcile_stale_runs(settings)
-    runs = run_service.list_runs(settings, 50)
-    return _render(request, "home.html", _ctx(request, "home", "Home", runs=runs, workspace_default=str(settings.workspace_dir),
+    page_size = 50
+    runs = run_service.list_runs(settings, page_size)
+    runs_total = run_service.count_runs(settings)
+    return _render(request, "home.html", _ctx(request, "home", "Home", runs=runs, runs_total=runs_total,
+                                              runs_page_size=page_size, workspace_default=str(settings.workspace_dir),
                                               max_upload=settings.limits.max_archive_size_bytes))
 
 

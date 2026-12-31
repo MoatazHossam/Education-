@@ -203,19 +203,78 @@
         .catch(function (e) { status.textContent = e.message; $("btn-start").disabled = false; });
     });
 
-    // Delete a previous run (removes its findings, reports and workspace files).
-    Array.prototype.forEach.call(document.querySelectorAll(".btn-del-run"), function (btn) {
-      btn.addEventListener("click", function () {
-        var id = btn.getAttribute("data-run");
-        if (!window.confirm("Delete run " + id + "?\n\nThis permanently removes its findings, reports and extracted files. It cannot be undone.")) return;
-        btn.disabled = true;
-        api("DELETE", "/api/runs/" + encodeURIComponent(id)).then(function () {
-          toast("Deleted run " + id + ".");
-          var row = btn.closest("tr"), body = $("runs-tbody");
-          if (row && row.parentNode) row.parentNode.removeChild(row);
-          if (body && !body.querySelector("tr")) window.location.reload();
-        }).catch(function (e) { toast(e.message, true); btn.disabled = false; });
+    // Previous analyses: the first page is server-rendered; the rest load on scroll
+    // so the list can page through every run, not only the latest 50.
+    var tbody = $("runs-tbody"), scroll = $("runs-scroll"), moreEl = $("runs-more");
+    var total = scroll ? (parseInt(scroll.getAttribute("data-total"), 10) || 0) : 0;
+    var pageSize = scroll ? (parseInt(scroll.getAttribute("data-page-size"), 10) || 50) : 50;
+    var loading = false, done = false;
+    function shownCount() { return tbody ? tbody.querySelectorAll("tr").length : 0; }
+    function runRow(r) {
+      var runCell = el("td", {}, el("a", { href: "/runs/" + encodeURIComponent(r.id), cls: "font-monospace small", text: r.id }));
+      if (r.label) append(runCell, el("div", { cls: "small text-body-secondary", text: r.label }));
+      var cov = r.complete === true ? el("span", { cls: "text-success", text: "complete" })
+        : r.complete === false ? el("span", { cls: "text-warning-emphasis", text: "incomplete" })
+          : document.createTextNode("–");
+      return el("tr", {},
+        runCell,
+        el("td", {}, el("span", { cls: "badge status-badge status-" + r.status, text: r.status })),
+        el("td", { cls: "small" }, cov),
+        el("td", { cls: "small text-break" }, r.source_filename || r.source || "–",
+          el("div", { cls: "text-body-secondary", text: (r.created_at || "").slice(0, 16) })),
+        el("td", { cls: "text-end" }, el("button", {
+          type: "button", cls: "btn btn-sm btn-outline-danger btn-del-run", "data-run": r.id,
+          "aria-label": "Delete run " + r.id, text: "Delete"
+        })));
+    }
+    function updateMore() {
+      if (!moreEl) return;
+      var n = shownCount();
+      moreEl.textContent = (done || n >= total) ? (n ? "All " + n + " shown." : "") : "Showing " + n + " of " + total + " — scroll for more.";
+    }
+    function loadMore() {
+      if (loading || done || !tbody) return;
+      if (shownCount() >= total) { done = true; updateMore(); return; }
+      loading = true;
+      if (moreEl) moreEl.textContent = "Loading…";
+      api("GET", "/api/runs?limit=" + pageSize + "&offset=" + shownCount()).then(function (d) {
+        var rows = (d && d.runs) || [];
+        rows.forEach(function (r) { append(tbody, runRow(r)); });
+        if (d && typeof d.total === "number") total = d.total;
+        if (!rows.length || shownCount() >= total) done = true;
+        loading = false;
+        updateMore();
+      }).catch(function (e) { loading = false; toast(e.message, true); updateMore(); });
+    }
+    if (scroll) {
+      scroll.addEventListener("scroll", function () {
+        if (scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 80) loadMore();
       });
+      updateMore();
+      // If the first page doesn't fill the scroll area there is no scrollbar to pull more, so keep loading.
+      (function fill() {
+        if (done || loading || !scroll) return;
+        if (scroll.scrollHeight <= scroll.clientHeight && shownCount() < total) { loadMore(); setTimeout(fill, 300); }
+      })();
+    }
+
+    // Delete a previous run (event-delegated so rows loaded on scroll work too).
+    if (tbody) tbody.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest(".btn-del-run") : null;
+      if (!btn) return;
+      var id = btn.getAttribute("data-run");
+      if (!window.confirm("Delete run " + id + "?\n\nThis permanently removes its findings, reports and extracted files. It cannot be undone.")) return;
+      btn.disabled = true;
+      api("DELETE", "/api/runs/" + encodeURIComponent(id)).then(function () {
+        toast("Deleted run " + id + ".");
+        var row = btn.closest("tr");
+        if (row && row.parentNode) row.parentNode.removeChild(row);
+        if (total > 0) total -= 1;
+        if (!tbody.querySelector("tr")) { window.location.reload(); return; }
+        done = shownCount() >= total;
+        updateMore();
+        if (scroll && scroll.scrollHeight <= scroll.clientHeight && shownCount() < total) loadMore();
+      }).catch(function (e) { toast(e.message, true); btn.disabled = false; });
     });
   }
 

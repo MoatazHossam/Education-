@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import re
+import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
-from cia.security.external import map_severity, parse_checkov, parse_gitleaks, parse_osv, parse_semgrep, parse_trivy, parse_trivy_version
+from cia.security.external import gitleaks_config, map_severity, parse_checkov, parse_gitleaks, parse_osv, parse_semgrep, parse_trivy, parse_trivy_version
 
 ROOT = Path("/work/run/extracted")
 FAKE = "Zq8" + "Lm2" + "Xv9" + "Rt4" + "Pk7"
@@ -20,6 +23,39 @@ def test_gitleaks_parser_masks_and_relativises():
     assert f["path"] == "svc/.env" and f["line"] == 3 and f["rule_id"] == "GITLEAKS-generic-api-key"
     assert FAKE not in json.dumps(f)
     assert f["scanner"] == "gitleaks" and f["finding_class"] == "secret"
+
+
+def _ctx_with_excludes(dirs):
+    return SimpleNamespace(settings=SimpleNamespace(analysis=SimpleNamespace(excluded_dir_names=list(dirs))))
+
+
+def test_gitleaks_config_excludes_vendor_and_cache_dirs(tmp_path):
+    """Regression: gitleaks must honour the pipeline's directory exclusions. Without a config it scans
+    the whole tree (virtualenvs, __pycache__, vendored code) that semgrep and CIA's own scanners skip."""
+    ctx = _ctx_with_excludes(["node_modules", ".venv", "__pycache__", "third-party", ".git"])
+    cfg = gitleaks_config(ctx, tmp_path)
+    assert cfg is not None and cfg.exists()
+    data = tomllib.loads(cfg.read_text(encoding="utf-8"))
+    assert data["extend"]["useDefault"] is True  # keeps the built-in secret rules
+    patterns = data["allowlist"]["paths"]
+    assert len(patterns) == 5
+
+    def allowlisted(path: str) -> bool:
+        return any(re.search(p, path) for p in patterns)
+
+    # excluded directories at any depth are skipped
+    assert allowlisted("proj/.venv/lib/python3.11/site-packages/boto3/creds.py")
+    assert allowlisted("node_modules/pkg/index.js")
+    assert allowlisted("cia/core/__pycache__/masking.cpython-311.pyc")
+    assert allowlisted("a/third-party/x.py")  # '-' and the dir name are treated literally
+    assert allowlisted(".git/config")
+    # real source under the project is NOT allowlisted
+    assert not allowlisted("cia/security/rules.py")
+    assert not allowlisted("src/app/venv_helper.py")  # substring of a name, not a path segment
+
+
+def test_gitleaks_config_none_when_no_excludes(tmp_path):
+    assert gitleaks_config(_ctx_with_excludes([]), tmp_path) is None
 
 
 def test_semgrep_parser():

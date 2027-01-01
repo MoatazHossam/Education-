@@ -59,6 +59,15 @@
   paths as well as the new Code Map (`cia/architecture/phase.py:resolve_import`).
 
 ### Fixed
+- **gitleaks ignored the pipeline's directory exclusions — flooding reports with findings in virtualenvs
+  and caches.** `gitleaks detect --no-git --source <root>` walked the entire tree, so it reported secrets
+  in `.venv/`, `__pycache__/` (compiled `.pyc`), `node_modules/` and other vendored/cache directories that
+  semgrep and CIA's own scanners already skip via `excluded_dir_names` — e.g. a self-scan produced 366
+  gitleaks findings (≈33% of the run) entirely inside `.venv/` and `.pyc` files. CIA now generates a
+  gitleaks config that keeps the default rule set (`[extend] useDefault = true`) but allowlists those same
+  directories as path regexes, so gitleaks still catches real secrets in source while skipping the noise
+  (`cia/security/external.py:gitleaks_config`). Verified end-to-end against gitleaks 8.x: a secret in
+  `.venv/` is skipped, an identical one in source is still reported.
 - **Inventory phase failed with "database is locked" on large source trees.** The directory walk registered every file
   inside one long-held write transaction and emitted per-batch progress/heartbeat updates on a *separate* connection,
   which then blocked on that transaction's write lock and, after the 60 s busy-timeout, failed with

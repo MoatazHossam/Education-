@@ -59,6 +59,17 @@
   paths as well as the new Code Map (`cia/architecture/phase.py:resolve_import`).
 
 ### Fixed
+- **Deleting a run hung for minutes on a large database (and then blocked every other operation with
+  "database is locked").** The delete cascades from `analysis_runs` through child tables, but three
+  foreign-key columns the cascade traverses were not indexed — `files.archive_id` and `components.file_id`
+  (both `ON DELETE CASCADE`) and `files.project_id` (`ON DELETE SET NULL`), plus `projects.parent_id` and
+  `archives.parent_archive_id`. Without those indexes SQLite full-scans the referenced table for every
+  cascaded row, so on a ~900 MB database (hundreds of thousands of `files`/`symbols` rows) a single delete
+  took minutes while holding the write lock — surfacing as the dashboard's delete request hanging and
+  concurrent work failing with "database is locked". The five columns are now indexed, and `init_db` creates
+  any missing model indexes on startup so existing databases are upgraded in place (one-time, idempotent).
+  A delete that previously hung now completes in ~2 s on the same database
+  (`cia/database/models.py`, `cia/database/session.py`).
 - **Deleting a previous run failed with "database is locked and busy" while an analysis was running.**
   The delete marked and removed the run by reading the row and then upgrading to a write in the same
   transaction. Under a concurrent writer (an active run's worker), if that writer committed after the

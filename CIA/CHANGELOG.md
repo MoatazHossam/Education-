@@ -59,6 +59,16 @@
   paths as well as the new Code Map (`cia/architecture/phase.py:resolve_import`).
 
 ### Fixed
+- **Deleting a previous run failed with "database is locked and busy" while an analysis was running.**
+  The delete marked and removed the run by reading the row and then upgrading to a write in the same
+  transaction. Under a concurrent writer (an active run's worker), if that writer committed after the
+  delete's read took its snapshot, SQLite rejected the delete's write *instantly* as "database is locked"
+  and deliberately ignored `busy_timeout` (waiting on a stale-snapshot upgrade could deadlock), so the
+  retry helper exhausted and surfaced the clear "database is busy (locked)" error. Both `mark_run_deleting`
+  and the background `_delete_run_rows` now open their transaction with `BEGIN IMMEDIATE`, taking the write
+  lock up front so `busy_timeout` governs the wait instead — the delete waits briefly and succeeds rather
+  than failing the moment a run is writing (`cia/services/runs.py`). The cascade to the run's child rows is
+  unchanged (DB-level `ON DELETE CASCADE`).
 - **gitleaks ignored the pipeline's directory exclusions — flooding reports with findings in virtualenvs
   and caches.** `gitleaks detect --no-git --source <root>` walked the entire tree, so it reported secrets
   in `.venv/`, `__pycache__/` (compiled `.pyc`), `node_modules/` and other vendored/cache directories that

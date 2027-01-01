@@ -165,6 +165,54 @@ def test_delete_run_cascades(cia_home, run_pipeline_for, make_zip):
     assert not ws.exists()
 
 
+# The foreign-key columns a run delete cascades through. Without an index on each, SQLite full-scans the
+# referenced table for every cascaded row, so deleting a run from a large database takes minutes and holds
+# the write lock (the dashboard delete "hangs" and other work fails with "database is locked").
+_FK_INDEXES = {
+    "ix_files_archive_id", "ix_files_project_id", "ix_components_file_id",
+    "ix_projects_parent_id", "ix_archives_parent_archive_id",
+}
+
+
+def test_cascade_fk_columns_are_indexed(cia_home):
+    from sqlalchemy import inspect
+
+    from cia.database.session import get_engine
+
+    insp = inspect(get_engine(cia_home.database_path))
+    present = set()
+    for table in ("files", "components", "projects", "archives"):
+        present |= {i["name"] for i in insp.get_indexes(table)}
+    assert _FK_INDEXES <= present, f"missing FK indexes: {_FK_INDEXES - present}"
+
+
+def test_init_db_adds_missing_fk_indexes_on_existing_database(tmp_path):
+    """Upgrade path: a database created by an older version lacks the new FK indexes; init_db must add them
+    (create_all only builds a table's indexes when it first creates the table)."""
+    import sqlite3
+
+    from sqlalchemy import inspect
+
+    from cia.database.session import dispose_engine, get_engine, init_db
+
+    dbp = tmp_path / "old.db"
+    init_db(dbp)
+    dispose_engine(dbp)
+    con = sqlite3.connect(str(dbp))  # simulate the older schema: drop the indexes
+    for name in _FK_INDEXES:
+        con.execute(f"DROP INDEX IF EXISTS {name}")
+    con.commit()
+    con.close()
+
+    init_db(dbp)  # the migration must re-create them
+    insp = inspect(get_engine(dbp))
+    present = set()
+    for table in ("files", "components", "projects", "archives"):
+        present |= {i["name"] for i in insp.get_indexes(table)}
+    dispose_engine(dbp)
+    assert _FK_INDEXES <= present, f"init_db did not add: {_FK_INDEXES - present}"
+
+
 # ---------------------------------------------------------------- cancel / resume
 def test_cancel_and_resume_extraction(cia_home, tmp_path, monkeypatch):
     from cia.archive import phase as archive_phase

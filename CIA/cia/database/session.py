@@ -60,6 +60,16 @@ def init_db(db_path: Path | str) -> Engine:
 
     eng = get_engine(db_path)
     Base.metadata.create_all(eng)
+    # create_all only builds a table's indexes when it first creates that table, so indexes added to the
+    # models in a later version are missing from databases created by an earlier one. Create any such
+    # missing indexes now (idempotent). This matters for the foreign-key indexes that keep a run delete
+    # fast: without them SQLite does a full-table scan of files/components for every cascaded row, so
+    # deleting a run from a large database takes minutes and holds the write lock (seen as the dashboard's
+    # delete hanging and other operations failing with "database is locked").
+    with eng.begin() as conn:
+        for table in Base.metadata.tables.values():
+            for index in table.indexes:
+                index.create(bind=conn, checkfirst=True)
     with Session(eng) as s:
         meta = s.get(SchemaMeta, "schema_version")
         if meta is None:

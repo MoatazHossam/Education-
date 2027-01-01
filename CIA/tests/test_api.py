@@ -340,6 +340,84 @@ def test_mark_run_deleting_hides_run_immediately(cia_home, make_zip):
         assert s.get(AnalysisRun, run_id).status == RunStatus.DELETING
 
 
+def test_immediate_txn_holds_write_lock_up_front(cia_home):
+    """The delete path opens its transaction with BEGIN IMMEDIATE so it holds the write lock before it
+    reads. That is what stops a concurrent writer (an active analysis) from advancing the WAL past the
+    delete's snapshot and making the subsequent write fail instantly with 'database is locked' (SQLite
+    refuses to honour busy_timeout for that snapshot-upgrade, to avoid a deadlock). Verify a second
+    connection cannot acquire the write lock while _immediate_txn is open."""
+    import sqlite3
+
+    from cia.services.runs import _immediate_txn
+
+    db = str(cia_home.database_path)
+    with _immediate_txn(db) as con:
+        con.execute("SELECT status FROM analysis_runs LIMIT 1")  # we read AFTER taking the write lock
+        other = sqlite3.connect(db, timeout=0)
+        other.execute("PRAGMA busy_timeout=0")  # do not wait - prove the lock is already held
+        try:
+            with pytest.raises(sqlite3.OperationalError) as ei:
+                other.execute("BEGIN IMMEDIATE")
+                other.execute("UPDATE schema_meta SET value = value WHERE key = 'schema_version'")
+                other.commit()
+            assert "locked" in str(ei.value).lower()
+        finally:
+            other.close()
+
+
+def test_delete_run_succeeds_under_concurrent_writer(cia_home, make_zip):
+    """Regression: deleting a previous run must not fail with 'database is locked' while another
+    connection keeps committing writes (an active analysis). Before the fix, mark/delete read a row
+    and then upgraded to a write in the same transaction, which SQLite rejected the instant a
+    concurrent commit landed; now the write lock is taken up front so the delete waits and succeeds,
+    cascading away the run's child rows."""
+    import sqlite3
+    import threading
+    import time as _t
+
+    from cia.database.models import SecurityFinding
+    from cia.services.runs import create_run, delete_run, mark_run_deleting
+
+    run_id = create_run(cia_home, make_zip({"x/a.py": "a = 1\n"}))
+    with session_scope(cia_home.database_path) as s:
+        for i in range(30):
+            s.add(SecurityFinding(run_id=run_id, rule_id="X", category="c", finding_class="vulnerability",
+                                  severity="low", confidence="low", verification_status="unverified",
+                                  title="t", scanner="cia", path="f%d.py" % i, line=1))
+
+    db = str(cia_home.database_path)
+    stop = threading.Event()
+
+    def hammer():
+        con = sqlite3.connect(db, timeout=60)
+        con.execute("PRAGMA busy_timeout=60000")
+        try:
+            while not stop.is_set():
+                try:
+                    con.execute("BEGIN IMMEDIATE")
+                    con.execute("UPDATE schema_meta SET value = value WHERE key = 'schema_version'")
+                    con.commit()
+                except sqlite3.OperationalError:
+                    pass
+                _t.sleep(0.003)
+        finally:
+            con.close()
+
+    t = threading.Thread(target=hammer, daemon=True)
+    t.start()
+    _t.sleep(0.02)
+    try:
+        mark_run_deleting(cia_home, run_id)
+        delete_run(cia_home, run_id)
+    finally:
+        stop.set()
+        t.join(timeout=5)
+
+    with session_scope(cia_home.database_path) as s:
+        assert s.get(AnalysisRun, run_id) is None
+        assert s.query(SecurityFinding).filter_by(run_id=run_id).count() == 0
+
+
 def test_list_runs_pagination_pages_through_all(cia_home, make_zip):
     """The runs listing pages through every run via offset, and count_runs reports the true total."""
     from cia.services.runs import count_runs, create_run, list_runs, mark_run_deleting

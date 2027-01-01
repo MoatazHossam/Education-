@@ -5,13 +5,15 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
 
 from cia.core.config import CIASettings
@@ -27,12 +29,13 @@ from cia.database.session import init_db, session_scope
 def _with_lock_retry(action, what: str, attempts: int = 6):
     """Run a DB write, retrying briefly on SQLite 'database is locked' (a concurrent CIA window or an
     active analysis). On persistent lock, raise a clear CIAError instead of a raw OperationalError/500."""
-    last: OperationalError | None = None
+    last: OperationalError | sqlite3.OperationalError | None = None
     for attempt in range(attempts):
         try:
             return action()
-        except OperationalError as exc:
-            if "locked" not in str(exc).lower():
+        except (OperationalError, sqlite3.OperationalError) as exc:
+            msg = str(exc).lower()
+            if "locked" not in msg and "busy" not in msg:
                 raise
             last = exc
             time.sleep(0.4 * (attempt + 1))
@@ -218,6 +221,33 @@ def run_summary(r: AnalysisRun) -> dict[str, Any]:
     }
 
 
+@contextmanager
+def _immediate_txn(db_path: Path | str) -> Iterator[sqlite3.Connection]:
+    """A raw SQLite transaction that takes the write lock up front (``BEGIN IMMEDIATE``).
+
+    Why not the ORM here: the default "read a row, then update it" pattern opens a *deferred*
+    transaction that only upgrades to a write on the UPDATE/DELETE. Under a concurrent writer (an
+    active analysis), if that writer commits after our read took its snapshot, SQLite rejects our
+    write *instantly* with "database is locked" and deliberately ignores ``busy_timeout`` (waiting
+    could deadlock, so it refuses). Acquiring the write lock first with ``BEGIN IMMEDIATE`` removes
+    the stale snapshot, so ``busy_timeout`` governs the wait and the delete no longer fails the moment
+    a run happens to be writing. Pairs with :func:`_with_lock_retry`.
+    """
+    con = sqlite3.connect(str(db_path), timeout=60, isolation_level=None)
+    try:
+        con.execute("PRAGMA busy_timeout=60000")
+        con.execute("PRAGMA foreign_keys=ON")  # so DELETE cascades to the run's child rows
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            yield con
+            con.execute("COMMIT")
+        except BaseException:
+            con.execute("ROLLBACK")
+            raise
+    finally:
+        con.close()
+
+
 def mark_run_deleting(settings: CIASettings, run_id: str) -> None:
     """Flag a run for deletion in one fast single-row write so it leaves the listings immediately.
 
@@ -227,28 +257,30 @@ def mark_run_deleting(settings: CIASettings, run_id: str) -> None:
     (instant), hides ``deleting`` runs from listings, and runs the heavy :func:`delete_run` in the
     background. Refuses an active run (cancel it first)."""
     def _mark() -> None:
-        with session_scope(settings.database_path) as s:
-            run = s.get(AnalysisRun, run_id)
-            if run is None:
+        with _immediate_txn(settings.database_path) as con:
+            row = con.execute("SELECT status, worker_pid FROM analysis_runs WHERE id = ?", (run_id,)).fetchone()
+            if row is None:
                 raise CIAError(f"unknown run {run_id}")
-            if run.status in RunStatus.ACTIVE and pid_alive(run.worker_pid):
+            status, worker_pid = row
+            if status in RunStatus.ACTIVE and pid_alive(worker_pid):
                 raise CIAError("cancel the run before deleting it")
-            run.status = RunStatus.DELETING
+            con.execute("UPDATE analysis_runs SET status = ? WHERE id = ?", (RunStatus.DELETING, run_id))
 
     _with_lock_retry(_mark, "mark the run for deletion")
 
 
 def _delete_run_rows(settings: CIASettings, run_id: str) -> Path:
     """Delete a run and its cascaded rows in one transaction; return the run's workspace path."""
-    with session_scope(settings.database_path) as s:
-        run = s.get(AnalysisRun, run_id)
-        if run is None:
+    with _immediate_txn(settings.database_path) as con:
+        row = con.execute(
+            "SELECT status, worker_pid, workspace_path FROM analysis_runs WHERE id = ?", (run_id,)).fetchone()
+        if row is None:
             raise CIAError(f"unknown run {run_id}")
-        if run.status in RunStatus.ACTIVE and pid_alive(run.worker_pid):
+        status, worker_pid, workspace_path = row
+        if status in RunStatus.ACTIVE and pid_alive(worker_pid):
             raise CIAError("cancel the run before deleting it")
-        ws = Path(run.workspace_path)
-        s.execute(delete(AnalysisRun).where(AnalysisRun.id == run_id))
-    return ws
+        con.execute("DELETE FROM analysis_runs WHERE id = ?", (run_id,))  # cascades via ON DELETE CASCADE
+    return Path(workspace_path)
 
 
 def delete_run(settings: CIASettings, run_id: str, delete_files: bool = True) -> None:

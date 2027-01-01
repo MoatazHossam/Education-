@@ -13,4 +13,7 @@ USER cia
 # Inside the container the server must listen on all interfaces; docker-compose publishes it on 127.0.0.1 only.
 ENV CIA_SERVER__HOST=0.0.0.0 CIA_SERVER__ALLOW_REMOTE=true
 EXPOSE 8000
+# Probe the dashboard's health endpoint using only the stdlib (no curl/wget in the slim image).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["python", "-c", "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).status == 200 else 1)"]
 CMD ["cia", "serve"]
